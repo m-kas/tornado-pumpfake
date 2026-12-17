@@ -31,6 +31,21 @@ export type DefenderProfile = {
   leanChance: number;
   /** Duration of WYCHYLONY. */
   leanMs: number;
+  /**
+   * Cross-possession "read" of the player's scoring method (PRZEJRZAŁ CIĘ!).
+   * Coach mode reuses this with stronger values.
+   */
+  methodMemory: MethodMemoryConfig;
+};
+
+export type MethodMemoryConfig = {
+  enabled: boolean;
+  /** Consecutive makes with the same method before the next try is punished. */
+  triggerAfterMakes: number;
+  /** Multiply reaction delay when the read is active. */
+  reactionFactor: number;
+  /** Subtract from bite chance when the read is active (0–1). */
+  bitePenalty: number;
 };
 
 export type LevelTuning = {
@@ -52,11 +67,26 @@ const LEAN_INTERVAL_MAX = 3000;
 const LEAN_CHANCE = 0.3;
 const LEAN_MS = 600;
 
+const METHOD_MEMORY_OFF: MethodMemoryConfig = {
+  enabled: false,
+  triggerAfterMakes: 2,
+  reactionFactor: 0.7,
+  bitePenalty: 0.2,
+};
+
+const METHOD_MEMORY_ON: MethodMemoryConfig = {
+  enabled: true,
+  triggerAfterMakes: 2,
+  reactionFactor: 0.7,
+  bitePenalty: 0.2,
+};
+
 function profile(partial: {
   reactionMs: number;
   biteChance: number;
   blockChance: number;
   leanEnabled: boolean;
+  methodMemoryEnabled: boolean;
 }): DefenderProfile {
   return {
     reactionMs: partial.reactionMs,
@@ -72,6 +102,7 @@ function profile(partial: {
     leanIntervalMaxMs: LEAN_INTERVAL_MAX,
     leanChance: LEAN_CHANCE,
     leanMs: LEAN_MS,
+    methodMemory: partial.methodMemoryEnabled ? METHOD_MEMORY_ON : METHOD_MEMORY_OFF,
   };
 }
 
@@ -88,6 +119,11 @@ export const CONFIG = {
   layupMakeChance: 0.9,
   /** Contested make chance multiplier when the block misses. */
   contestMakeFactor: 0.5,
+  /**
+   * Lay-up make multiplier when driving into a defender who has already started sliding.
+   * Drive during the reaction delay (not yet moving) stays uncontested.
+   */
+  slideDriveContestFactor: 0.5,
   /** Action pressed within this window before an anim ends is queued. */
   inputBufferMs: 150,
   crossoverAnimMs: 300,
@@ -144,28 +180,52 @@ export const CONFIG = {
       greenWidth: 0.2,
       actionClockMs: 8000,
       hasDefender: true,
-      defender: profile({ reactionMs: 700, biteChance: 0.8, blockChance: 0.5, leanEnabled: false }),
+      defender: profile({
+        reactionMs: 700,
+        biteChance: 0.8,
+        blockChance: 0.5,
+        leanEnabled: false,
+        methodMemoryEnabled: false,
+      }),
       bannerTip: 'OBROŃCA! Zwód albo crossover, potem rzut',
     },
     3: {
       greenWidth: 0.18,
       actionClockMs: 8000,
       hasDefender: true,
-      defender: profile({ reactionMs: 450, biteChance: 0.65, blockChance: 0.65, leanEnabled: false }),
+      defender: profile({
+        reactionMs: 450,
+        biteChance: 0.65,
+        blockChance: 0.65,
+        leanEnabled: false,
+        methodMemoryEnabled: true,
+      }),
       bannerTip: 'Obrońca jest szybszy',
     },
     4: {
       greenWidth: 0.18,
       actionClockMs: 5000,
       hasDefender: true,
-      defender: profile({ reactionMs: 450, biteChance: 0.65, blockChance: 0.65, leanEnabled: false }),
+      defender: profile({
+        reactionMs: 450,
+        biteChance: 0.65,
+        blockChance: 0.65,
+        leanEnabled: false,
+        methodMemoryEnabled: true,
+      }),
       bannerTip: 'Mniej czasu na akcję',
     },
     5: {
       greenWidth: 0.12,
       actionClockMs: 5000,
       hasDefender: true,
-      defender: profile({ reactionMs: 300, biteChance: 0.5, blockChance: 0.8, leanEnabled: true }),
+      defender: profile({
+        reactionMs: 300,
+        biteChance: 0.5,
+        blockChance: 0.8,
+        leanEnabled: true,
+        methodMemoryEnabled: true,
+      }),
       bannerTip: 'Obrońca zgaduje: gdy się wychyla, wchodź pod kosz',
     },
   } satisfies Record<number, LevelTuning>,

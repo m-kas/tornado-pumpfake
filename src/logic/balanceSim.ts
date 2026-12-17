@@ -2,10 +2,10 @@
  * Balance simulation driven by the same possession/run engine as GameScene.
  */
 
-import { levelConfig } from '../config';
+import { levelConfig, type LevelTuning } from '../config';
 import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
-import { DEFAULT_MODE } from './modes';
+import { DEFAULT_MODE, type GameMode } from './modes';
 import {
   createRun,
   holdMsForZone,
@@ -15,6 +15,42 @@ import {
 } from './possession';
 import type { Rng } from './rng';
 import type { MeterZone } from './shot';
+
+/** Compare CONFIG as-shipped vs candidate L2/L3 tuning (does not mutate CONFIG). */
+export type BalanceVariant = 'current' | 'tuned';
+
+export function levelTuningForVariant(level: number, variant: BalanceVariant): LevelTuning {
+  const base = levelConfig(level);
+  if (variant === 'current') return base;
+  if (level === 2 && base.defender) {
+    return { ...base, defender: { ...base.defender, blockChance: 0.35 } };
+  }
+  if (level === 3 && base.defender) {
+    return {
+      ...base,
+      defender: { ...base.defender, reactionMs: 550, blockChance: 0.5 },
+    };
+  }
+  return base;
+}
+
+function modeForVariant(variant: BalanceVariant): GameMode {
+  return {
+    ...DEFAULT_MODE,
+    levelTuning: (n: number) => levelTuningForVariant(n, variant),
+  };
+}
+
+function possessionMode(level: number, variant: BalanceVariant): GameMode {
+  return {
+    ...DEFAULT_MODE,
+    hasTutorLevel: false,
+    startingLives: 99,
+    makesToLevelUp: 999,
+    levelTuning: () => levelTuningForVariant(level, variant),
+    isGameOver: () => false,
+  };
+}
 
 export type StrategyName =
   | 'immediate_shot'
@@ -159,42 +195,18 @@ export function simulatePossession(
   strategy: StrategyName,
   seed: number,
   zoneMix: ZoneMix = STRATEGY_ZONE_MIX,
+  variant: BalanceVariant = 'current',
 ): PossessionOutcome {
   const dual = createDualRng(seed);
-  // Mode that starts at the requested level with a single possession (no tutor).
-  const mode = {
-    ...DEFAULT_MODE,
-    hasTutorLevel: false,
-    startingLives: 99,
-    makesToLevelUp: 999,
-    levelTuning: (n: number) => levelConfig(n <= 1 ? level : level),
-    isGameOver: () => false,
-  };
-
   const run = createRun({
-    mode,
+    mode: possessionMode(level, variant),
     planRng: dual.planRng,
     actionRng: dual.actionRng,
     seed,
   });
 
-  // Force level by consuming the initial possession and rebuilding — simpler: patch via makes.
-  // createRun starts at level 1. Advance past tip-off and manually we need level N.
-  // Use a custom mode whose levelTuning always returns the target level's tuning,
-  // and start level is still 1 for tutor flags — hasTutorLevel false + lives 99.
-  // Still level===1 for banner tips but defender profile comes from levelTuning(1)→target.
-  // Override: levelTuning ignores n and returns target level config.
-  void level;
-
   let t = 0;
   for (const e of run.advance(0)) void e;
-
-  // Force defender profile of the requested level by replacing via a fresh run
-  // whose levelTuning always returns that level — already done above.
-
-  // Jump internal level: registerMake levels up; we can't set level directly.
-  // Instead createRun with a wrapper — level starts at 1 but levelTuning(1) returns L-N config.
-  // For "level 5 defender" that's enough. Shot clock/green from same tuning. Good.
 
   const script = buildScript(strategy, dual.actionRng, zoneMix);
   let shotWasOpen: boolean | null = null;
@@ -265,6 +277,7 @@ export function runStrategyBattery(
   strategies: StrategyName[],
   possessionsPerCell: number,
   seedBase = 1000,
+  variant: BalanceVariant = 'current',
 ): StrategyStats[] {
   const out: StrategyStats[] = [];
   for (const level of levels) {
@@ -278,6 +291,8 @@ export function runStrategyBattery(
           level,
           strategy,
           seedBase + level * 10_000 + i * 17 + strategy.length * 3,
+          STRATEGY_ZONE_MIX,
+          variant,
         );
         if (result.scored) scored += 1;
         points += result.points;
@@ -421,11 +436,16 @@ function averageBotStep(run: Run, rng: Rng, zoneMix: ZoneMix, t: number): { t: n
   return shootNow(run, rng, zoneMix, t);
 }
 
-export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120): RoundResult {
+export function simulateRound(
+  bot: RoundBot,
+  seed: number,
+  maxPossessions = 120,
+  variant: BalanceVariant = 'current',
+): RoundResult {
   const dual = createDualRng(seed);
   const zoneMix = bot === 'good' ? GOOD_ZONE_MIX : AVG_ZONE_MIX;
   const run = createRun({
-    mode: DEFAULT_MODE,
+    mode: modeForVariant(variant),
     planRng: dual.planRng,
     actionRng: dual.actionRng,
     seed,

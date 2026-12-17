@@ -189,6 +189,7 @@ describe('resolveLayup / streakMultiplier', () => {
       made: true,
       points: CONFIG.points.layup,
       ankleBreaker: false,
+      contested: false,
     });
     expect(madeRoll.asked).toEqual([0.9]);
 
@@ -197,6 +198,7 @@ describe('resolveLayup / streakMultiplier', () => {
       made: false,
       points: 0,
       ankleBreaker: false,
+      contested: false,
     });
     expect(missedRoll.asked).toEqual([0.9]);
   });
@@ -207,7 +209,14 @@ describe('resolveLayup / streakMultiplier', () => {
       made: true,
       points: CONFIG.points.layup + CONFIG.points.ankleBreakerBonus,
       ankleBreaker: true,
+      contested: false,
     });
+  });
+
+  it('halves make chance when contested by a sliding defender', () => {
+    const madeRoll = chanceStub(true);
+    resolveLayup(madeRoll.rng, CONFIG.layupMakeChance, false, true);
+    expect(madeRoll.asked).toEqual([CONFIG.layupMakeChance * CONFIG.slideDriveContestFactor]);
   });
 
   it('scales streak multipliers', () => {

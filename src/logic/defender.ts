@@ -47,7 +47,7 @@ export type CrossoverResult = {
 
 export type DriveResult =
   | { kind: 'turnover' }
-  | { kind: 'layup'; ankleBreaker: boolean };
+  | { kind: 'layup'; ankleBreaker: boolean; contested: boolean };
 
 export type LeanResult = {
   started: boolean;
@@ -232,16 +232,29 @@ export function tryLean(
   };
 }
 
+export type ActionModifiers = {
+  /** Extra bite penalty from method memory (0–1). */
+  bitePenalty?: number;
+  /** Extra reaction multiplier from method memory (e.g. 0.7). */
+  reactionFactor?: number;
+};
+
 export function applyFake(
   snapshot: DefenderSnapshot,
   profile: DefenderProfile | null,
   now: number,
   log: PossessionLog,
   rng: Rng,
+  modifiers: ActionModifiers = {},
 ): FakeResult {
   const prevFakes = consecutiveFakes(log);
   const biteChance = profile
-    ? Math.max(0, profile.biteChance - prevFakes * profile.fakeRepeatPenalty)
+    ? Math.max(
+        0,
+        profile.biteChance -
+          prevFakes * profile.fakeRepeatPenalty -
+          (modifiers.bitePenalty ?? 0),
+      )
     : 0;
 
   let next = {
@@ -285,11 +298,15 @@ export function applyCrossover(
   now: number,
   log: PossessionLog,
   playerSideAfter: Side,
+  modifiers: ActionModifiers = {},
 ): CrossoverResult {
   const prevCross = consecutiveCrossovers(log);
+  const memoryFactor = modifiers.reactionFactor ?? 1;
   const reactionMs =
     profile && snapshot.active
-      ? Math.round(profile.reactionMs * profile.crossoverRepeatFactor ** prevCross)
+      ? Math.round(
+          profile.reactionMs * profile.crossoverRepeatFactor ** prevCross * memoryFactor,
+        )
       : 0;
 
   let next: DefenderSnapshot = {
@@ -365,16 +382,26 @@ export function applyCrossover(
   return { ankleCombo: false, leanTrap: false, reactionMs, snapshot: next };
 }
 
+/**
+ * Drive vs defender.
+ * Pass `now` so PRZESUWA_SIE after slideStartsAt is contested (not a free lay-up).
+ */
 export function resolveDriveVsDefender(
   snapshot: DefenderSnapshot,
   playerSide: Side,
+  now = Number.POSITIVE_INFINITY,
 ): DriveResult {
   if (!isOpen(snapshot, playerSide) && snapshot.state === 'GOTOWY') {
     return { kind: 'turnover' };
   }
+  const sliding =
+    snapshot.active &&
+    snapshot.state === 'PRZESUWA_SIE' &&
+    now >= snapshot.slideStartsAt;
   return {
     kind: 'layup',
     ankleBreaker: snapshot.active && snapshot.state === 'ZACHWIANY',
+    contested: sliding,
   };
 }
 

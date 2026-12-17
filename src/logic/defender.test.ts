@@ -186,26 +186,49 @@ describe('decision matrix', () => {
     expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'turnover' });
 
     snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
-    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: false });
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
 
     snap = { ...snap, state: 'ZACHWIANY', stateEndsAt: 9999, pendingStunned: false };
-    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: true });
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: true,
+      contested: false,
+    });
   });
 
-  it('drive during PRZESUWA_SIE is a layup', () => {
+  it('drive during PRZESUWA_SIE is free before slide, contested after slide starts', () => {
     const log = createPossessionLog();
     let snap = createDefender(profile, 'left', 0, log);
     snap = applyCrossover(snap, profile, 0, log, 'right').snapshot;
     expect(snap.state).toBe('PRZESUWA_SIE');
     expect(isOpen(snap, 'right')).toBe(true);
-    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+    // Still in reaction delay — free lay-up.
+    expect(resolveDriveVsDefender(snap, 'right', snap.slideStartsAt - 1)).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
+    // Sliding — contested.
+    expect(resolveDriveVsDefender(snap, 'right', snap.slideStartsAt)).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: true,
+    });
   });
 
   it('drive when GOTOWY is on the other wing is a layup', () => {
     const log = createPossessionLog();
     const snap = createDefender(profile, 'left', 0, log);
     expect(isOpen(snap, 'right')).toBe(true);
-    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+    expect(resolveDriveVsDefender(snap, 'right')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
   });
 
   it('crossover during ZACHWIANY keeps the stun and only moves the player', () => {
@@ -372,6 +395,7 @@ describe('WYCHYLONY', () => {
     expect(resolveDriveVsDefender(lean.snapshot, 'left')).toEqual({
       kind: 'layup',
       ankleBreaker: false,
+      contested: false,
     });
   });
 

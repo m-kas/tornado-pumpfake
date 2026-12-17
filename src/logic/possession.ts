@@ -17,6 +17,12 @@ import {
 } from './defender';
 import type { GameMode } from './modes';
 import {
+  createMethodMemory,
+  readModifiers,
+  recordScoringMethod,
+  type MethodMemoryState,
+} from './methodMemory';
+import {
   createPossessionLog,
   logAction,
   scoringMethod,
@@ -80,7 +86,8 @@ export type RunEvent =
   | { type: 'record_broken'; score: number }
   | { type: 'money_ball' }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
-  | { type: 'drive_start'; kind: 'layup' | 'turnover'; durationMs: number };
+  | { type: 'drive_start'; kind: 'layup' | 'turnover'; contested: boolean; durationMs: number }
+  | { type: 'method_read'; text: 'PRZEJRZAŁ CIĘ!' };
 
 export type RunSnapshot = {
   phase: RunPhase;
@@ -118,6 +125,7 @@ type PendingShot = {
 type PendingDrive = {
   kind: 'layup' | 'turnover';
   ankleBreaker: boolean;
+  contested: boolean;
   clockAtStart: number;
   resolveAt: number;
 };
@@ -167,8 +175,22 @@ export function createRun(opts: CreateRunOptions): Run {
   let pendingShot: PendingShot | null = null;
   let pendingDrive: PendingDrive | null = null;
   let gameOver = false;
+  let methodMemory: MethodMemoryState = createMethodMemory();
 
   const tuning = () => mode.levelTuning(level);
+
+  const applyReadFrom = (probe: ReturnType<typeof scoringMethod>) => {
+    const { modifiers, nextState } = readModifiers(
+      methodMemory,
+      profile?.methodMemory,
+      probe,
+    );
+    methodMemory = nextState;
+    if (modifiers.announce) {
+      push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+    }
+    return modifiers;
+  };
   const events: RunEvent[] = [];
   const push = (e: RunEvent) => {
     events.push(e);
@@ -260,13 +282,15 @@ export function createRun(opts: CreateRunOptions): Run {
     makes += 1;
     firstMakeDone = true;
 
+    const method = scoringMethod(log);
+    methodMemory = recordScoringMethod(methodMemory, method);
     recordShot(stats, {
       made: true,
       kind: input.kind,
       blocked: false,
       ankleBreaker: input.ankleBreaker,
       streak,
-      method: scoringMethod(log),
+      method,
     });
 
     if (shouldRestoreLife(streakAfter, mode.lifeOnStreakAt) && lives < mode.startingLives) {
@@ -396,7 +420,12 @@ export function createRun(opts: CreateRunOptions): Run {
       return;
     }
 
-    const layup = resolveLayup(actionRng, CONFIG.layupMakeChance, pending.ankleBreaker);
+    const layup = resolveLayup(
+      actionRng,
+      CONFIG.layupMakeChance,
+      pending.ankleBreaker,
+      pending.contested,
+    );
     if (layup.made) {
       if (layup.ankleBreaker) push({ type: 'ankle_breaker' });
       const { gained, leveled } = registerMake({
@@ -405,7 +434,8 @@ export function createRun(opts: CreateRunOptions): Run {
         ankleBreaker: layup.ankleBreaker,
         buzzerBeater: isBuzzerBeater(pending.clockAtStart),
       });
-      const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `LAYUP\n+${gained}`;
+      const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
+      const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `${head}\n+${gained}`;
       push({ type: 'result', text: label });
       if (leveled) {
         showLevelBanner(now);
@@ -414,7 +444,7 @@ export function createRun(opts: CreateRunOptions): Run {
     } else {
       streak = 0;
       recordShot(stats, { made: false, streak: 0 });
-      push({ type: 'result', text: 'PUDŁO' });
+      push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
       applyLifeLoss();
     }
     armRestart(now);
@@ -432,7 +462,12 @@ export function createRun(opts: CreateRunOptions): Run {
   const doFake = (now: number) => {
     advanceDefender(now);
     maybeLean(now);
-    const result = applyFake(defender, profile, now, log, actionRng);
+    // Peek method as if fake were already logged (repeat counters still use pre-log).
+    const peekLog = [...log, { kind: 'action' as const, at: now, action: 'fake' as const }];
+    const mods = applyReadFrom(scoringMethod(peekLog));
+    const result = applyFake(defender, profile, now, log, actionRng, {
+      bitePenalty: mods.bitePenalty,
+    });
     defender = result.snapshot;
     logAction(log, now, 'fake');
     if (result.bitten) {
@@ -448,7 +483,11 @@ export function createRun(opts: CreateRunOptions): Run {
     advanceDefender(now);
     maybeLean(now);
     playerSide = playerSide === 'left' ? 'right' : 'left';
-    const result = applyCrossover(defender, profile, now, log, playerSide);
+    const peekLog = [...log, { kind: 'action' as const, at: now, action: 'crossover' as const }];
+    const mods = applyReadFrom(scoringMethod(peekLog));
+    const result = applyCrossover(defender, profile, now, log, playerSide, {
+      reactionFactor: mods.reactionFactor,
+    });
     defender = result.snapshot;
     logAction(log, now, 'crossover');
     push({
@@ -468,7 +507,8 @@ export function createRun(opts: CreateRunOptions): Run {
     advanceDefender(now);
     maybeLean(now);
     logAction(log, now, 'drive');
-    const verdict = resolveDriveVsDefender(defender, playerSide);
+    applyReadFrom(scoringMethod(log));
+    const verdict = resolveDriveVsDefender(defender, playerSide, now);
     phase = 'drive_anim';
     buffered = null;
     const duration = CONFIG.driveAnimMs;
@@ -476,18 +516,25 @@ export function createRun(opts: CreateRunOptions): Run {
       pendingDrive = {
         kind: 'turnover',
         ankleBreaker: false,
+        contested: false,
         clockAtStart: clockMs,
         resolveAt: now + duration,
       };
-      push({ type: 'drive_start', kind: 'turnover', durationMs: duration });
+      push({ type: 'drive_start', kind: 'turnover', contested: false, durationMs: duration });
     } else {
       pendingDrive = {
         kind: 'layup',
         ankleBreaker: verdict.ankleBreaker,
+        contested: verdict.contested,
         clockAtStart: clockMs,
         resolveAt: now + duration,
       };
-      push({ type: 'drive_start', kind: 'layup', durationMs: duration });
+      push({
+        type: 'drive_start',
+        kind: 'layup',
+        contested: verdict.contested,
+        durationMs: duration,
+      });
     }
     phaseEndsAt = now + duration;
   };

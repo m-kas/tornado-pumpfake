@@ -62,7 +62,7 @@ Każde posiadanie to krótka zagadka: najpierw stworzyć sobie otwartą pozycję
 | Stan obrońcy | Jak to widać | Shoot | Drive | Fake | Crossover |
 | --- | --- | --- | --- | --- | --- |
 | GOTOWY | Stoi naprzeciw, ugięte nogi, ręce w górze | Kontestowany: blok z szansą wg poziomu, a bez bloku skuteczność × 0,5 | Strata | Nabiera się z szansą wg poziomu i przechodzi w W POWIETRZU. Jeśli nie, nic się nie dzieje | Gracz zmienia stronę, obrońca przechodzi w PRZESUWA SIĘ |
-| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up | Bez efektu | Jeśli obrońca jeszcze nie ruszył, gracz wraca prosto na niego i obrońca od razu jest GOTOWY. Jeśli już się przesuwa, reaguje od nowa, ale szybciej |
+| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up, jeśli obrońca jeszcze nie ruszył. Jeśli już się dosuwa, lay-up kontestowany (skuteczność ×0,5) | Bez efektu | Jeśli obrońca jeszcze nie ruszył, gracz wraca prosto na niego i obrońca od razu jest GOTOWY. Jeśli już się przesuwa, reaguje od nowa, ale szybciej |
 | W POWIETRZU | Nabrał się na fake i skacze, ok. 0,7 s | OPEN | Udany lay-up | Bez efektu | Kombinacja: obrońca po wylądowaniu przechodzi w ZACHWIANY |
 | WYCHYLONY (od poz. 5) | Zgaduje crossover i pochyla się w drugą stronę, ok. 0,6 s | OPEN | Udany lay-up | Jak GOTOWY | Pułapka: obrońca od razu jest na miejscu, stan GOTOWY |
 | ZACHWIANY | Po kombinacji fake + crossover traci równowagę i siada, ok. 1,2 s | OPEN + bonus ANKLE BREAKER | Udany lay-up + bonus ANKLE BREAKER | Bez efektu | Gracz zmienia stronę, stan trwa dalej |
@@ -93,6 +93,8 @@ Każda ścieżka wraca do stanu GOTOWY. Gracz ma rzucić albo wejść pod kosz, 
 **Reguła powtórek.** Ta sama akcja powtórzona z rzędu działa coraz słabiej. Każdy kolejny fake obniża szansę nabrania się o 25 punktów procentowych, a każdy kolejny crossover skraca opóźnienie obrońcy o 30%. Licznik zeruje się po innej akcji albo w nowym posiadaniu.
 
 **Akcje w trakcie animacji.** Crossover i inne ruchy trwają ułamek sekundy. Akcja naciśnięta najwyżej 150 ms przed końcem animacji wykona się zaraz po niej, a starsza przepada, więc sterowanie na telefonie nie gubi szybkich kliknięć. Podczas ładowania rzutu pozostałe przyciski nie działają: zaczęty rzut to podjęta decyzja.
+
+**Obrońca uczy się (od poziomu 3).** Jeśli gracz zdobędzie punkty dwa razy z rzędu tym samym sposobem (akcja otwierająca + kończąca), przy kolejnej próbie tego sposobu obrońca reaguje szybciej (×0,7) i trudniej się nabiera (−20 pkt proc.). Przy pierwszym takim razie pojawia się napis PRZEJRZAŁ CIĘ!. Pamięć sposobów obejmuje kolejne posiadania, a zeruje się po zdobyciu punktów innym sposobem. Parametry są w profilu obrońcy, a tryb trenera używa tego samego mechanizmu z mocniejszymi wartościami. Dzięki temu żadna jedna sztuczka nie wystarcza na całą rundę.
 
 **Sygnały dla gracza.** Krótkie napisy w stylu arcade: OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH (idealny rzut), FAUL W ATAKU, CZAS! Nad graczem świeci znacznik OPEN zawsze wtedy, gdy rzut nie byłby kontestowany.
 
@@ -247,7 +249,7 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 - Zawodnika wybierasz jak zwykle, z tej samej listy. Trener broni od pierwszego posiadania, bez poziomu nauki.
 - Kolejny poziom co 2 trafienia zamiast co 3.
 - Trener czyta grę od początku: stan WYCHYLONY działa od poziomu 1, a reguła powtórek jest mocniejsza (fake −35 pkt proc., crossover −40%).
-- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie.
+- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od poziomu 1 i mocniej (×0,5).
 
 **Poziomy trenera: wartości startowe do strojenia**
 

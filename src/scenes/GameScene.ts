@@ -302,6 +302,9 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.Crossover, ev);
           break;
         }
+        case 'method_read':
+          this.showSignal(ev.text);
+          break;
         case 'drive_start': {
           const snap = this.run.snapshot();
           const startX = this.sideX(snap.playerSide);

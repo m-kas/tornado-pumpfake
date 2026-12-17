@@ -1,5 +1,7 @@
-import type { ScoringMethod } from './possessionLog';
+import { methodKey, type ScoringMethod } from './possessionLog';
 import type { ShotKind } from './shot';
+
+export { methodKey } from './possessionLog';
 
 export type RunStats = {
   shots: number;
@@ -35,10 +37,6 @@ export function createRunStats(seed: number): RunStats {
     methods: {},
     seed,
   };
-}
-
-export function methodKey(method: ScoringMethod): string {
-  return `${method.opening}+${method.finishing}`;
 }
 
 export function recordShot(
