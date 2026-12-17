@@ -5,6 +5,7 @@ import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
+import { PaletteScene } from './scenes/PaletteScene';
 import { SelectScene } from './scenes/SelectScene';
 
 const parent = document.getElementById('game-container');
@@ -15,6 +16,8 @@ if (!parent) {
 // Letterbox / page chrome follow team dark (no hardcoded hex in CSS).
 document.documentElement.style.backgroundColor = TEAM.kolory.ciemny;
 document.body.style.backgroundColor = TEAM.kolory.ciemny;
+const theme = document.querySelector('meta[name="theme-color"]');
+if (theme) theme.setAttribute('content', TEAM.kolory.ciemny);
 
 new Phaser.Game({
   type: Phaser.AUTO,
@@ -34,5 +37,5 @@ new Phaser.Game({
   input: {
     activePointers: 4,
   },
-  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene],
+  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene, PaletteScene],
 });

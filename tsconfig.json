@@ -20,5 +20,10 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": [
+    // Read the repo from Node. types are vite/client only, and this stage does not add @types/node.
+    "src/data/contrast.test.ts",
+    "src/data/teamAssets.test.ts"
+  ]
 }

@@ -1,11 +1,17 @@
 import Phaser from 'phaser';
 import { COURT_HEIGHT, GAME_WIDTH } from '../config';
-import { TEAM } from '../data/team';
+import { TEXT_PAIRS } from '../data/contrast';
 import type { DefenderSnapshot } from '../logic/defender';
 import type { InputEventName } from './input';
 
 export function isDebugEnabled(): boolean {
   return new URLSearchParams(window.location.search).get('debug') === '1';
+}
+
+/** Color sheet: `?debug=1&paleta=1`. */
+export function isPalettePreview(): boolean {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('debug') === '1' && params.get('paleta') === '1';
 }
 
 export type DebugDefenderInfo = {
@@ -26,8 +32,8 @@ export class DebugHud {
       .text(2, COURT_HEIGHT - 28, '', {
         fontFamily: 'monospace',
         fontSize: '6px',
-        color: TEAM.kolory.drugi,
-        backgroundColor: `${TEAM.kolory.ciemny}99`,
+        color: TEXT_PAIRS.hud.fg,
+        backgroundColor: TEXT_PAIRS.hud.bg,
       })
       .setAlpha(0.85)
       .setDepth(100)

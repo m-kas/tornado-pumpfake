@@ -1,24 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import { TEAM, hexToNumber } from './team';
+import { LOGO_BARWY, TEAM, hexToNumber } from './team';
+import { webManifest } from './webManifest';
 
-describe('TEAM placeholders', () => {
-  it('exposes the five stage-0 color slots', () => {
-    expect(TEAM.kolory.glowny).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(TEAM.kolory.drugi).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(TEAM.kolory.akcent).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(TEAM.kolory.ciemny).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(TEAM.kolory.jasny).toMatch(/^#[0-9A-Fa-f]{6}$/);
+describe('TEAM', () => {
+  it('names the club and points at the logo files', () => {
+    expect(TEAM.nazwa).toBe('Tornado Rzeszów');
+    expect(TEAM.skrot).toBe('TOR');
+    expect(TEAM.logo.pelne).toBe('team/logo.png');
+    expect(TEAM.logo.menu).toBe('team/logo-64.png');
+    expect(TEAM.logo.znak).toBe('team/znak-24.png');
+  });
+
+  it('keeps logo red out of surfaces', () => {
+    const surfaces = JSON.stringify({
+      paleta: TEAM.paleta,
+      kolory: TEAM.kolory,
+      stroje: TEAM.stroje,
+      gra: TEAM.gra,
+    }).toUpperCase();
+    expect(surfaces).not.toContain(LOGO_BARWY.czerwien.slice(1).toUpperCase());
   });
 
   it('converts hex for Phaser fills', () => {
-    expect(hexToNumber('#1B2A6B')).toBe(0x1b2a6b);
-    expect(hexToNumber(TEAM.kolory.akcent)).toBe(0xe63946);
+    expect(hexToNumber(TEAM.kolory.akcent)).toBe(Number.parseInt(TEAM.kolory.akcent.slice(1), 16));
+    expect(hexToNumber(TEAM.paleta.pilka.baza)).toBe(Number.parseInt(TEAM.paleta.pilka.baza.slice(1), 16));
   });
 
-  it('keeps fixed game-signal colors separate from team brand', () => {
-    expect(TEAM.gra.zielona).toBe('#22C55E');
-    expect(TEAM.gra.zolta).toBe('#EAB308');
-    expect(TEAM.gra.czerwona).toBe('#EF4444');
-    expect(TEAM.gra.open).toBe('#4ADE80');
+  it('puts manifest colors on the team theme', () => {
+    const manifest = webManifest();
+    expect(manifest.theme_color).toBe(TEAM.kolory.ciemny);
+    expect(manifest.background_color).toBe(TEAM.kolory.ciemny);
+    expect(manifest.short_name).toBe(TEAM.skrot);
+    expect(manifest.icons.map((icon) => icon.src)).toContain(TEAM.logo.pelne);
   });
 });
