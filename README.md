@@ -5,7 +5,8 @@ Pixel-art 1v1 basketball pump-fake game for a local team. Built with Phaser 4, V
 ## Play
 
 - Local: `npm install && npm run dev` (opens `/tornado-pumpfake/` because of Vite `base`)
-- Debug overlay: add `?debug=1` to the URL
+- Debug overlay: `?debug=1` (shows FPS, last input, RNG seed)
+- Repeatable run: `?seed=123`
 - GitHub Pages: https://m-kas.github.io/tornado-pumpfake/
 - Team colors live in `src/data/team.ts` (placeholders until stage 5)
 
