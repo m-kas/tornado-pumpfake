@@ -22,8 +22,9 @@ export function playBallFlight(
   kind: ShotKind,
   ends: FlightEndpoints,
   onDone: () => void,
+  ballColor: number = hexToNumber(TEAM.kolory.akcent),
 ): FlightHandle {
-  const ball = scene.add.circle(ends.fromX, ends.fromY, 3, hexToNumber(TEAM.kolory.akcent)).setDepth(30);
+  const ball = scene.add.circle(ends.fromX, ends.fromY, 3, ballColor).setDepth(30);
   const shadow = scene.add
     .ellipse(ends.fromX, ends.floorY, 8, 3, hexToNumber(TEAM.kolory.ciemny), 0.45)
     .setDepth(4);

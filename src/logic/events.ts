@@ -13,6 +13,11 @@ export const GameEvent = {
   Blocked: 'blocked',
   AnkleBreaker: 'ankleBreaker',
   Turnover: 'turnover',
+  LevelUp: 'levelUp',
+  GameOver: 'gameOver',
+  MoneyBall: 'moneyBall',
+  RecordBroken: 'recordBroken',
+  LifeRestored: 'lifeRestored',
 } as const;
 
 export type GameEventName = (typeof GameEvent)[keyof typeof GameEvent];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_2_DEFENDER } from '../config';
+import { LEVEL_2_DEFENDER, levelConfig, type DefenderProfile } from '../config';
 import {
   applyCrossover,
   applyFake,
@@ -7,11 +7,13 @@ import {
   isOpen,
   resolveDriveVsDefender,
   tickDefender,
+  tryLean,
 } from './defender';
 import { createPossessionLog, logAction } from './possessionLog';
 import { createRng, type Rng } from './rng';
 
 const profile = LEVEL_2_DEFENDER;
+const leanProfile: DefenderProfile = levelConfig(5).defender!;
 
 function stubChance(hit: boolean): Rng {
   return {
@@ -323,5 +325,64 @@ describe('determinism across simulated FPS', () => {
     expect(run(1000 / 30)).toContain('combo:true');
     expect(run(1000 / 30)).toContain('state:ZACHWIANY');
     expect(run(1000 / 30)).toContain('open:true');
+  });
+});
+
+describe('WYCHYLONY', () => {
+  it('opens shoot and drive while leaning', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log, createRng(1));
+    snap = { ...snap, nextLeanAt: 0 };
+    const lean = tryLean(snap, leanProfile, 0, log, stubChance(true));
+    expect(lean.started).toBe(true);
+    expect(lean.snapshot.state).toBe('WYCHYLONY');
+    expect(isOpen(lean.snapshot, 'left')).toBe(true);
+    expect(resolveDriveVsDefender(lean.snapshot, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+    });
+  });
+
+  it('treats fake like GOTOWY while leaning', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    const bitten = applyFake(snap, leanProfile, 100, log, stubChance(true));
+    expect(bitten.bitten).toBe(true);
+    expect(bitten.snapshot.state).toBe('W_POWIETRZU');
+  });
+
+  it('traps crossover into immediate GOTOWY on the new side', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    const cross = applyCrossover(snap, leanProfile, 100, log, 'right');
+    expect(cross.leanTrap).toBe(true);
+    expect(cross.snapshot.state).toBe('GOTOWY');
+    expect(cross.snapshot.side).toBe('right');
+    expect(isOpen(cross.snapshot, 'right')).toBe(false);
+  });
+
+  it('returns to GOTOWY when lean ends', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    snap = tickDefender(snap, leanProfile, 600, log).snapshot;
+    expect(snap.state).toBe('GOTOWY');
   });
 });

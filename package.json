@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "balance": "vitest run src/logic/balance.report.test.ts --reporter=verbose"
   },
   "devDependencies": {
     "typescript": "~7.0.2",

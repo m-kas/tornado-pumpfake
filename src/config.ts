@@ -22,9 +22,58 @@ export type DefenderProfile = {
   fakeRepeatPenalty: number;
   /** Multiply reaction delay by this for each consecutive crossover (0.7 = 30% faster). */
   crossoverRepeatFactor: number;
-  /** WYCHYLONY is stage 3; profile carries the flag so logic stays generic. */
+  /** When true, defender can enter WYCHYLONY. */
   leanEnabled: boolean;
+  /** Min/max gap between lean attempts (ms). */
+  leanIntervalMinMs: number;
+  leanIntervalMaxMs: number;
+  /** Chance to enter WYCHYLONY when an attempt fires. */
+  leanChance: number;
+  /** Duration of WYCHYLONY. */
+  leanMs: number;
 };
+
+export type LevelTuning = {
+  greenWidth: number;
+  actionClockMs: number;
+  hasDefender: boolean;
+  defender: DefenderProfile | null;
+  /** One-line tip shown on the level-up banner (empty = no tip). */
+  bannerTip: string;
+};
+
+const SLIDE_MS = 250;
+const AIR_MS = 700;
+const STUNNED_MS = 1200;
+const FAKE_REPEAT = 0.25;
+const CROSS_REPEAT = 0.7;
+const LEAN_INTERVAL_MIN = 2000;
+const LEAN_INTERVAL_MAX = 3000;
+const LEAN_CHANCE = 0.3;
+const LEAN_MS = 600;
+
+function profile(partial: {
+  reactionMs: number;
+  biteChance: number;
+  blockChance: number;
+  leanEnabled: boolean;
+}): DefenderProfile {
+  return {
+    reactionMs: partial.reactionMs,
+    slideMs: SLIDE_MS,
+    biteChance: partial.biteChance,
+    blockChance: partial.blockChance,
+    airMs: AIR_MS,
+    stunnedMs: STUNNED_MS,
+    fakeRepeatPenalty: FAKE_REPEAT,
+    crossoverRepeatFactor: CROSS_REPEAT,
+    leanEnabled: partial.leanEnabled,
+    leanIntervalMinMs: LEAN_INTERVAL_MIN,
+    leanIntervalMaxMs: LEAN_INTERVAL_MAX,
+    leanChance: LEAN_CHANCE,
+    leanMs: LEAN_MS,
+  };
+}
 
 export const CONFIG = {
   shotMeterMs: 600,
@@ -32,6 +81,8 @@ export const CONFIG = {
   fullMeterHoldMs: 150,
   perfectFreezeMs: 60,
   clockLowMs: 3000,
+  /** Last second of the shot clock — buzzer-beater window. */
+  buzzerBeaterMs: 1000,
   lives: 3,
   makesToLevelUp: 3,
   layupMakeChance: 0.9,
@@ -43,11 +94,17 @@ export const CONFIG = {
   driveAnimMs: 400,
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
+  levelBannerMs: 1500,
+  /** Roughly every fifth possession. */
+  moneyBallChance: 0.2,
+  /** Restore one life when streak reaches this (0 = off). Cap at CONFIG.lives. */
+  lifeOnStreakAt: 6,
   points: {
     three: 3,
     layup: 2,
     swishBonus: 1,
     ankleBreakerBonus: 2,
+    buzzerBeaterBonus: 1,
   },
   streak: {
     x2At: 3,
@@ -64,52 +121,85 @@ export const CONFIG = {
     /** Misses released before this fill are AIRBALLs. */
     airballBefore: 0.3,
   },
+  /** Fixed levels 1–5. Level 6+ uses scaling below. */
+  levels: {
+    1: {
+      greenWidth: 0.25,
+      actionClockMs: 8000,
+      hasDefender: false,
+      defender: null,
+      bannerTip: '',
+    },
+    2: {
+      greenWidth: 0.2,
+      actionClockMs: 8000,
+      hasDefender: true,
+      defender: profile({ reactionMs: 700, biteChance: 0.8, blockChance: 0.5, leanEnabled: false }),
+      bannerTip: 'OBROŃCA! Zwód albo crossover, potem rzut',
+    },
+    3: {
+      greenWidth: 0.18,
+      actionClockMs: 8000,
+      hasDefender: true,
+      defender: profile({ reactionMs: 450, biteChance: 0.65, blockChance: 0.65, leanEnabled: false }),
+      bannerTip: 'Obrońca jest szybszy',
+    },
+    4: {
+      greenWidth: 0.18,
+      actionClockMs: 5000,
+      hasDefender: true,
+      defender: profile({ reactionMs: 450, biteChance: 0.65, blockChance: 0.65, leanEnabled: false }),
+      bannerTip: 'Mniej czasu na akcję',
+    },
+    5: {
+      greenWidth: 0.12,
+      actionClockMs: 5000,
+      hasDefender: true,
+      defender: profile({ reactionMs: 300, biteChance: 0.5, blockChance: 0.8, leanEnabled: true }),
+      bannerTip: 'Obrońca zgaduje: gdy się wychyla, wchodź pod kosz',
+    },
+  } satisfies Record<number, LevelTuning>,
+  /** Scaling applied from level 6 onward (base = level 5). */
+  levelScale: {
+    fromLevel: 6,
+    reactionMsDelta: -20,
+    reactionMsMin: 180,
+    biteChanceDelta: -0.03,
+    biteChanceMin: 0.3,
+    blockChanceDelta: 0.02,
+    blockChanceMax: 0.9,
+    actionClockMs: 4000,
+    greenWidthDelta: -0.01,
+    greenWidthMin: 0.08,
+  },
 } as const;
 
-export type LevelTuning = {
-  greenWidth: number;
-  actionClockMs: number;
-  hasDefender: boolean;
-  defender: DefenderProfile | null;
-};
-
-const NO_DEFENDER: DefenderProfile | null = null;
-
-/** Level 2 profile — stage 2 plays with these values once the tutor level ends. */
-export const LEVEL_2_DEFENDER: DefenderProfile = {
-  reactionMs: 700,
-  slideMs: 250,
-  biteChance: 0.8,
-  blockChance: 0.5,
-  airMs: 700,
-  stunnedMs: 1200,
-  fakeRepeatPenalty: 0.25,
-  crossoverRepeatFactor: 0.7,
-  leanEnabled: false,
-};
-
-const LEVEL_1: LevelTuning = {
-  greenWidth: 0.25,
-  actionClockMs: 8000,
-  hasDefender: false,
-  defender: NO_DEFENDER,
-};
-
-const LEVEL_2: LevelTuning = {
-  greenWidth: 0.2,
-  actionClockMs: 8000,
-  hasDefender: true,
-  defender: LEVEL_2_DEFENDER,
-};
-
-/** Per-level tuning. Stage 3 extends this table in one place. */
-const LEVELS: Record<number, LevelTuning> = {
-  1: LEVEL_1,
-  2: LEVEL_2,
-};
+/** Level 2 profile — exported for tests that pin stage-2 matrix numbers. */
+export const LEVEL_2_DEFENDER: DefenderProfile = CONFIG.levels[2].defender!;
 
 export function levelConfig(level: number): LevelTuning {
-  return LEVELS[level] ?? LEVEL_2;
+  const n = Math.max(1, Math.floor(level));
+  if (n <= 5) {
+    return CONFIG.levels[n as 1 | 2 | 3 | 4 | 5];
+  }
+
+  const base = CONFIG.levels[5];
+  const steps = n - 5;
+  const scale = CONFIG.levelScale;
+  const def = base.defender!;
+  return {
+    greenWidth: Math.max(scale.greenWidthMin, base.greenWidth + scale.greenWidthDelta * steps),
+    actionClockMs: scale.actionClockMs,
+    hasDefender: true,
+    bannerTip: '',
+    defender: {
+      ...def,
+      reactionMs: Math.max(scale.reactionMsMin, def.reactionMs + scale.reactionMsDelta * steps),
+      biteChance: Math.max(scale.biteChanceMin, def.biteChance + scale.biteChanceDelta * steps),
+      blockChance: Math.min(scale.blockChanceMax, def.blockChance + scale.blockChanceDelta * steps),
+      leanEnabled: true,
+    },
+  };
 }
 
 /** Defender profile for a level. Logic must receive this object — never read CONFIG itself. */

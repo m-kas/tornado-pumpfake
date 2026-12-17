@@ -8,6 +8,7 @@ export type DefenderStateName =
   | 'GOTOWY'
   | 'PRZESUWA_SIE'
   | 'W_POWIETRZU'
+  | 'WYCHYLONY'
   | 'ZACHWIANY';
 
 export type PossessionLogEntry =

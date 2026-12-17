@@ -23,6 +23,8 @@ export type DefenderSnapshot = {
   slideStartsAt: number;
   /** Pending ZACHWIANY after landing from a mid-air crossover. */
   pendingStunned: boolean;
+  /** Next lean attempt (game clock). Infinity when lean is off. */
+  nextLeanAt: number;
   biteChanceNow: number;
   reactionMsNow: number;
   fakeStreak: number;
@@ -37,6 +39,8 @@ export type FakeResult = {
 
 export type CrossoverResult = {
   ankleCombo: boolean;
+  /** Crossover into WYCHYLONY — defender snaps to GOTOWY on the new side. */
+  leanTrap: boolean;
   reactionMs: number;
   snapshot: DefenderSnapshot;
 };
@@ -44,6 +48,11 @@ export type CrossoverResult = {
 export type DriveResult =
   | { kind: 'turnover' }
   | { kind: 'layup'; ankleBreaker: boolean };
+
+export type LeanResult = {
+  started: boolean;
+  snapshot: DefenderSnapshot;
+};
 
 /** Single definition of OPEN — used by the marker and by shot resolution. */
 export function isOpen(snapshot: DefenderSnapshot, playerSide: Side): boolean {
@@ -57,6 +66,7 @@ export function createDefender(
   side: Side,
   now: number,
   log: PossessionLog,
+  planOrActionRng?: Rng,
 ): DefenderSnapshot {
   if (!profile) {
     return inactiveSnapshot(side, now);
@@ -69,6 +79,7 @@ export function createDefender(
     stateEndsAt: Number.POSITIVE_INFINITY,
     slideStartsAt: Number.POSITIVE_INFINITY,
     pendingStunned: false,
+    nextLeanAt: scheduleLeanAt(profile, now, planOrActionRng),
     biteChanceNow: profile.biteChance,
     reactionMsNow: profile.reactionMs,
     fakeStreak: 0,
@@ -87,11 +98,19 @@ export function inactiveSnapshot(side: Side, now: number): DefenderSnapshot {
     stateEndsAt: now,
     slideStartsAt: now,
     pendingStunned: false,
+    nextLeanAt: Number.POSITIVE_INFINITY,
     biteChanceNow: 0,
     reactionMsNow: 0,
     fakeStreak: 0,
     crossoverStreak: 0,
   };
+}
+
+function scheduleLeanAt(profile: DefenderProfile, now: number, rng?: Rng): number {
+  if (!profile.leanEnabled) return Number.POSITIVE_INFINITY;
+  const span = Math.max(0, profile.leanIntervalMaxMs - profile.leanIntervalMinMs);
+  const offset = rng ? rng.int(0, span) : Math.floor(span / 2);
+  return now + profile.leanIntervalMinMs + offset;
 }
 
 /**
@@ -145,6 +164,15 @@ export function tickDefender(
     }
     logDefenderState(log, now, current.state, current.side);
     changed = true;
+  } else if (current.state === 'WYCHYLONY' && now >= current.stateEndsAt) {
+    current = {
+      ...current,
+      state: 'GOTOWY',
+      stateEndsAt: Number.POSITIVE_INFINITY,
+      slideStartsAt: Number.POSITIVE_INFINITY,
+    };
+    logDefenderState(log, now, current.state, current.side);
+    changed = true;
   } else if (current.state === 'ZACHWIANY' && now >= current.stateEndsAt) {
     current = {
       ...current,
@@ -157,6 +185,49 @@ export function tickDefender(
   }
 
   return { snapshot: current, changed };
+}
+
+/**
+ * Decision-time lean roll. Call only when `now >= snapshot.nextLeanAt` and state is GOTOWY.
+ * Never call every frame — only at the scheduled instant.
+ */
+export function tryLean(
+  snapshot: DefenderSnapshot,
+  profile: DefenderProfile | null,
+  now: number,
+  log: PossessionLog,
+  rng: Rng,
+): LeanResult {
+  if (!snapshot.active || !profile?.leanEnabled) {
+    return { started: false, snapshot };
+  }
+  if (snapshot.state !== 'GOTOWY') {
+    return { started: false, snapshot };
+  }
+  if (now < snapshot.nextLeanAt) {
+    return { started: false, snapshot };
+  }
+
+  const start = rng.chance(profile.leanChance);
+  if (start) {
+    const next: DefenderSnapshot = {
+      ...snapshot,
+      state: 'WYCHYLONY',
+      stateEndsAt: now + profile.leanMs,
+      slideStartsAt: Number.POSITIVE_INFINITY,
+      nextLeanAt: scheduleLeanAt(profile, now + profile.leanMs, rng),
+    };
+    logDefenderState(log, now, next.state, next.side);
+    return { started: true, snapshot: next };
+  }
+
+  return {
+    started: false,
+    snapshot: {
+      ...snapshot,
+      nextLeanAt: scheduleLeanAt(profile, now, rng),
+    },
+  };
 }
 
 export function applyFake(
@@ -182,8 +253,8 @@ export function applyFake(
     return { bitten: false, biteChance: 0, snapshot: next };
   }
 
-  // Fake only bites from GOTOWY (and later WYCHYLONY). Other states: no effect.
-  if (snapshot.state !== 'GOTOWY') {
+  // Fake bites from GOTOWY or WYCHYLONY. Other states: no effect.
+  if (snapshot.state !== 'GOTOWY' && snapshot.state !== 'WYCHYLONY') {
     return { bitten: false, biteChance, snapshot: next };
   }
 
@@ -227,18 +298,34 @@ export function applyCrossover(
   };
 
   if (!snapshot.active || !profile) {
-    return { ankleCombo: false, reactionMs: 0, snapshot: next };
+    return { ankleCombo: false, leanTrap: false, reactionMs: 0, snapshot: next };
+  }
+
+  if (snapshot.state === 'WYCHYLONY') {
+    // Trap: defender was guessing the cut and is already there → GOTOWY.
+    next = {
+      ...next,
+      state: 'GOTOWY',
+      side: playerSideAfter,
+      targetSide: playerSideAfter,
+      stateEndsAt: Number.POSITIVE_INFINITY,
+      slideStartsAt: Number.POSITIVE_INFINITY,
+      pendingStunned: false,
+      reactionMsNow: 0,
+    };
+    logDefenderState(log, now, next.state, next.side);
+    return { ankleCombo: false, leanTrap: true, reactionMs: 0, snapshot: next };
   }
 
   if (snapshot.state === 'W_POWIETRZU') {
     next = { ...next, pendingStunned: true, targetSide: playerSideAfter };
-    return { ankleCombo: true, reactionMs: 0, snapshot: next };
+    return { ankleCombo: true, leanTrap: false, reactionMs: 0, snapshot: next };
   }
 
   if (snapshot.state === 'ZACHWIANY') {
     // State continues; player just changes side.
     next = { ...next, targetSide: playerSideAfter };
-    return { ankleCombo: false, reactionMs: 0, snapshot: next };
+    return { ankleCombo: false, leanTrap: false, reactionMs: 0, snapshot: next };
   }
 
   // Double crossover during reaction delay (defender has not started sliding yet):
@@ -259,7 +346,7 @@ export function applyCrossover(
       reactionMsNow: 0,
     };
     logDefenderState(log, now, next.state, next.side);
-    return { ankleCombo: false, reactionMs: 0, snapshot: next };
+    return { ankleCombo: false, leanTrap: false, reactionMs: 0, snapshot: next };
   }
 
   // GOTOWY, or PRZESUWA_SIE after the slide started: chase again (faster on repeats).
@@ -273,7 +360,7 @@ export function applyCrossover(
     pendingStunned: false,
   };
   logDefenderState(log, now, next.state, next.side);
-  return { ankleCombo: false, reactionMs, snapshot: next };
+  return { ankleCombo: false, leanTrap: false, reactionMs, snapshot: next };
 }
 
 export function resolveDriveVsDefender(
