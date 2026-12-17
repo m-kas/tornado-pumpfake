@@ -125,7 +125,7 @@ export class GameScene extends Phaser.Scene {
     this.meter = new ShotMeter(this);
 
     const buttons = createActionButtons(this);
-    this.inputController = new GameInput(this, buttons, (event) => this.onInput(event));
+    this.inputController = new GameInput(this, buttons, (event, realMs) => this.onInput(event, realMs));
 
     this.openMarker = this.add
       .text(GAME_WIDTH / 2, 148, 'OPEN', {
@@ -373,11 +373,12 @@ export class GameScene extends Phaser.Scene {
     this.armRestart('clock');
   }
 
-  private onInput(event: InputEventName): void {
+  private onInput(event: InputEventName, eventRealMs?: number): void {
     this.debugHud?.noteInput(event);
     if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
 
-    const realNow = this.time.now;
+    // Prefer OS event time (pointer.downTime/upTime, KeyboardEvent.timeStamp) over last frame.
+    const realNow = eventRealMs ?? this.time.now;
     const now = this.gameClock.now(realNow);
 
     // While charging, only shootRelease counts — other buttons are ignored.

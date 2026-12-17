@@ -9,7 +9,8 @@ export type GameClock = {
   tick(realNowMs: number): number;
   /**
    * Current game time in ms.
-   * Pass a fresher wall-clock sample between frames (e.g. on shootRelease) to interpolate.
+   * Pass a fresher wall-clock sample between frames (e.g. pointer.upTime / KeyboardEvent.timeStamp)
+   * to interpolate; extra time is capped at two frame lengths.
    */
   now(realNowMs?: number): number;
   /** Update wall anchor without advancing (e.g. during a visual freeze). */
@@ -19,11 +20,16 @@ export type GameClock = {
   pause(realNowMs?: number): void;
   resume(realNowMs?: number): void;
   isPaused(): boolean;
+  /** Last completed frame duration in wall ms (for tests / debug). */
+  lastFrameRealMs(): number;
 };
+
+const DEFAULT_FRAME_MS = 1000 / 60;
 
 export function createGameClock(): GameClock {
   let gameMs = 0;
   let lastRealMs = 0;
+  let lastFrameMs = DEFAULT_FRAME_MS;
   let started = false;
   let timeScale = 1;
   let paused = false;
@@ -36,6 +42,7 @@ export function createGameClock(): GameClock {
     }
     const dt = Math.max(0, realNowMs - lastRealMs);
     lastRealMs = realNowMs;
+    if (dt > 0) lastFrameMs = dt;
     if (paused || dt === 0) return 0;
     const advanced = dt * timeScale;
     gameMs += advanced;
@@ -49,7 +56,9 @@ export function createGameClock(): GameClock {
 
     now(realNowMs?: number): number {
       if (realNowMs === undefined || !started || paused) return gameMs;
-      const extra = Math.max(0, realNowMs - lastRealMs) * timeScale;
+      const rawExtra = Math.max(0, realNowMs - lastRealMs);
+      const frameMs = lastFrameMs > 0 ? lastFrameMs : DEFAULT_FRAME_MS;
+      const extra = Math.min(rawExtra, frameMs * 2) * timeScale;
       return gameMs + extra;
     },
 
@@ -85,6 +94,10 @@ export function createGameClock(): GameClock {
 
     isPaused(): boolean {
       return paused;
+    },
+
+    lastFrameRealMs(): number {
+      return lastFrameMs;
     },
   };
 }
