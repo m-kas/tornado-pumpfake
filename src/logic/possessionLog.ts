@@ -8,6 +8,7 @@ export type DefenderStateName =
   | 'GOTOWY'
   | 'PRZESUWA_SIE'
   | 'W_POWIETRZU'
+  | 'WYCHYLONY'
   | 'ZACHWIANY';
 
 export type PossessionLogEntry =
@@ -66,6 +67,10 @@ function consecutiveTrailing(log: PossessionLog, action: PlayerAction): number {
  * How points were set up this possession: opening move(s) + finish.
  * Used later for coach "rozgryzł cię"; stage 2 ships the pure helper + tests.
  */
+export function methodKey(method: ScoringMethod): string {
+  return `${method.opening}+${method.finishing}`;
+}
+
 export function scoringMethod(log: PossessionLog): ScoringMethod {
   const actions = log.filter((e): e is Extract<PossessionLogEntry, { kind: 'action' }> => e.kind === 'action');
   if (actions.length === 0) {

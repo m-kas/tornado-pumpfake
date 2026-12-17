@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL_2_DEFENDER } from '../config';
+import { LEVEL_2_DEFENDER, levelConfig, type DefenderProfile } from '../config';
 import {
   applyCrossover,
   applyFake,
@@ -7,11 +7,13 @@ import {
   isOpen,
   resolveDriveVsDefender,
   tickDefender,
+  tryLean,
 } from './defender';
 import { createPossessionLog, logAction } from './possessionLog';
 import { createRng, type Rng } from './rng';
 
 const profile = LEVEL_2_DEFENDER;
+const leanProfile: DefenderProfile = levelConfig(5).defender!;
 
 function stubChance(hit: boolean): Rng {
   return {
@@ -184,26 +186,49 @@ describe('decision matrix', () => {
     expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'turnover' });
 
     snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
-    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: false });
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
 
     snap = { ...snap, state: 'ZACHWIANY', stateEndsAt: 9999, pendingStunned: false };
-    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: true });
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: true,
+      contested: false,
+    });
   });
 
-  it('drive during PRZESUWA_SIE is a layup', () => {
+  it('drive during PRZESUWA_SIE is free before slide, contested after slide starts', () => {
     const log = createPossessionLog();
     let snap = createDefender(profile, 'left', 0, log);
     snap = applyCrossover(snap, profile, 0, log, 'right').snapshot;
     expect(snap.state).toBe('PRZESUWA_SIE');
     expect(isOpen(snap, 'right')).toBe(true);
-    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+    // Still in reaction delay — free lay-up.
+    expect(resolveDriveVsDefender(snap, 'right', snap.slideStartsAt - 1)).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
+    // Sliding — contested.
+    expect(resolveDriveVsDefender(snap, 'right', snap.slideStartsAt)).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: true,
+    });
   });
 
   it('drive when GOTOWY is on the other wing is a layup', () => {
     const log = createPossessionLog();
     const snap = createDefender(profile, 'left', 0, log);
     expect(isOpen(snap, 'right')).toBe(true);
-    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+    expect(resolveDriveVsDefender(snap, 'right')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
   });
 
   it('crossover during ZACHWIANY keeps the stun and only moves the player', () => {
@@ -323,5 +348,97 @@ describe('determinism across simulated FPS', () => {
     expect(run(1000 / 30)).toContain('combo:true');
     expect(run(1000 / 30)).toContain('state:ZACHWIANY');
     expect(run(1000 / 30)).toContain('open:true');
+  });
+
+  it('lean start is identical at 30 and 120 FPS when based on nextLeanAt', () => {
+    const run = (frameMs: number) => {
+      const log = createPossessionLog();
+      let snap = createDefender(leanProfile, 'left', 0, log);
+      // Force a known schedule — start/end must use 2500, not the detecting frame.
+      snap = { ...snap, nextLeanAt: 2500 };
+      const events: string[] = [];
+
+      for (let t = frameMs; t <= 4000; t += frameMs) {
+        snap = tickDefender(snap, leanProfile, t, log).snapshot;
+        if (snap.state === 'GOTOWY' && t >= snap.nextLeanAt) {
+          const lean = tryLean(snap, leanProfile, t, log, stubChance(true));
+          snap = lean.snapshot;
+          if (lean.started) {
+            events.push(`lean:${snap.stateEndsAt}|next:${snap.nextLeanAt}|frame:${t}`);
+            break;
+          }
+        }
+      }
+      return events.join('|');
+    };
+
+    const at30 = run(1000 / 30);
+    const at120 = run(1000 / 120);
+    // Ends at leanAt+leanMs (2500+600), not detecting-frame+600.
+    expect(at30).toMatch(/^lean:3100\|next:5100\|frame:/);
+    expect(at120).toMatch(/^lean:3100\|next:5100\|frame:/);
+    // Detecting frames differ by FPS, but scheduled times must match.
+    const stripFrame = (s: string) => s.replace(/frame:[\d.]+/, 'frame:?');
+    expect(stripFrame(at30)).toBe(stripFrame(at120));
+  });
+});
+
+describe('WYCHYLONY', () => {
+  it('opens shoot and drive while leaning', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log, createRng(1));
+    snap = { ...snap, nextLeanAt: 0 };
+    const lean = tryLean(snap, leanProfile, 0, log, stubChance(true));
+    expect(lean.started).toBe(true);
+    expect(lean.snapshot.state).toBe('WYCHYLONY');
+    expect(isOpen(lean.snapshot, 'left')).toBe(true);
+    expect(resolveDriveVsDefender(lean.snapshot, 'left')).toEqual({
+      kind: 'layup',
+      ankleBreaker: false,
+      contested: false,
+    });
+  });
+
+  it('treats fake like GOTOWY while leaning', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    const bitten = applyFake(snap, leanProfile, 100, log, stubChance(true));
+    expect(bitten.bitten).toBe(true);
+    expect(bitten.snapshot.state).toBe('W_POWIETRZU');
+  });
+
+  it('traps crossover into immediate GOTOWY on the new side', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    const cross = applyCrossover(snap, leanProfile, 100, log, 'right');
+    expect(cross.leanTrap).toBe(true);
+    expect(cross.snapshot.state).toBe('GOTOWY');
+    expect(cross.snapshot.side).toBe('right');
+    expect(isOpen(cross.snapshot, 'right')).toBe(false);
+  });
+
+  it('returns to GOTOWY when lean ends', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(leanProfile, 'left', 0, log);
+    snap = {
+      ...snap,
+      state: 'WYCHYLONY',
+      stateEndsAt: 600,
+      nextLeanAt: 3000,
+    };
+    snap = tickDefender(snap, leanProfile, 600, log).snapshot;
+    expect(snap.state).toBe('GOTOWY');
   });
 });

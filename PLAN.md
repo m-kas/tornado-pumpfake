@@ -62,7 +62,7 @@ Każde posiadanie to krótka zagadka: najpierw stworzyć sobie otwartą pozycję
 | Stan obrońcy | Jak to widać | Shoot | Drive | Fake | Crossover |
 | --- | --- | --- | --- | --- | --- |
 | GOTOWY | Stoi naprzeciw, ugięte nogi, ręce w górze | Kontestowany: blok z szansą wg poziomu, a bez bloku skuteczność × 0,5 | Strata | Nabiera się z szansą wg poziomu i przechodzi w W POWIETRZU. Jeśli nie, nic się nie dzieje | Gracz zmienia stronę, obrońca przechodzi w PRZESUWA SIĘ |
-| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up | Bez efektu | Jeśli obrońca jeszcze nie ruszył, gracz wraca prosto na niego i obrońca od razu jest GOTOWY. Jeśli już się przesuwa, reaguje od nowa, ale szybciej |
+| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up, jeśli obrońca jeszcze nie ruszył. Jeśli już się dosuwa, lay-up kontestowany (skuteczność ×0,5) | Bez efektu | Jeśli obrońca jeszcze nie ruszył, gracz wraca prosto na niego i obrońca od razu jest GOTOWY. Jeśli już się przesuwa, reaguje od nowa, ale szybciej |
 | W POWIETRZU | Nabrał się na fake i skacze, ok. 0,7 s | OPEN | Udany lay-up | Bez efektu | Kombinacja: obrońca po wylądowaniu przechodzi w ZACHWIANY |
 | WYCHYLONY (od poz. 5) | Zgaduje crossover i pochyla się w drugą stronę, ok. 0,6 s | OPEN | Udany lay-up | Jak GOTOWY | Pułapka: obrońca od razu jest na miejscu, stan GOTOWY |
 | ZACHWIANY | Po kombinacji fake + crossover traci równowagę i siada, ok. 1,2 s | OPEN + bonus ANKLE BREAKER | Udany lay-up + bonus ANKLE BREAKER | Bez efektu | Gracz zmienia stronę, stan trwa dalej |
@@ -93,6 +93,8 @@ Każda ścieżka wraca do stanu GOTOWY. Gracz ma rzucić albo wejść pod kosz, 
 **Reguła powtórek.** Ta sama akcja powtórzona z rzędu działa coraz słabiej. Każdy kolejny fake obniża szansę nabrania się o 25 punktów procentowych, a każdy kolejny crossover skraca opóźnienie obrońcy o 30%. Licznik zeruje się po innej akcji albo w nowym posiadaniu.
 
 **Akcje w trakcie animacji.** Crossover i inne ruchy trwają ułamek sekundy. Akcja naciśnięta najwyżej 150 ms przed końcem animacji wykona się zaraz po niej, a starsza przepada, więc sterowanie na telefonie nie gubi szybkich kliknięć. Podczas ładowania rzutu pozostałe przyciski nie działają: zaczęty rzut to podjęta decyzja.
+
+**Obrońca uczy się (od poziomu 3).** Jeśli gracz zdobędzie punkty dwa razy z rzędu tym samym sposobem (akcja otwierająca + kończąca), przy kolejnej próbie tego sposobu obrońca reaguje szybciej (×0,5) i trudniej się nabiera (−30 pkt proc.). Przy pierwszym takim razie pojawia się napis PRZEJRZAŁ CIĘ!. Pamięć sposobów obejmuje kolejne posiadania, a zeruje się po zdobyciu punktów innym sposobem. Parametry są w profilu obrońcy, a tryb trenera używa tego samego mechanizmu z mocniejszymi wartościami. Dzięki temu żadna jedna sztuczka nie wystarcza na całą rundę.
 
 **Sygnały dla gracza.** Krótkie napisy w stylu arcade: OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH (idealny rzut), FAUL W ATAKU, CZAS! Nad graczem świeci znacznik OPEN zawsze wtedy, gdy rzut nie byłby kontestowany.
 
@@ -190,6 +192,7 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 
 - Życie zabiera: pudło, blok, strata przy Drive albo koniec zegara akcji.
 - Na poziomie 1 żadna pomyłka nie zabiera życia, bo to nauka rzutu.
+- Seria 6 trafień z rzędu (wejście na mnożnik ×3) oddaje jedno życie, najwyżej do 3. Wartość jest w `CONFIG`, a 0 wyłącza tę zasadę.
 - Gdy życia się skończą, gra pokazuje ekran wyniku z rekordem.
 
 **Punkty**
@@ -210,13 +213,26 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | Poziom | Obrońca | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
-| 2 | wolny | 700 ms | 80% | 50% | 8 s | 20% |
-| 3 | szybszy | 450 ms | 65% | 65% | 8 s | 18% |
-| 4 | szybszy, mniej czasu | 450 ms | 65% | 65% | 5 s | 18% |
+| 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
+| 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
+| 4 | szybszy, mniej czasu | 550 ms | 65% | 50% | 5 s | 18% |
 | 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
 | 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
 
 Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
+
+**Nowość na banerze poziomu.** Każdy poziom zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 szybszego obrońcę, poziom 4 krótszy zegar, poziom 5 wychylanie. Gracz uczy się w trakcie gry, bez osobnego samouczka:
+
+| Poziom | Napis na banerze |
+| --- | --- |
+| 2 | OBROŃCA! Zwód albo crossover, potem rzut |
+| 3 | Obrońca jest szybszy |
+| 4 | Mniej czasu na akcję |
+| 5 | Obrońca zgaduje: gdy się wychyla, wchodź pod kosz |
+
+**Rekord w trakcie gry.** Gdy wynik przebije dotychczasowy rekord, na chwilę pojawia się REKORD POBITY!, a ekran końca gry pokazuje NOWY REKORD.
+
+**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja z etapu 3 sprawdza te liczby na botach, a test z drużyną na ludziach.
 
 ## Tryb trenera (easter egg)
 
@@ -233,13 +249,13 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 - Zawodnika wybierasz jak zwykle, z tej samej listy. Trener broni od pierwszego posiadania, bez poziomu nauki.
 - Kolejny poziom co 2 trafienia zamiast co 3.
 - Trener czyta grę od początku: stan WYCHYLONY działa od poziomu 1, a reguła powtórek jest mocniejsza (fake −35 pkt proc., crossover −40%).
-- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie.
+- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od pierwszego posiadania.
 
 **Poziomy trenera: wartości startowe do strojenia**
 
 | Poziom trenera | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
 | --- | --- | --- | --- | --- | --- |
-| 1 (jak poziom 3 zwykłej gry) | 450 ms | 65% | 65% | 6 s | 16% |
+| 1 (nieco trudniejszy niż poziom 3 zwykłej gry) | 450 ms | 65% | 65% | 6 s | 16% |
 | 2 | 330 ms | 50% | 75% | 5 s | 13% |
 | 3 | 240 ms | 40% | 85% | 4 s | 10% |
 | 4 (maksimum zwykłej gry) | 180 ms | 30% | 90% | 4 s | 8% |
@@ -318,6 +334,13 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - **Jeden zegar gry.** Wszystkie czasy logiki pochodzą z własnego zegara w src/logic/gameClock.ts, a nie z zegara sceny Phasera (this.time.now liczy czas rzeczywisty i nie zwalnia ani nie staje razem z grą) ani z `Date.now()` czy `performance.now()`. Zegar rośnie o czas klatki pomnożony przez tempo gry, stoi w pauzie, a między klatkami dolicza czas od ostatniej klatki, żeby moment puszczenia rzutu był dokładny. Dzięki temu pauza i zwolnione tempo działają bez poprawiania logiki.
 - **Zapis danych z wersją (od etapu 3).** Wszystkie odczyty i zapisy `localStorage` idą przez jeden moduł z kluczami z wersją (np. `tpf.v1.rekordy`) i wartościami domyślnymi. Gdy później zmieni się struktura rekordów, stare dane nie zepsują gry.
 
+**Fundamenty od etapu 3**
+
+- **Tryb gry jako dane.** Zasady rundy są w jednym obiekcie trybu: tabela poziomów lub profil obrońcy, liczba trafień na poziom, mnożnik punktów, czy jest poziom nauki i warunek końca gry. Zwykła gra to pierwszy tryb. Tryb trenera, wyzwanie dnia czy tryb „60 sekund” będą kolejnymi obiektami, bez rozgałęzień w scenie.
+- **Dwa strumienie losowości.** Plan rundy losuje osobny generator, używany tylko na początku posiadania i poziomu: stronę startową każdego posiadania, MONEY BALL, później kolejność obrońców. Wyniki akcji (nabranie się, blok, trafienie) losuje drugi. Dwie osoby z tym samym ziarnem dostają wtedy ten sam układ gry, nawet gdy grają zupełnie inaczej. Na tym opiera się wyzwanie dnia i wyzwanie kolegi.
+- **Statystyki rundy.** Czysty moduł zbiera z dziennika i zdarzeń: rzuty, trafienia, skuteczność, SWISH-e, najdłuższą serię, ANKLE BREAKER-y, bloki, osiągnięty poziom, czas gry i sposoby zdobywania punktów. Korzysta z niego ekran końca gry, a później udostępnianie i tryb trenera.
+- **Rekordy według trybu i zawodnika.** Rekordy zapisują się w strukturze tryb → zawodnik → wynik. Do etapu 4 jest jeden domyślny zawodnik, więc dodanie listy drużyny nie zmienia formatu danych.
+
 **Struktura repozytorium**
 
 ```text
@@ -374,7 +397,7 @@ Pełna specyfikacja gry jest w pliku PLAN.md. Trzymaj się jej zasad i wartości
 
 ## Etapy pracy
 
-Etapy 0–3 dają grywalną wersję na prostokątach w około 4–4,5 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
+Etapy 0–3 dają grywalną wersję na prostokątach w około 4,5–5 godzin, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
 
 ### Etap 0 · Projekt, publikacja i sterowanie (ok. 45 min)
 
@@ -452,7 +475,7 @@ ETAP 2: obrońca i cztery akcje. To serce gry: trzymaj się dokładnie macierzy 
 14. Jedna funkcja isOpen(stan obrońcy, czas) używana i przez znacznik OPEN, i przez resolveShot. Stan obrońcy przy rzucie liczony na chwilę puszczenia.
 15. Bufor wejścia 150 ms: akcja naciśnięta tuż przed końcem animacji wykonuje się po niej, starsza przepada. Podczas ładowania rzutu pozostałe przyciski są ignorowane.
 16. Nowe zdarzenia w events.ts: defenderStateChanged, fakeBitten, crossover, blocked, ankleBreaker, turnover.
-17. ANKLE BREAKER: 0,5 s zwolnionego tempa (ok. 30% prędkości) przez gameClock i this.tweens.timeScale; czas trwania liczony w czasie rzeczywistym.
+17. ANKLE BREAKER: 0,5 s zwolnionego tempa (ok. 30% prędkości) przez zegar sceny.
 Wszystkie czasy logiki bierz z własnego zegara gry (src/logic/gameClock.ts), nie z this.time.now ani Date.now().
 Grafika nadal może być z prostokątów, ale każdy stan obrońcy musi się różnić kolorem albo kształtem.
 ```
@@ -464,7 +487,7 @@ Gotowe, gdy:
 - [ ] Rzut i drive prosto w GOTOWEGO obrońcę prawie zawsze kończą się źle.
 - [ ] Ktoś, kto nie widział kodu, po minucie rozumie, kiedy jest OPEN.
 
-### Etap 3 · Poziomy, punktacja i koniec gry (ok. 60 min)
+### Etap 3 · Poziomy, punktacja i koniec gry (ok. 90 min)
 
 Cel: pełna runda od poziomu 1 do utraty żyć, z rekordem. Po tym etapie gra nadaje się do pierwszego testu z drużyną.
 
@@ -477,7 +500,15 @@ ETAP 3: poziomy, punktacja i koniec gry według sekcji „Progresja i punktacja�
 5. Życia: 3. Zabiera je pudło, blok, faul w ataku i koniec zegara, ale nie na poziomie 1.
 6. GAME_OVER: wynik, najwyższy poziom, najdłuższa seria, skuteczność rzutów (liczona ze zdarzeń gry), rekord z localStorage i przycisk „Zagraj jeszcze raz”.
 7. Zapis danych przez jeden moduł src/storage.ts: klucze z wersją (np. tpf.v1.rekordy), odczyt w try/catch (tryb prywatny Safari), wartości domyślne przy braku albo uszkodzeniu danych.
-8. Skrypt npm run balance: symulacja 1000 posiadań na każdy poziom 2–6 dla kilku prostych strategii (od razu rzut, crossover + rzut, fake + drive, fake + crossover + rzut, losowa). Bot puszcza rzut w zielonym w 60% prób, w żółtym w 30%, w czerwonym w 10%. Skrypt wypisuje tabelę skuteczności. Test w Vitest: na każdym poziomie żadna strategia nie przekracza 85%, a co najmniej jedna strategia ze zwodem przekracza 40%.
+8. Skrypt npm run balance: symulacja 1000 posiadań na każdy poziom 2–6 dla kilku prostych strategii (od razu rzut, crossover + rzut, podwójny crossover + rzut, fake + drive, fake + crossover + rzut, losowa). Bot puszcza rzut w zielonym w 60% prób, w żółtym w 30%, w czerwonym w 10%. Skrypt wypisuje tabelę skuteczności. Test w Vitest: na każdym poziomie żadna strategia nie przekracza 85%, a co najmniej jedna strategia ze zwodem przekracza 40%.
+9. Tryb gry jako dane: obiekt GameMode w src/logic/modes.ts z tabelą poziomów, liczbą trafień na poziom, mnożnikiem punktów, poziomem nauki tak/nie i warunkiem końca gry. Zwykła gra to pierwszy tryb. Scena nie ma rozgałęzień zależnych od trybu.
+10. Dwa generatory z tego samego ziarna: planRng (strona startowa i MONEY BALL każdego posiadania, później kolejność obrońców), używany tylko na początku posiadania i poziomu, oraz actionRng do wyników akcji. Test: przy tym samym ziarnie, ale innych akcjach gracza, strony startowe i MONEY BALLe w pierwszych 20 posiadaniach są identyczne.
+11. Statystyki rundy w src/logic/runStats.ts, liczone ze zdarzeń i dziennika: rzuty, trafienia, skuteczność, SWISH, najdłuższa seria, ANKLE BREAKER, bloki, poziom, czas gry, sposoby zdobywania punktów.
+12. Rekordy w storage.ts w strukturze tryb -> zawodnik -> wynik (do etapu 4 jeden zawodnik „domyślny”). REKORD POBITY! w trakcie gry, NOWY REKORD na ekranie końca.
+13. Banery poziomów z napisem o nowości z tabeli w sekcji „Progresja i punktacja”.
+14. Seria 6 trafień oddaje jedno życie (maks. 3), wartość w CONFIG.
+15. GAME_OVER jako karta wyniku dobra do zrzutu ekranu: duży wynik, poziom, skuteczność, najdłuższa seria, jedna ciekawostka ze statystyk (np. ulubione zagranie), data i mały kod gry (ziarno). „Zagraj jeszcze raz” jednym dotknięciem, nowa runda w mniej niż 1 s.
+16. Symulacja pełnych rund w npm run balance: bot „przeciętny” (zielony 40%, żółty 40%, czerwony 20%, prosta strategia) i „dobry” (zielony 70%, dobiera zagranie do stanu obrońcy). Wypisz medianę osiągniętego poziomu i czasu rundy. Cel: przeciętny poziom 4–5 w 2–3 min, dobry poziom 7 i wyżej. Jeśli wyniki odbiegają, zaproponuj zmiany CONFIG, ale ich nie wprowadzaj.
 ```
 
 Gotowe, gdy:
@@ -497,7 +528,7 @@ ETAP 4: drużyna i wybór zawodnika według sekcji „Drużyna i wybór zawodnik
    [WPISZ LISTĘ, np. 7 KUBA, 12 MAREK, 23 OLEK]
    Pola opcjonalne: skora (0–3), wlosy (0–4), wzrost (niski / sredni / wysoki). Brak pola = wartość domyślna.
 2. Scena SELECT po MENU: siatka kart (3 kolumny, przewijana). Na karcie duży numer, nazwa i rekord tego zawodnika. Dotknięcie zaznacza, GRAJ startuje, LOSUJ wybiera losowo. Ostatni wybór zapisany w localStorage.
-3. Obrońca: losowany z ROSTER bez wybranego zawodnika, osobno na każdy poziom od 2. Bez powtórek, dopóki nie zagrają wszyscy. Przy mniej niż 2 zawodnikach broni ogólny „RYWAL”.
+3. Obrońca: losowany generatorem planu rundy (planRng) z ROSTER bez wybranego zawodnika, osobno na każdy poziom od 2. Bez powtórek, dopóki nie zagrają wszyscy. Przy mniej niż 2 zawodnikach broni ogólny „RYWAL”.
 4. Baner LEVEL_UP przedstawia rywala: „POZIOM 3 · BRONI #12 MAREK”. HUD pokazuje numery gracza i obrońcy.
 5. Rekord zapisywany osobno dla każdego zawodnika (klucz po numerze) oraz ogólny rekord urządzenia. GAME_OVER pokazuje oba.
 6. Bez grafiki postaci: na razie wystarczą numery na prostokątach gracza i obrońcy. Sprite'y w koszulkach z numerami dojdą w etapie 6.
@@ -583,7 +614,7 @@ ETAP 8: menu, samouczek i udostępnianie.
 1. Ekran tytułowy: logo drużyny z etapu 5 i napis „TORNADO PUMPFAKE” w pixel arcie, przycisk GRAJ prowadzący do wyboru zawodnika i rekord urządzenia.
 2. Dopracuj ekran wyboru zawodnika z etapu 4: podświetlona zaznaczona karta, większy portret wybranego zawodnika i krótka prezentacja (portret, numer, nazwa) przed startem gry.
 3. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem jest dostępny z menu.
-4. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Bez Web Share tekst kopiuje się do schowka.
+4. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
 5. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD.
 ```
 
@@ -598,7 +629,7 @@ Cel: ukryty tryb, w którym broni trener i szybko staje się najtrudniejszym ryw
 
 ```text
 ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”.
-1. Obiekt COACH w src/data/roster.ts i tabela poziomów trenera w src/config.ts (CONFIG.coach.levels), ze skalowaniem od poziomu 5 i limitami.
+1. Tryb trenera jako kolejny obiekt GameMode, bez rozgałęzień „jeśli trener” w scenie. Obiekt COACH w src/data/roster.ts i tabela poziomów trenera w src/config.ts (CONFIG.coach.levels), ze skalowaniem od poziomu 5 i limitami.
 2. Odblokowanie: 5 dotknięć logo na ekranie tytułowym w ciągu 3 s (bez uruchamiania zwykłej gry). Potem przycisk TRENER zostaje w menu, zapis w localStorage. CONFIG.coach.widocznyOdRazu = true pokazuje przycisk od początku.
 3. Przebieg: wybór zawodnika jak zwykle, potem gra od razu z trenerem, bez poziomu 1. Kolejny poziom co 2 trafienia. WYCHYLONY od poziomu 1. Mocniejsza reguła powtórek: fake -35 pkt proc., crossover -40%.
 4. „Rozgryzł cię”: zapamiętuj sposób zdobycia punktów (akcja otwierająca: fake, crossover albo ich kombinacja, plus akcja kończąca: shoot albo drive). Po dwóch trafieniach z rzędu tym samym sposobem przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ!

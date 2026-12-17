@@ -25,6 +25,8 @@ export type GameClock = {
 };
 
 const DEFAULT_FRAME_MS = 1000 / 60;
+/** Cap so a tab blur / scene restart cannot dump seconds into one frame. */
+export const MAX_FRAME_MS = 100;
 
 export function createGameClock(): GameClock {
   let gameMs = 0;
@@ -40,7 +42,8 @@ export function createGameClock(): GameClock {
       started = true;
       return 0;
     }
-    const dt = Math.max(0, realNowMs - lastRealMs);
+    const rawDt = Math.max(0, realNowMs - lastRealMs);
+    const dt = Math.min(rawDt, MAX_FRAME_MS);
     lastRealMs = realNowMs;
     if (dt > 0) lastFrameMs = dt;
     if (paused || dt === 0) return 0;

@@ -31,15 +31,49 @@ export function createRng(seed: number): Rng {
   };
 }
 
-/** Parse ?seed= from the URL; missing/invalid → random 32-bit seed. */
+/**
+ * Short shareable seed code (base36 digits + letters).
+ * Shown on the game-over card and used in `?kod=` share links.
+ */
+export function formatSeedCode(seed: number): string {
+  return (seed >>> 0).toString(36).toUpperCase();
+}
+
+/** Parse a base36 seed code from `formatSeedCode` / `?kod=`. */
+export function parseSeedCode(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^[0-9a-z]+$/i.test(trimmed)) return null;
+  const n = Number.parseInt(trimmed, 36);
+  return Number.isFinite(n) ? n >>> 0 : null;
+}
+
+/** Parse a decimal seed from `?seed=` (debug / legacy numeric links). */
+export function parseSeedDecimal(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = Number.parseInt(trimmed, 10);
+  return Number.isFinite(n) ? n >>> 0 : null;
+}
+
+/** Query string for sharing a run (`?kod=` matches the game-over card). */
+export function shareSeedQuery(seed: number): string {
+  return `kod=${formatSeedCode(seed)}`;
+}
+
+/**
+ * Resolve the run seed from the URL.
+ * Prefer `?kod=` (base36 card code); fall back to `?seed=` as a decimal integer.
+ */
 export function seedFromUrl(search = window.location.search): number {
-  const raw = new URLSearchParams(search).get('seed');
-  if (raw === null || raw === '') {
-    return (Math.random() * 0xffffffff) >>> 0;
+  const params = new URLSearchParams(search);
+  const kod = params.get('kod');
+  if (kod !== null && kod !== '') {
+    return parseSeedCode(kod) ?? ((Math.random() * 0xffffffff) >>> 0);
   }
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed)) {
-    return (Math.random() * 0xffffffff) >>> 0;
+  const seed = params.get('seed');
+  if (seed !== null && seed !== '') {
+    return parseSeedDecimal(seed) ?? ((Math.random() * 0xffffffff) >>> 0);
   }
-  return parsed >>> 0;
+  return (Math.random() * 0xffffffff) >>> 0;
 }

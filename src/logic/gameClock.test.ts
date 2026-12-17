@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGameClock } from './gameClock';
+import { MAX_FRAME_MS, createGameClock } from './gameClock';
 import { meterFromTimestamps } from './shot';
 
 describe('gameClock', () => {
@@ -23,8 +23,10 @@ describe('gameClock', () => {
     const clock = createGameClock();
     clock.tick(0);
     clock.setTimeScale(0.3);
-    clock.tick(1000);
-    expect(clock.now()).toBeCloseTo(300);
+    // Stay under MAX_FRAME_MS so the scale test is not confused with the cap.
+    clock.tick(50);
+    clock.tick(100);
+    expect(clock.now()).toBeCloseTo(30);
   });
 
   it('interpolates between frames for an accurate release moment', () => {
@@ -71,5 +73,24 @@ describe('gameClock', () => {
     clock.hold(500);
     clock.tick(600);
     expect(clock.now()).toBe(200);
+  });
+
+  it('caps a long gap (restart / tab return) to MAX_FRAME_MS', () => {
+    const clock = createGameClock();
+    clock.tick(0);
+    clock.tick(16);
+    expect(clock.now()).toBe(16);
+    // 10 s away from the game (GameOver screen, other tab).
+    clock.tick(16 + 10_000);
+    expect(clock.now()).toBe(16 + MAX_FRAME_MS);
+  });
+
+  it('first tick only anchors — does not advance from a stale wall clock', () => {
+    const clock = createGameClock();
+    // Scene create must not call tick(this.time.now); first update anchors.
+    expect(clock.tick(5_000_000)).toBe(0);
+    expect(clock.now()).toBe(0);
+    expect(clock.tick(5_000_016)).toBe(16);
+    expect(clock.now()).toBe(16);
   });
 });

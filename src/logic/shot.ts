@@ -147,18 +147,22 @@ export function resolveLayup(
   rng: Rng,
   makeChance = CONFIG.layupMakeChance,
   ankleBreaker = false,
+  contested = false,
+  contestFactor = CONFIG.slideDriveContestFactor,
 ): {
   made: boolean;
   points: number;
   ankleBreaker: boolean;
+  contested: boolean;
 } {
-  const made = rng.chance(makeChance);
+  const chance = contested ? makeChance * contestFactor : makeChance;
+  const made = rng.chance(chance);
   let points = 0;
   if (made) {
     points = CONFIG.points.layup;
     if (ankleBreaker) points += CONFIG.points.ankleBreakerBonus;
   }
-  return { made, points, ankleBreaker: made && ankleBreaker };
+  return { made, points, ankleBreaker: made && ankleBreaker, contested };
 }
 
 export function streakMultiplier(streak: number): number {
