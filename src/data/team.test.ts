@@ -32,5 +32,9 @@ describe('TEAM', () => {
     expect(manifest.background_color).toBe(TEAM.kolory.ciemny);
     expect(manifest.short_name).toBe(TEAM.skrot);
     expect(manifest.icons.map((icon) => icon.src)).toContain(TEAM.logo.pelne);
+    const icon192 = manifest.icons.find((icon) => icon.sizes === '192x192');
+    const icon512 = manifest.icons.find((icon) => icon.sizes === '512x512');
+    expect(icon192).toMatchObject({ src: 'team/icon-192.png', purpose: 'any maskable' });
+    expect(icon512).toMatchObject({ src: 'team/icon-512.png', purpose: 'any maskable' });
   });
 });

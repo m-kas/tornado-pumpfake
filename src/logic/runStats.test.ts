@@ -7,6 +7,7 @@ import {
   recordClockExpiry,
   recordShot,
   recordTurnover,
+  rivalryCardLine,
   rivalryFact,
   shotAccuracy,
 } from './runStats';
@@ -61,6 +62,20 @@ describe('runStats', () => {
     noteAction(stats, 400, 'shoot', 480);
     const fact = rivalryFact(stats.vs, () => '#99 MAKSYMILIAN C.');
     expect(fact).toBe('Najczęściej blokował cię:\n#99 MAKSYMILIAN C.');
+    expect(rivalryCardLine(stats.vs, {}, () => '#99 MAKSYMILIAN C.')).toBe(fact);
+    expect(rivalryCardLine({}, stats.vs, () => '#11 JAN K.')).toBe(
+      'Od początku najczęściej blokował cię:\n#11 JAN K.',
+    );
+    expect(
+      rivalryCardLine(
+        { a: { points: 2, blocks: 0, turnovers: 0 } },
+        { b: { points: 0, blocks: 9, turnovers: 0 } },
+        (id) => id,
+      ),
+    ).toBe('Najwięcej punktów na:\na');
+    expect(
+      rivalryCardLine({}, { b: { points: 4, blocks: 0, turnovers: 0 } }, () => '#7 KUBA'),
+    ).toBe('Od początku najwięcej punktów na:\n#7 KUBA');
 
     const card = [
       'Poziom 6',

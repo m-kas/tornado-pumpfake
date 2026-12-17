@@ -67,4 +67,19 @@ describe('contrast', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it('keeps icon links at the public root so Vite adds the base once', () => {
+    const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
+    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1] ?? '');
+    const icons = hrefs.filter((href) => href.includes('team/') || href.includes('manifest'));
+    expect(icons).toEqual([
+      '/team/znak-32.png',
+      '/team/znak-16.png',
+      '/team/icon-192.png',
+      '/team/icon-512.png',
+      '/team/apple-touch-icon.png',
+      '/manifest.webmanifest',
+    ]);
+    expect(icons.some((href) => href.includes('tornado-pumpfake/tornado-pumpfake'))).toBe(false);
+  });
 });

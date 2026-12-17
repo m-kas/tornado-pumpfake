@@ -6,8 +6,12 @@ import { TEX_ZNAK } from './BootScene';
 import { ATTACKER_KIT, DEFENDER_KIT, paintStripes } from '../ui/stripes';
 import { ShotMeter } from '../ui/shotMeter';
 
-const HEADER = 16;
+const HEADER = 26;
 const FOOTER = 28;
+
+function colorLabel(name: string): string {
+  return name.startsWith('paleta.') ? name.slice('paleta.'.length) : name;
+}
 
 /** `?debug=1&paleta=1` — every team color, the kits, the meter and the ball. */
 export class PaletteScene extends Phaser.Scene {
@@ -28,18 +32,22 @@ export class PaletteScene extends Phaser.Scene {
       GAME_HEIGHT,
       hexToNumber(TEAM.kolory.ciemny),
     );
+    const headerBg = hexToNumber(TEAM.kolory.ciemny);
     this.add
-      .text(GAME_WIDTH / 2, 8, 'PALETA', {
+      .rectangle(GAME_WIDTH / 2, HEADER / 2, GAME_WIDTH, HEADER, headerBg)
+      .setDepth(20);
+    this.add
+      .text(GAME_WIDTH / 2, HEADER / 2, 'PALETA', {
         fontFamily: 'monospace',
         fontSize: '8px',
         color: TEXT_PAIRS.hud.fg,
       })
-      .setOrigin(0.5, 0)
-      .setDepth(20);
+      .setOrigin(0.5)
+      .setDepth(21);
 
     const viewTop = HEADER;
     const viewH = GAME_HEIGHT - HEADER - FOOTER;
-    this.content = this.add.container(0, viewTop);
+    this.content = this.add.container(0, viewTop).setDepth(1);
     let y = 4;
 
     const swatch = (hex: string, label: string, fg: string, ratio: number) => {
@@ -47,30 +55,30 @@ export class PaletteScene extends Phaser.Scene {
       row.add(this.add.rectangle(10, 6, 12, 12, hexToNumber(hex)));
       row.add(
         this.add
-          .text(20, 0, `${label}`, {
+          .text(20, 0, label, {
             fontFamily: 'monospace',
-            fontSize: '5px',
+            fontSize: '7px',
             color: TEXT_PAIRS.hud.fg,
           })
           .setOrigin(0, 0),
       );
       row.add(
         this.add
-          .text(20, 6, `Aa ${ratio.toFixed(1)}`, {
+          .text(20, 9, `Aa ${ratio.toFixed(1)}`, {
             fontFamily: 'monospace',
-            fontSize: '6px',
+            fontSize: '7px',
             color: fg,
             backgroundColor: hex,
           })
           .setOrigin(0, 0),
       );
       this.content?.add(row);
-      y += 16;
+      y += 20;
     };
 
     for (const color of listTeamColors()) {
       const fg = textOn(color.hex);
-      swatch(color.hex, color.name, fg, contrastRatio(color.hex, fg));
+      swatch(color.hex, colorLabel(color.name), fg, contrastRatio(color.hex, fg));
     }
 
     y += 4;
@@ -175,11 +183,6 @@ export class PaletteScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(22);
     menu.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.scene.start('Menu'));
-
-    const mask = this.add.graphics().setVisible(false);
-    mask.fillStyle(hexToNumber(TEAM.paleta.bialy.swiatlo));
-    mask.fillRect(0, viewTop, GAME_WIDTH, viewH);
-    this.content.setMask(mask.createGeometryMask());
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.y > GAME_HEIGHT - FOOTER) return;

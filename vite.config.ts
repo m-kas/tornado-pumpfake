@@ -4,10 +4,19 @@ import { THEME_COLOR, webManifest } from './src/data/webManifest';
 
 function teamChrome(): Plugin {
   const manifest = JSON.stringify(webManifest());
+  let base = '/';
   return {
     name: 'team-chrome',
-    transformIndexHtml(html) {
-      return html.replaceAll('__THEME_COLOR__', THEME_COLOR);
+    configResolved(config) {
+      base = config.base;
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const themed = html.replaceAll('__THEME_COLOR__', THEME_COLOR);
+        const manifestHref = `${base}manifest.webmanifest`;
+        return themed.replaceAll('href="/manifest.webmanifest"', `href="${manifestHref}"`);
+      },
     },
     generateBundle() {
       this.emitFile({

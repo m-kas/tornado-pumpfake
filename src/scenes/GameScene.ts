@@ -18,7 +18,7 @@ import {
   type RunSnapshot,
 } from '../logic/possession';
 import { seedFromUrl } from '../logic/rng';
-import { rivalryFact } from '../logic/runStats';
+import { rivalryCardLine } from '../logic/runStats';
 import { appVersion } from '../version';
 import {
   getDeviceHighScore,
@@ -580,7 +580,7 @@ export class GameScene extends Phaser.Scene {
     );
     const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
     const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
-    const fact = rivalryFact(update.next.vs, (id) => playerTag(playerById(id)) || id);
+    const fact = rivalryCardLine(snap.stats.vs, update.next.vs, (id) => playerTag(playerById(id)) || id);
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
       level: snap.level,
