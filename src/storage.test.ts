@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_PLAYER_ID,
+  getDeviceHighScore,
   getPlayerRecord,
   loadRecords,
+  loadSelectedPlayerId,
+  resolveSelectedPlayerId,
   saveRecords,
+  saveSelectedPlayerId,
   updatePlayerRecord,
   wouldBeatHighScore,
 } from './storage';
@@ -33,7 +37,12 @@ afterEach(() => {
 describe('storage records', () => {
   it('defaults to empty records', () => {
     expect(loadRecords()).toEqual({});
-    expect(getPlayerRecord('classic')).toEqual({ highScore: 0, bestLevel: 0 });
+    expect(getPlayerRecord('classic')).toEqual({
+      highScore: 0,
+      bestLevel: 0,
+      gamesPlayed: 0,
+      vs: {},
+    });
   });
 
   it('stores mode → player → result and updates highs', () => {
@@ -56,7 +65,25 @@ describe('storage records', () => {
   it('ignores corrupt JSON', () => {
     mem.set('tpf.v1.rekordy', '{not-json');
     expect(loadRecords()).toEqual({});
-    saveRecords({ classic: { default: { highScore: 1, bestLevel: 1 } } });
+    saveRecords({ classic: { default: { highScore: 1, bestLevel: 1, gamesPlayed: 0, vs: {} } } });
     expect(getPlayerRecord('classic').highScore).toBe(1);
+  });
+
+  it('keeps removed players records and falls back when the saved id left the roster', () => {
+    updatePlayerRecord('classic', 'old-id', 80, 4, {
+      'leon-k7': { points: 10, blocks: 2, turnovers: 1 },
+    });
+    updatePlayerRecord('classic', 'leon-k7', 40, 3);
+    expect(getPlayerRecord('classic', 'old-id').highScore).toBe(80);
+    expect(getPlayerRecord('classic', 'old-id').vs['leon-k7']?.blocks).toBe(2);
+    expect(getPlayerRecord('classic', 'leon-k7').gamesPlayed).toBe(1);
+    expect(getDeviceHighScore('classic')).toBe(80);
+
+    const ids = ['leon-k7', 'hubert-r8'];
+    expect(resolveSelectedPlayerId('old-id', ids)).toBe('leon-k7');
+    saveSelectedPlayerId('hubert-r8');
+    expect(loadSelectedPlayerId(ids)).toBe('hubert-r8');
+    saveSelectedPlayerId('missing');
+    expect(loadSelectedPlayerId(ids)).toBe('leon-k7');
   });
 });

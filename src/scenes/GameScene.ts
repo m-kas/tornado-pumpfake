@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG, COURT_HEIGHT, GAME_WIDTH } from '../config';
+import { jerseyNumber, playerById, playerTag, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
@@ -14,8 +15,18 @@ import {
   type RunSnapshot,
 } from '../logic/possession';
 import { seedFromUrl } from '../logic/rng';
-import { DEFAULT_PLAYER_ID, getPlayerRecord, updatePlayerRecord, wouldBeatHighScore } from '../storage';
+import { rivalryFact } from '../logic/runStats';
+import { appVersion } from '../version';
+import {
+  getDeviceHighScore,
+  getPlayerRecord,
+  loadSelectedPlayerId,
+  saveSelectedPlayerId,
+  updatePlayerRecord,
+  wouldBeatHighScore,
+} from '../storage';
 import { playBallFlight } from '../ui/ballFlight';
+import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
 import { createActionButtons } from '../ui/buttons';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud } from '../ui/hud';
@@ -54,7 +65,13 @@ export class GameScene extends Phaser.Scene {
   private resultText?: Phaser.GameObjects.Text;
   private moneyBallMark?: Phaser.GameObjects.Text;
   private bannerText?: Phaser.GameObjects.Text;
+  /** DOM time origin, same clock as pointer.downTime. 0 = no banner. */
+  private bannerShownAt = 0;
+  private bannerDismissHint?: Phaser.GameObjects.Text;
 
+  private playerId = '';
+  private playerNrText?: Phaser.GameObjects.Text;
+  private defenderNrText?: Phaser.GameObjects.Text;
   private flight?: { cancel: () => void };
   private slowMoUntilReal = 0;
   private blockJumpActive = false;
@@ -65,19 +82,24 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
-  create(): void {
-    // Phaser reuses this scene instance on "Zagraj jeszcze raz" — reset run-local fields here.
+  create(data?: { playerId?: string }): void {
+    // Phaser reuses this scene instance on ZAGRAJ — reset run-local fields here.
     this.flight?.cancel();
     this.flight = undefined;
     this.slowMoUntilReal = 0;
     this.blockJumpActive = false;
     this.frozenVisual = false;
     this.ended = false;
-    this.bannerText?.destroy();
-    this.bannerText = undefined;
+    this.clearLevelBanner();
     if (this.playerRect) this.tweens.killTweensOf(this.playerRect);
     if (this.defenderRect) this.tweens.killTweensOf(this.defenderRect);
     this.tweens.timeScale = 1;
+
+    const rosterIds = ROSTER.map((player) => player.id);
+    const requested = data?.playerId;
+    this.playerId =
+      requested && rosterIds.includes(requested) ? requested : loadSelectedPlayerId(rosterIds);
+    saveSelectedPlayerId(this.playerId);
 
     const seed = seedFromUrl();
     const dual = createDualRng(seed);
@@ -87,7 +109,9 @@ export class GameScene extends Phaser.Scene {
       planRng: dual.planRng,
       actionRng: dual.actionRng,
       seed,
-      wouldBeatHighScore: (score) => wouldBeatHighScore(DEFAULT_MODE.id, DEFAULT_PLAYER_ID, score),
+      playerId: this.playerId,
+      roster: ROSTER,
+      wouldBeatHighScore: (score) => wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
     });
 
     this.drawCourt();
@@ -168,12 +192,34 @@ export class GameScene extends Phaser.Scene {
 
     const onEsc = () => this.goGameOver();
     this.input.keyboard?.once('keydown-ESC', onEsc);
+
+    // GameInput is registered first, so this up still sees phase "banner" and does not shoot.
+    const onPointerUp = (pointer: Phaser.Input.Pointer) => {
+      const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
+      if (!bannerTapCanDismiss(this.bannerShownAt, pointer.downTime, upAt)) return;
+      this.dismissLevelBanner();
+    };
+    const onSpace = (event: KeyboardEvent) => {
+      if (!bannerKeyCanDismiss(this.bannerShownAt, event.timeStamp, event.repeat)) return;
+      this.dismissLevelBanner();
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
+    this.input.keyboard?.on('keydown-SPACE', onSpace);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.keyboard?.off('keydown-ESC', onEsc);
+      this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
+      this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
+      this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
       this.meter?.destroy();
       this.flight?.cancel();
       this.clearSlowMo();
+      if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
+      this.bannerShownAt = 0;
+      this.bannerText = undefined;
+      this.bannerDismissHint = undefined;
     });
 
     // Apply the t=0 possession_start from createRun.
@@ -182,6 +228,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, _delta: number): void {
+    this.revealBannerHint(performance.now());
     const realNow = this.time.now;
 
     if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
@@ -192,6 +239,7 @@ export class GameScene extends Phaser.Scene {
       this.gameClock.hold(realNow);
       this.syncDefenderVisuals(this.run.snapshot());
       this.syncOpenMarker(this.run.snapshot());
+      this.syncActorNumbers(this.run.snapshot());
       this.debugHud?.update(this);
       this.refreshHud(this.run.snapshot());
       return;
@@ -208,6 +256,7 @@ export class GameScene extends Phaser.Scene {
 
     this.syncDefenderVisuals(snap);
     this.syncOpenMarker(snap);
+    this.syncActorNumbers(snap);
     this.moneyBallMark?.setVisible(
       snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
     );
@@ -241,8 +290,7 @@ export class GameScene extends Phaser.Scene {
           this.flight?.cancel();
           this.flight = undefined;
           this.blockJumpActive = false;
-          this.bannerText?.destroy();
-          this.bannerText = undefined;
+          this.clearLevelBanner();
           if (this.playerRect) {
             this.tweens.killTweensOf(this.playerRect);
             this.playerRect.setPosition(this.sideX(ev.side), 160);
@@ -308,7 +356,7 @@ export class GameScene extends Phaser.Scene {
         }
         case 'blocked':
           this.jumpDefenderForBlock();
-          this.game.events.emit(GameEvent.Blocked, {});
+          this.game.events.emit(GameEvent.Blocked, ev);
           break;
         case 'crossover': {
           const x = this.sideX(ev.side);
@@ -363,10 +411,10 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'ankle_breaker':
           this.triggerAnkleBreaker();
-          this.game.events.emit(GameEvent.AnkleBreaker, {});
+          this.game.events.emit(GameEvent.AnkleBreaker, ev);
           break;
         case 'turnover':
-          this.game.events.emit(GameEvent.Turnover, {});
+          this.game.events.emit(GameEvent.Turnover, ev);
           break;
         case 'result':
           this.showResult(ev.text);
@@ -375,12 +423,15 @@ export class GameScene extends Phaser.Scene {
           this.showSignal(ev.text);
           break;
         case 'level_banner': {
-          this.bannerText?.destroy();
-          const label = ev.tip ? `POZIOM ${ev.level}\n${ev.tip}` : `POZIOM ${ev.level}`;
+          this.clearLevelBanner();
+          const head = ev.defenderLabel
+            ? `POZIOM ${ev.level} · BRONI ${ev.defenderLabel}`
+            : `POZIOM ${ev.level}`;
+          const label = ev.tip ? `${head}\n${ev.tip}` : head;
           this.bannerText = this.add
             .text(GAME_WIDTH / 2, COURT_HEIGHT / 2, label, {
               fontFamily: 'monospace',
-              fontSize: ev.tip ? '9px' : '14px',
+              fontSize: ev.defenderLabel || ev.tip ? '8px' : '14px',
               color: TEAM.kolory.drugi,
               backgroundColor: TEAM.kolory.ciemny,
               align: 'center',
@@ -389,7 +440,19 @@ export class GameScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setDepth(80)
             .setPadding(4);
-          this.game.events.emit(GameEvent.LevelUp, { level: ev.level });
+          this.bannerDismissHint = this.add
+            .text(GAME_WIDTH / 2, this.bannerText.y + this.bannerText.height / 2 + 6, 'DOTKNIJ, ABY GRAĆ', {
+              fontFamily: 'monospace',
+              fontSize: '8px',
+              color: TEAM.kolory.jasny,
+              align: 'center',
+              wordWrap: { width: GAME_WIDTH - 12 },
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(81)
+            .setVisible(false);
+          this.bannerShownAt = performance.now();
+          this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
         }
         case 'life_restored':
@@ -412,6 +475,7 @@ export class GameScene extends Phaser.Scene {
     this.refreshHud(snap);
     this.syncDefenderVisuals(snap);
     this.syncOpenMarker(snap);
+    this.syncActorNumbers(snap);
     this.refreshTip(snap);
     this.moneyBallMark?.setVisible(snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner');
   }
@@ -424,6 +488,53 @@ export class GameScene extends Phaser.Scene {
       clockMs: snap.clockMs,
       streak: snap.streak,
       clockLow: snap.clockMs <= CONFIG.clockLowMs,
+      matchup: matchupLabel(snap.player, snap.opponent),
+    });
+  }
+
+  private syncActorNumbers(snap: RunSnapshot): void {
+    if (this.playerRect && this.playerNrText) {
+      this.playerNrText.setPosition(this.playerRect.x, this.playerRect.y);
+      this.playerNrText.setText(jerseyNumber(snap.player));
+    }
+    if (this.defenderRect && this.defenderNrText) {
+      const nr = snap.defender.active ? jerseyNumber(snap.opponent) : '';
+      this.defenderNrText.setVisible(nr.length > 0);
+      this.defenderNrText.setPosition(this.defenderRect.x, this.defenderRect.y);
+      this.defenderNrText.setText(nr);
+    }
+  }
+
+  private dismissLevelBanner(): void {
+    if (this.ended || this.run.snapshot().phase !== 'banner') return;
+    const now = this.gameClock.now(this.time.now);
+    this.applyEvents(this.run.dismissBanner(now));
+    this.clearLevelBanner();
+    this.syncFromSnapshot(this.run.snapshot());
+  }
+
+  private clearLevelBanner(): void {
+    this.bannerShownAt = 0;
+    if (this.bannerDismissHint) {
+      this.tweens.killTweensOf(this.bannerDismissHint);
+      this.bannerDismissHint.destroy();
+      this.bannerDismissHint = undefined;
+    }
+    this.bannerText?.destroy();
+    this.bannerText = undefined;
+  }
+
+  private revealBannerHint(realNow: number): void {
+    const hint = this.bannerDismissHint;
+    if (!hint || hint.visible || this.bannerShownAt <= 0) return;
+    if (realNow < this.bannerShownAt + BANNER_DISMISS_ARM_MS) return;
+    hint.setAlpha(1).setVisible(true);
+    this.tweens.add({
+      targets: hint,
+      alpha: 0.35,
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
     });
   }
 
@@ -437,8 +548,16 @@ export class GameScene extends Phaser.Scene {
     if (this.ended) return;
     this.ended = true;
     const snap = this.run.snapshot();
-    const update = updatePlayerRecord(DEFAULT_MODE.id, DEFAULT_PLAYER_ID, snap.score, snap.level);
-    const stored = getPlayerRecord(DEFAULT_MODE.id, DEFAULT_PLAYER_ID);
+    const update = updatePlayerRecord(
+      DEFAULT_MODE.id,
+      this.playerId,
+      snap.score,
+      snap.level,
+      snap.stats.vs,
+    );
+    const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
+    const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
+    const fact = rivalryFact(update.next.vs, (id) => playerTag(playerById(id)) || id);
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
       level: snap.level,
@@ -452,6 +571,13 @@ export class GameScene extends Phaser.Scene {
       highScore: stored.highScore,
       seed: snap.stats.seed,
       modeLabel: DEFAULT_MODE.label,
+      playerLabel: playerTag(snap.player) || this.playerId,
+      deviceHighScore,
+      rivalryLine: fact,
+      playerId: this.playerId,
+      modeId: DEFAULT_MODE.id,
+      version: appVersion(),
+      defenders: snap.defenders,
     });
   }
 
@@ -481,6 +607,15 @@ export class GameScene extends Phaser.Scene {
       .rectangle(48, 160, 18, 28, home)
       .setStrokeStyle(1, trim)
       .setDepth(7);
+    const nrStyle = { fontFamily: 'monospace', fontSize: '7px' } as const;
+    this.defenderNrText = this.add
+      .text(48, 90, '', { ...nrStyle, color: TEAM.kolory.ciemny })
+      .setOrigin(0.5)
+      .setDepth(9);
+    this.playerNrText = this.add
+      .text(48, 160, '', { ...nrStyle, color: TEAM.kolory.jasny })
+      .setOrigin(0.5)
+      .setDepth(9);
   }
 
   private sideX(side: Side): number {
@@ -637,4 +772,15 @@ export class GameScene extends Phaser.Scene {
       },
     });
   }
+}
+
+function matchupLabel(
+  player: { nr: number } | null,
+  opponent: { id: string; nr: number } | null,
+): string {
+  const you = player && player.nr > 0 ? `#${player.nr}` : '';
+  const them =
+    opponent && opponent.nr > 0 ? `#${opponent.nr}` : opponent?.id === 'rywal' ? 'RYW' : '';
+  if (you && them) return `${you} · ${them}`;
+  return you;
 }

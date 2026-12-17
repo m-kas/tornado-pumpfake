@@ -5,6 +5,7 @@ import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
+import { SelectScene } from './scenes/SelectScene';
 
 const parent = document.getElementById('game-container');
 if (!parent) {
@@ -33,5 +34,5 @@ new Phaser.Game({
   input: {
     activePointers: 4,
   },
-  scene: [BootScene, MenuScene, GameScene, GameOverScene],
+  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene],
 });

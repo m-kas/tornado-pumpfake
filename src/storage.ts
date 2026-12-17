@@ -1,6 +1,7 @@
 /** Versioned localStorage helpers. Private Safari / quota failures → defaults. */
 
 import type { GameModeId } from './logic/modes';
+import type { RivalryStat } from './logic/runStats';
 
 export const STORAGE_VERSION = 1;
 export const STORAGE_PREFIX = `tpf.v${STORAGE_VERSION}.`;
@@ -10,20 +11,65 @@ export const DEFAULT_PLAYER_ID = 'default';
 export type PlayerRecord = {
   highScore: number;
   bestLevel: number;
+  gamesPlayed: number;
+  vs: Record<string, RivalryStat>;
 };
 
 export type RecordsByMode = Record<string, Record<string, PlayerRecord>>;
 
 const RECORDS_KEY = `${STORAGE_PREFIX}rekordy`;
+const SELECTED_KEY = `${STORAGE_PREFIX}zawodnik`;
 
-function emptyRecord(): PlayerRecord {
-  return { highScore: 0, bestLevel: 0 };
+function emptyRivalry(): RivalryStat {
+  return { points: 0, blocks: 0, turnovers: 0 };
 }
 
-function isPlayerRecord(value: unknown): value is PlayerRecord {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as PlayerRecord;
-  return typeof v.highScore === 'number' && typeof v.bestLevel === 'number';
+function emptyRecord(): PlayerRecord {
+  return { highScore: 0, bestLevel: 0, gamesPlayed: 0, vs: {} };
+}
+
+function sanitizeVs(value: unknown): Record<string, RivalryStat> {
+  if (!value || typeof value !== 'object') return {};
+  const out: Record<string, RivalryStat> = {};
+  for (const [id, raw] of Object.entries(value as Record<string, Partial<RivalryStat>>)) {
+    if (!raw || typeof raw !== 'object') continue;
+    out[id] = {
+      points: Math.max(0, Math.floor(raw.points ?? 0)),
+      blocks: Math.max(0, Math.floor(raw.blocks ?? 0)),
+      turnovers: Math.max(0, Math.floor(raw.turnovers ?? 0)),
+    };
+  }
+  return out;
+}
+
+function normalizeRecord(value: unknown): PlayerRecord | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<PlayerRecord>;
+  if (typeof v.highScore !== 'number' || typeof v.bestLevel !== 'number') return null;
+  return {
+    highScore: Math.max(0, Math.floor(v.highScore)),
+    bestLevel: Math.max(0, Math.floor(v.bestLevel)),
+    gamesPlayed: typeof v.gamesPlayed === 'number' ? Math.max(0, Math.floor(v.gamesPlayed)) : 0,
+    vs: sanitizeVs(v.vs),
+  };
+}
+
+export function mergeRivalry(
+  base: Record<string, RivalryStat>,
+  extra: Record<string, RivalryStat> | undefined,
+): Record<string, RivalryStat> {
+  const out: Record<string, RivalryStat> = {};
+  for (const [id, stat] of Object.entries(base)) out[id] = { ...stat };
+  if (!extra) return out;
+  for (const [id, stat] of Object.entries(extra)) {
+    const prev = out[id] ?? emptyRivalry();
+    out[id] = {
+      points: prev.points + stat.points,
+      blocks: prev.blocks + stat.blocks,
+      turnovers: prev.turnovers + stat.turnovers,
+    };
+  }
+  return out;
 }
 
 function readRaw(key: string): string | null {
@@ -54,12 +100,8 @@ export function loadRecords(): RecordsByMode {
       if (!players || typeof players !== 'object') continue;
       out[modeId] = {};
       for (const [playerId, rec] of Object.entries(players)) {
-        if (isPlayerRecord(rec)) {
-          out[modeId][playerId] = {
-            highScore: Math.max(0, Math.floor(rec.highScore)),
-            bestLevel: Math.max(0, Math.floor(rec.bestLevel)),
-          };
-        }
+        const normalized = normalizeRecord(rec);
+        if (normalized) out[modeId][playerId] = normalized;
       }
     }
     return out;
@@ -88,27 +130,52 @@ export type RecordUpdate = {
   isNewBestLevel: boolean;
 };
 
-/** Persist score/level if they beat the stored record. */
+/** Persist score/level, count the game, and fold this run's rivalry into the player. */
 export function updatePlayerRecord(
   modeId: GameModeId | string,
   playerId: string,
   score: number,
   level: number,
+  rivalry?: Record<string, RivalryStat>,
 ): RecordUpdate {
   const all = loadRecords();
   const previous = all[modeId]?.[playerId] ?? emptyRecord();
   const next: PlayerRecord = {
     highScore: Math.max(previous.highScore, Math.max(0, Math.floor(score))),
     bestLevel: Math.max(previous.bestLevel, Math.max(0, Math.floor(level))),
+    gamesPlayed: previous.gamesPlayed + 1,
+    vs: mergeRivalry(previous.vs, rivalry),
   };
   const isNewHighScore = next.highScore > previous.highScore;
   const isNewBestLevel = next.bestLevel > previous.bestLevel;
-  if (isNewHighScore || isNewBestLevel) {
-    if (!all[modeId]) all[modeId] = {};
-    all[modeId][playerId] = next;
-    saveRecords(all);
-  }
+  if (!all[modeId]) all[modeId] = {};
+  all[modeId][playerId] = next;
+  saveRecords(all);
   return { previous, next, isNewHighScore, isNewBestLevel };
+}
+
+/** Highest stored score in this mode, including players no longer on the roster. */
+export function getDeviceHighScore(modeId: GameModeId | string): number {
+  const players = loadRecords()[modeId] ?? {};
+  let best = 0;
+  for (const rec of Object.values(players)) {
+    best = Math.max(best, rec.highScore);
+  }
+  return best;
+}
+
+/** Remembered id, or the first roster id when the saved player was removed. */
+export function resolveSelectedPlayerId(stored: string | null, rosterIds: readonly string[]): string {
+  if (stored && rosterIds.includes(stored)) return stored;
+  return rosterIds[0] ?? DEFAULT_PLAYER_ID;
+}
+
+export function loadSelectedPlayerId(rosterIds: readonly string[]): string {
+  return resolveSelectedPlayerId(readRaw(SELECTED_KEY), rosterIds);
+}
+
+export function saveSelectedPlayerId(playerId: string): boolean {
+  return writeRaw(SELECTED_KEY, playerId);
 }
 
 /** Mid-run check: would this score beat the stored high score? */

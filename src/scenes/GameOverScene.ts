@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
 import { formatSeedCode } from '../logic/rng';
-import type { RunStats } from '../logic/runStats';
-import { favouritePlay, shotAccuracy } from '../logic/runStats';
+import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
+import { isDebugEnabled } from '../ui/debug';
+import { appVersion } from '../version';
 
 export type GameOverPayload = {
   score: number;
@@ -13,6 +14,13 @@ export type GameOverPayload = {
   highScore: number;
   seed: number;
   modeLabel: string;
+  playerLabel: string;
+  deviceHighScore: number;
+  rivalryLine: string | null;
+  playerId: string;
+  modeId: string;
+  version: string;
+  defenders: string[];
 };
 
 export class GameOverScene extends Phaser.Scene {
@@ -37,12 +45,21 @@ export class GameOverScene extends Phaser.Scene {
         levelReached: 1,
         playTimeMs: 0,
         methods: {},
+        vs: {},
+        actions: [],
         seed: 0,
       },
       isNewRecord: Boolean(data.isNewRecord),
       highScore: data.highScore ?? 0,
       seed: data.seed ?? data.stats?.seed ?? 0,
       modeLabel: data.modeLabel ?? 'Klasyczny',
+      playerLabel: data.playerLabel ?? '',
+      deviceHighScore: data.deviceHighScore ?? data.highScore ?? 0,
+      rivalryLine: data.rivalryLine ?? null,
+      playerId: data.playerId ?? '',
+      modeId: data.modeId ?? 'classic',
+      version: data.version ?? appVersion(),
+      defenders: data.defenders ?? [],
     };
 
     this.add.rectangle(
@@ -90,35 +107,124 @@ export class GameOverScene extends Phaser.Scene {
       `Skuteczność ${acc}%`,
       `Najdłuższa seria ${payload.stats.longestStreak}`,
       fav ? `Ulubione: ${fav}` : null,
-      `Rekord ${payload.highScore}`,
+      ...(payload.rivalryLine ? payload.rivalryLine.split('\n') : []),
+      payload.playerLabel ? `Rekord ${payload.playerLabel} ${payload.highScore}` : `Rekord ${payload.highScore}`,
+      `Urządzenie ${payload.deviceHighScore}`,
       `${dateLabel} · #${formatSeedCode(payload.seed)}`,
-    ].filter(Boolean) as string[];
+    ].filter((line): line is string => Boolean(line));
 
     this.add
-      .text(GAME_WIDTH / 2, 120, lines.join('\n'), {
+      .text(GAME_WIDTH / 2, 96, lines.join('\n'), {
         fontFamily: 'monospace',
         fontSize: '8px',
         color: TEAM.kolory.jasny,
         align: 'center',
-        lineSpacing: 4,
+        lineSpacing: 3,
+        wordWrap: { width: GAME_WIDTH - 12 },
       })
       .setOrigin(0.5, 0);
 
-    const again = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT - 36, 'Zagraj jeszcze raz', {
-        fontFamily: 'monospace',
-        fontSize: '10px',
-        color: TEAM.kolory.akcent,
-      })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
+    const btnW = 76;
+    const btnH = 28;
+    const margin = 8;
+    const btnY = GAME_HEIGHT - margin - btnH / 2;
+
+    if (isDebugEnabled()) {
+      const copyBtn = this.add
+        .text(GAME_WIDTH / 2, btnY - btnH / 2 - 16, 'Kopiuj raport', {
+          fontFamily: 'monospace',
+          fontSize: '8px',
+          color: TEAM.kolory.drugi,
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+      copyBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        const text = buildDebugReport({
+          seed: payload.seed,
+          level: payload.level,
+          score: payload.score,
+          stats: payload.stats,
+          playerId: payload.playerId,
+          modeId: payload.modeId,
+          version: payload.version,
+          defenders: payload.defenders,
+        });
+        const done = () => copyBtn.setText('Skopiowano');
+        const fallback = () => {
+          const area = document.createElement('textarea');
+          area.value = text;
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand('copy');
+          area.remove();
+          done();
+        };
+        if (navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(text).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+      });
+    }
 
     const restart = () => {
       this.scene.start('Game');
     };
+    const changePlayer = () => {
+      this.scene.start('Select');
+    };
 
-    again.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, restart);
+    addChoiceButton(
+      this,
+      margin + btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'ZAGRAJ',
+      TEAM.kolory.akcent,
+      TEAM.kolory.jasny,
+      restart,
+    );
+    addChoiceButton(
+      this,
+      GAME_WIDTH - margin - btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'ZMIEŃ',
+      TEAM.kolory.drugi,
+      TEAM.kolory.ciemny,
+      changePlayer,
+    );
+
     this.input.keyboard?.once('keydown-ENTER', restart);
     this.input.keyboard?.once('keydown-SPACE', restart);
+    this.input.keyboard?.once('keydown-ESC', changePlayer);
   }
+}
+
+function addChoiceButton(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  label: string,
+  fill: string,
+  ink: string,
+  onUp: () => void,
+): void {
+  const rect = scene.add
+    .rectangle(x, y, width, height, hexToNumber(fill))
+    .setDepth(11)
+    .setInteractive({ useHandCursor: true });
+  scene.add
+    .text(x, y, label, {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: ink,
+    })
+    .setOrigin(0.5)
+    .setDepth(12);
+  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
 }

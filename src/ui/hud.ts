@@ -9,6 +9,8 @@ export type HudState = {
   clockMs: number;
   streak: number;
   clockLow: boolean;
+  /** "#28 · #7" or just the player when nobody is defending yet. */
+  matchup: string;
 };
 
 /** Top HUD strip: score, lives, level, clock, streak. */
@@ -18,6 +20,7 @@ export class Hud {
   private readonly levelText: Phaser.GameObjects.Text;
   private readonly clockText: Phaser.GameObjects.Text;
   private readonly streakText: Phaser.GameObjects.Text;
+  private readonly matchupText: Phaser.GameObjects.Text;
   private pulsing = false;
 
   constructor(scene: Phaser.Scene) {
@@ -32,6 +35,10 @@ export class Hud {
     this.levelText = scene.add.text(84, 2, '', style).setDepth(50);
     this.clockText = scene.add.text(GAME_WIDTH - 4, 2, '', style).setOrigin(1, 0).setDepth(50);
     this.streakText = scene.add.text(4, 12, '', { ...style, color: TEAM.kolory.drugi }).setDepth(50);
+    this.matchupText = scene.add
+      .text(GAME_WIDTH - 4, 12, '', { ...style, color: TEAM.kolory.jasny })
+      .setOrigin(1, 0)
+      .setDepth(50);
   }
 
   update(state: HudState): void {
@@ -39,6 +46,7 @@ export class Hud {
     this.drawHearts(state.lives);
     this.levelText.setText(`POZ ${state.level}`);
     this.streakText.setText(state.streak > 0 ? `SERIA ${state.streak}` : '');
+    this.matchupText.setText(state.matchup);
 
     const secs = Math.max(0, state.clockMs / 1000);
     this.clockText.setText(secs.toFixed(1));
