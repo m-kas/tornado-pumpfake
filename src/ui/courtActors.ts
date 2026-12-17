@@ -32,7 +32,7 @@ export class CourtActors {
   private defenderGroundY: number = COURT.defenderFeetY;
   private readonly scene: Phaser.Scene;
 
-  constructor(scene: Phaser.Scene, player: RosterPlayer) {
+  constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
     this.atkKey = attackerKey(player.id);
     this.playerShadow = scene.add.image(COURT.sideLeft, COURT.playerFeetY, TEX_SHADOW).setDepth(4);
@@ -47,6 +47,9 @@ export class CourtActors {
       .setOrigin(0.5, 1)
       .setDepth(14);
     this.ball = scene.add.image(COURT.sideLeft, COURT.playerFeetY, TEX_BALL).setDepth(15);
+    if (layer) {
+      layer.add([this.playerShadow, this.defenderShadow, this.defender, this.player, this.ball]);
+    }
     this.playPlayer('dribble');
   }
 

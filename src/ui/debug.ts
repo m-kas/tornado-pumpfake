@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { COURT_HEIGHT, GAME_WIDTH } from '../config';
+import { GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import type { DefenderSnapshot } from '../logic/defender';
+import { HUD_BAND_H } from './hud';
 import type { InputEventName } from './input';
 
 export function isDebugEnabled(): boolean {
@@ -20,25 +21,40 @@ export type DebugDefenderInfo = {
   blockChance: number;
 };
 
-/** Tiny overlay at the bottom of the court: last input, FPS, seed, defender when ?debug=1. */
+/**
+ * Overlay in the upper court. Tap the panel to collapse/expand.
+ * Does not sit on the button pad.
+ */
 export class DebugHud {
   private readonly text: Phaser.GameObjects.Text;
+  private readonly hit: Phaser.GameObjects.Rectangle;
   private lastEvent = '—';
   private seed = 0;
   private defenderInfo: DebugDefenderInfo | null = null;
+  private collapsed = false;
 
   constructor(scene: Phaser.Scene) {
+    const top = HUD_BAND_H + 2;
     this.text = scene.add
-      .text(2, COURT_HEIGHT - 28, '', {
+      .text(2, 0, '', {
         fontFamily: 'monospace',
         fontSize: '6px',
         color: TEXT_PAIRS.hud.fg,
         backgroundColor: TEXT_PAIRS.hud.bg,
       })
-      .setAlpha(0.85)
-      .setDepth(100)
-      .setScrollFactor(0);
+      .setAlpha(0.9);
     this.text.setFixedSize(GAME_WIDTH - 4, 0);
+
+    this.hit = scene.add
+      .rectangle(GAME_WIDTH / 2, 12, GAME_WIDTH - 4, 24, 0x000000, 0.001)
+      .setInteractive({ useHandCursor: true });
+
+    scene.add.container(0, top, [this.hit, this.text]).setDepth(100).setScrollFactor(0);
+    this.hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      this.collapsed = !this.collapsed;
+      this.text.setVisible(true);
+      if (this.collapsed) this.text.setText('dbg · tap');
+    });
   }
 
   setSeed(seed: number): void {
@@ -54,6 +70,10 @@ export class DebugHud {
   }
 
   update(scene: Phaser.Scene): void {
+    if (this.collapsed) {
+      this.text.setText('dbg · tap');
+      return;
+    }
     const fps = Math.round(scene.game.loop.actualFps);
     const lines = [`dbg fps:${fps} seed:${this.seed} in:${this.lastEvent}`];
 
@@ -72,5 +92,7 @@ export class DebugHud {
     }
 
     this.text.setText(lines.join('\n'));
+    this.hit.setSize(GAME_WIDTH - 4, Math.max(16, this.text.height + 4));
+    this.hit.setPosition(GAME_WIDTH / 2, this.hit.height / 2);
   }
 }

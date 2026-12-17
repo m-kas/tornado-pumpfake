@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceOf, canonicalPlayerId, pickOtherPlayer, PLAYER_ID_ALIASES, playerTag, ROSTER } from './roster';
+import { appearanceOf, pickOtherPlayer, playerTag, ROSTER } from './roster';
 
 describe('ROSTER', () => {
   it('lists the team sorted by number, with stable ids and short names', () => {
@@ -12,17 +12,7 @@ describe('ROSTER', () => {
     const jakubs = ROSTER.filter((player) => player.nazwa === 'JAKUB K.');
     expect(jakubs.map((player) => player.nr).sort((a, b) => a - b)).toEqual([33, 77]);
     expect(playerTag(jakubs[0])).not.toBe(playerTag(jakubs[1]));
-  });
-
-  it('points a renamed id at a current teammate', () => {
-    const ids = new Set(ROSTER.map((player) => player.id));
-    expect(PLAYER_ID_ALIASES['maksymilian-c99']).toBe('maks-c99');
-    for (const [from, to] of Object.entries(PLAYER_ID_ALIASES)) {
-      expect(ids.has(from)).toBe(false);
-      expect(ids.has(to)).toBe(true);
-      expect(canonicalPlayerId(from)).toBe(to);
-    }
-    expect(canonicalPlayerId('leon-k7')).toBe('leon-k7');
+    expect(ROSTER.some((player) => player.id === 'maksymilian-c99' && player.nazwa === 'MAKS C.')).toBe(true);
   });
 
   it('uses appearance defaults when optional fields are omitted', () => {

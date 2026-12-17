@@ -35,11 +35,13 @@ export const COURT = {
   arcRy: 68,
   markW: 24,
   markH: 14,
-  markY: 68,
+  /** Centre of the lane, clear of the rim shadow. */
+  markY: 82,
+  /** Solid bright oval only under the hoop (not under the FT arc). */
   lampCx: 90,
-  lampCy: 112,
-  lampRx: 34,
-  lampRy: 12,
+  lampCy: 54,
+  lampRx: 22,
+  lampRy: 8,
 } as const;
 
 export type CourtInk =
@@ -132,6 +134,10 @@ export function courtPixel(x: number, y: number): CourtInk {
   if (onEllipse(x, y, COURT.arcCx, COURT.arcCy, COURT.arcRx, COURT.arcRy, COURT.baselineY + 1)) {
     return 'line';
   }
+  // Solid highlight under the hoop — above the lane fill so it stays visible.
+  if (insideEllipse(x, y, COURT.lampCx, COURT.lampCy, COURT.lampRx, COURT.lampRy)) {
+    return 'lamp';
+  }
   if (inPaint(x, y)) return 'paint';
 
   const localX = x % 8;
@@ -141,8 +147,5 @@ export function courtPixel(x: number, y: number): CourtInk {
   const jointY = COURT.baselineY + 1 + ((plank * 5) % 7) * 8 + 6;
   if (y === jointY && localX >= 2 && localX <= 6) return 'gap';
 
-  if (insideEllipse(x, y, COURT.lampCx, COURT.lampCy, COURT.lampRx, COURT.lampRy) && (x + y) % 2 === 0) {
-    return 'lamp';
-  }
   return 'wood';
 }

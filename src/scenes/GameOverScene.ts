@@ -125,6 +125,7 @@ export class GameOverScene extends Phaser.Scene {
       origin: [0.5, 0],
       align: 'center',
       maxWidth: GAME_WIDTH - 16,
+      lineSpacing: 3,
       tint: tintFor(TEXT_PAIRS.hud.fg),
     });
 

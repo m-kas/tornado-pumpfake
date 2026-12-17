@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { TEAM, hexToNumber } from '../data/team';
-import { FONT_DARK, FONT_LIGHT, PIXEL } from './install';
+import { FONT_LINE_GAP } from './fontGlyphs';
+import { FONT_DARK, FONT_LIGHT, FONT_NARROW, PIXEL } from './install';
 
 export type PixelTextOptions = {
-  /** 6 is 1:1. Use 12 or 18 for a crisp integer scale. */
+  /** 6 is 1:1 for the 5×9 cell width. Use 12 or 18 for a crisp integer scale. */
   size?: number;
   tint?: number;
   font?: string;
@@ -11,11 +12,18 @@ export type PixelTextOptions = {
   align?: 'left' | 'center' | 'right';
   maxWidth?: number;
   depth?: number;
+  /** Extra pixels between wrapped lines. Default FONT_LINE_GAP when the text has a newline or maxWidth. */
+  lineSpacing?: number;
 };
 
 const ALIGN = { left: 0, center: 1, right: 2 } as const;
 
-/** BitmapText in the bundled 5×7 font. Light glyphs are white and tinted. */
+/** Keep "K." with the given name so maxWidth does not orphan the initial. */
+export function cardNameLine(name: string): string {
+  return name.replace(/ (\S\.)\s*$/u, '\u00A0$1');
+}
+
+/** BitmapText in the bundled 5×9 font. Light glyphs are white and tinted. */
 export function pixelText(
   scene: Phaser.Scene,
   x: number,
@@ -34,8 +42,13 @@ export function pixelText(
   );
   const origin = options.origin ?? [0, 0];
   label.setOrigin(origin[0], origin[1]);
+  const needsGap =
+    options.lineSpacing !== undefined || text.includes('\n') || options.maxWidth !== undefined;
+  if (needsGap) label.setLineSpacing(options.lineSpacing ?? FONT_LINE_GAP);
   if (options.maxWidth) label.setMaxWidth(options.maxWidth);
-  if (font === FONT_LIGHT) label.setTint(options.tint ?? hexToNumber(TEAM.kolory.jasny));
+  if (font === FONT_LIGHT || font === FONT_NARROW) {
+    label.setTint(options.tint ?? hexToNumber(TEAM.kolory.jasny));
+  }
   if (options.depth !== undefined) label.setDepth(options.depth);
   return label;
 }
@@ -63,6 +76,7 @@ export class PixelPlate {
       align: 'center',
       tint: options.tint,
       maxWidth: options.maxWidth,
+      lineSpacing: FONT_LINE_GAP,
     });
     this.root = scene.add.container(x, y, [this.bg, this.label]).setDepth(depth).setVisible(false);
   }
@@ -73,9 +87,13 @@ export class PixelPlate {
     this.bg.setOrigin(0.5, 0.5);
   }
 
+  setTint(tint: number): void {
+    this.label.setTint(tint);
+  }
+
   setVisible(on: boolean): void {
     this.root.setVisible(on);
   }
 }
 
-export { FONT_DARK, FONT_LIGHT, PIXEL };
+export { FONT_DARK, FONT_LIGHT, FONT_NARROW, PIXEL };

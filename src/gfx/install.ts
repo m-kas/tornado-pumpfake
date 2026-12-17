@@ -15,7 +15,7 @@ import {
   portraitOf,
 } from './actors';
 import { COURT, type CourtInk, courtPixel } from './court';
-import { FONT_CHAR_ORDER, glyphRows } from './fontGlyphs';
+import { FONT_CHAR_ORDER, FONT_LINE_HEIGHT, GLYPH_H, GLYPH_W, glyphRows } from './fontGlyphs';
 import { actorPalette } from './palette';
 import { canvasFromImage, hexRgb, installCanvas, installSheet, paintGrid, scaleNearest } from './pixels';
 import {
@@ -31,15 +31,18 @@ import {
   NET_A,
   NET_B,
   RIM,
+  RIM_HANDLE,
   RIM_SHADOW,
   SHADOW,
   SPARK,
   fan,
 } from './props';
 
-export const FONT_LIGHT = 'tpf-5x7';
-export const FONT_DARK = 'tpf-5x7-dark';
-/** BitmapText size that draws the 5×7 glyphs at 1:1. Multiples stay crisp. */
+export const FONT_LIGHT = 'tpf-5x9';
+export const FONT_DARK = 'tpf-5x9-dark';
+/** Narrow 4×9 for roster cards so names like OLIWIER K. stay on one line. */
+export const FONT_NARROW = 'tpf-4x9';
+/** BitmapText size that draws the 5×9 glyphs at 1:1 width (cell is 6 px). Multiples stay crisp. */
 export const PIXEL = 6;
 
 export const TEX_COURT = 'px-court';
@@ -67,22 +70,33 @@ export function iconKey(action: keyof typeof ICON_KEYS): string {
   return ICON_KEYS[action];
 }
 
-const CELL_W = 6;
-const CELL_H = 8;
+const CELL_W = GLYPH_W + 1;
+const CELL_H = FONT_LINE_HEIGHT;
+const NARROW_W = 4;
+const NARROW_CELL_W = NARROW_W + 1;
 const FONT_COLS = 16;
 
-function installFont(scene: Phaser.Scene, key: string, color: string): void {
+function installFont(
+  scene: Phaser.Scene,
+  key: string,
+  color: string,
+  options: { narrow?: boolean } = {},
+): void {
   if (scene.textures.exists(key)) return;
   const chars = FONT_CHAR_ORDER;
+  const cellW = options.narrow ? NARROW_CELL_W : CELL_W;
+  const glyphW = options.narrow ? NARROW_W : GLYPH_W;
   const rows = Math.ceil(chars.length / FONT_COLS);
-  const image = new ImageData(FONT_COLS * CELL_W, rows * CELL_H);
+  const image = new ImageData(FONT_COLS * cellW, rows * CELL_H);
   const palette = { '#': color, '.': null };
   for (let i = 0; i < chars.length; i += 1) {
     const glyph = glyphRows(chars[i] ?? '');
     if (!glyph) continue;
+    const clipped = glyph.map((line) => line.slice(0, glyphW).padEnd(glyphW, '.'));
+    while (clipped.length < GLYPH_H) clipped.push('.'.repeat(glyphW));
     const col = i % FONT_COLS;
     const row = Math.floor(i / FONT_COLS);
-    paintGrid(image, glyph, col * CELL_W, row * CELL_H, palette);
+    paintGrid(image, clipped, col * cellW, row * CELL_H, palette);
   }
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
@@ -92,7 +106,7 @@ function installFont(scene: Phaser.Scene, key: string, color: string): void {
   scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   const parsed = Phaser.GameObjects.RetroFont.Parse(scene, {
     image: key,
-    width: CELL_W,
+    width: cellW,
     height: CELL_H,
     chars,
     charsPerRow: FONT_COLS,
@@ -250,13 +264,10 @@ function installProps(scene: Phaser.Scene): void {
   const ink = { '.': null, o: p.czarny.obrys, w: p.bialy.baza, r: p.obrecz };
   const icon = {
     '.': null,
-    o: p.czarny.obrys,
-    s: p.skora[1],
-    h: p.wlosy[0],
-    k: p.czerwony.baza,
     w: p.bialy.baza,
-    b: p.pilka.baza,
-    r: p.obrecz,
+    o: p.pilka.baza,
+    d: p.pilka.szwy,
+    g: TEAM.kolory.przygaszony,
   };
   installSheet(scene, TEX_BALL, [BALL], ball);
   installSheet(scene, TEX_BALL_MONEY, [BALL_MONEY], money);
@@ -265,6 +276,7 @@ function installProps(scene: Phaser.Scene): void {
   installSheet(scene, TEX_RIM_SHADOW, [RIM_SHADOW], { '.': null, o: p.czarny.obrys }, 150);
   installSheet(scene, TEX_BOARD, [BACKBOARD], ink);
   installSheet(scene, TEX_RIM, [RIM], ink);
+  installSheet(scene, 'px-rim-handle', [RIM_HANDLE], ink);
   installSheet(scene, TEX_NET, [NET_A, NET_B], { '.': null, w: p.srebrny });
   installSheet(scene, TEX_HEART, [HEART], { '.': null, o: p.czarny.obrys, k: p.czerwony.baza });
   installSheet(scene, TEX_HEART_EMPTY, [HEART_EMPTY], { '.': null, o: TEAM.kolory.przygaszony });
@@ -286,6 +298,7 @@ function installProps(scene: Phaser.Scene): void {
 export function installPixelArt(scene: Phaser.Scene): void {
   installFont(scene, FONT_LIGHT, TEAM.paleta.bialy.swiatlo);
   installFont(scene, FONT_DARK, TEAM.kolory.ciemny);
+  installFont(scene, FONT_NARROW, TEAM.paleta.bialy.swiatlo, { narrow: true });
   installCourt(scene);
   installCrowd(scene);
   installFloorMark(scene);

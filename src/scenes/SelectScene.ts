@@ -4,8 +4,8 @@ import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { portraitKey } from '../gfx/actors';
-import { FONT_DARK } from '../gfx/install';
-import { pixelText, tintFor } from '../gfx/pixelText';
+import { FONT_DARK, FONT_NARROW } from '../gfx/install';
+import { cardNameLine, pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
 
@@ -110,15 +110,19 @@ export class SelectScene extends Phaser.Scene {
       align: 'center',
       tint: tintFor(TEXT_PAIRS.card.fg),
     });
-    const name = pixelText(this, x + CARD_W / 2, y + 36, player.nazwa, {
+    const name = pixelText(this, x + CARD_W / 2, y + 36, cardNameLine(player.nazwa), {
+      font: FONT_NARROW,
       origin: [0.5, 0],
       align: 'center',
       maxWidth: CARD_W - 4,
+      lineSpacing: 3,
       tint: tintFor(TEXT_PAIRS.card.fg),
     });
     const meta = pixelText(this, x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
+      font: FONT_NARROW,
       origin: [0.5, 0],
       align: 'center',
+      lineSpacing: 3,
       tint: tintFor(TEXT_PAIRS.cardMeta.fg),
     });
     this.grid?.add([rect, portrait, number, name, meta]);

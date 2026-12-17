@@ -1,13 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import { ROSTER } from '../data/roster';
 import { TEAM } from '../data/team';
-import { listTeamColors } from '../data/contrast';
-import { ATK, ACTOR_W, DEF, attackerFrames, defenderFrames } from './actors';
+import { listTeamColors, relativeLuminance } from '../data/contrast';
+import {
+  ATK,
+  ACTOR_W,
+  DEF,
+  attackerFrames,
+  defenderFrames,
+  torsoRows,
+} from './actors';
 import { COURT, courtPixel, insideThree, paintSpan } from './court';
-import { FONT_CHAR_ORDER, glyphCount, glyphRows, missingGlyphs } from './fontGlyphs';
+import {
+  DIACRITIC_CAPS,
+  FONT_CHAR_ORDER,
+  FONT_LINE_HEIGHT,
+  GLYPH_H,
+  GLYPH_W,
+  glyphCount,
+  glyphRows,
+  missingGlyphs,
+} from './fontGlyphs';
 import { actorPalette, worldColors } from './palette';
-import { BALL, NET_A, NET_B } from './props';
+import {
+  ACTION_ICONS,
+  BALL,
+  ICON_SHOOT,
+  ICON_SIZE,
+  ICON_TOKENS,
+  NET_A,
+  NET_B,
+  RIM,
+  RIM_HANDLE,
+} from './props';
 import { countInk } from './grid';
+import { contrastRatio } from '../data/contrast';
 
 const COPY = [
   'TORNADO PUMPFAKE',
@@ -20,7 +47,7 @@ const COPY = [
   'MONEY BALL',
   'DOTKNIJ, ABY GRAĆ',
   'Przytrzymaj SHOOT i puść w zielonym',
-  'POZIOM 12 · BRONI #99 MAKSYMILIAN C.',
+  'POZIOM 12 · BRONI #99 MAKS C.',
   'GAME OVER NOWY REKORD',
   'Poziom 8',
   'Skuteczność 100%',
@@ -47,17 +74,60 @@ function halfInk(grid: readonly string[], left: boolean): number {
   return n;
 }
 
+function meanTorsoLuminance(grid: readonly string[], kit: 'domowy' | 'drugi'): number {
+  const palette = actorPalette(kit, 1, 0);
+  const band = torsoRows(grid);
+  let sum = 0;
+  let n = 0;
+  for (const row of band) {
+    for (const ch of row) {
+      // Cloth only — number ink is a decal and would cancel kit contrast.
+      if (ch !== 'k' && ch !== 'p') continue;
+      const hex = palette[ch];
+      if (!hex) continue;
+      sum += relativeLuminance(hex);
+      n += 1;
+    }
+  }
+  return n === 0 ? 0 : sum / n;
+}
+
+/** White cloth share of the jersey (stripes count; number ink is paint on top). */
+function whiteShare(grid: readonly string[]): number {
+  const band = torsoRows(grid);
+  let white = 0;
+  let cloth = 0;
+  for (const row of band) {
+    for (const ch of row) {
+      if (ch === 'k' || ch === 'p') {
+        cloth += 1;
+        if (ch === 'k') white += 1;
+      }
+    }
+  }
+  return cloth === 0 ? 0 : white / cloth;
+}
+
 describe('pixel font', () => {
   it('covers Polish copy used on the court, cards and result', () => {
     expect(missingGlyphs(COPY)).toEqual([]);
     expect(glyphCount()).toBe(FONT_CHAR_ORDER.length);
   });
 
-  it('draws every glyph as 5×7', () => {
+  it('draws every glyph as 5×9 with line height 10', () => {
+    expect(GLYPH_W).toBe(5);
+    expect(GLYPH_H).toBe(9);
+    expect(FONT_LINE_HEIGHT).toBe(10);
     for (const ch of FONT_CHAR_ORDER) {
       const rows = glyphRows(ch);
-      expect(rows, ch).toHaveLength(7);
+      expect(rows, ch).toHaveLength(9);
       for (const row of rows ?? []) expect(row, ch).toHaveLength(5);
+    }
+  });
+
+  it('makes capital diacritics differ from the plain letter', () => {
+    for (const { marked, plain } of DIACRITIC_CAPS) {
+      expect(glyphRows(marked)).not.toEqual(glyphRows(plain));
     }
   });
 });
@@ -84,9 +154,40 @@ describe('actors', () => {
   it('puts a readable number on the jersey and stripes on the shirt', () => {
     expect(countInk(atk[ATK.dribbleA] ?? [], 'n')).toBeGreaterThan(8);
     expect(countInk(attackerFrames(24, 0)[0] ?? [], 'n')).toBe(0);
-    expect(countInk(atk[ATK.dribbleA] ?? [], 'p')).toBeGreaterThan(4);
-    expect(countInk(def[DEF.readyA] ?? [], 'p')).toBeGreaterThan(4);
+    expect(countInk(atk[ATK.dribbleA] ?? [], 'p')).toBeGreaterThan(2);
+    expect(countInk(def[DEF.readyA] ?? [], 'p')).toBeGreaterThan(2);
     expect(countInk(atk[ATK.dribbleA] ?? [], 'o')).toBeGreaterThan(8);
+  });
+
+  it('keeps the defender torso mostly white and far brighter than the attacker', () => {
+    for (let i = 0; i < def.length; i += 1) {
+      const body = def[i] ?? [];
+      expect(whiteShare(body), `def frame ${i}`).toBeGreaterThanOrEqual(0.6);
+      const atkLum = meanTorsoLuminance(atk[Math.min(i, atk.length - 1)] ?? [], 'domowy');
+      const defLum = meanTorsoLuminance(body, 'drugi');
+      expect(defLum / Math.max(atkLum, 1e-6), `frame ${i}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('colours defender digits with the red shadow, not black', () => {
+    expect(actorPalette('drugi', 1, 0).n).toBe(TEAM.paleta.czerwony.cien);
+    expect(actorPalette('domowy', 1, 0).n).toBe(TEAM.paleta.bialy.swiatlo);
+  });
+
+  it('keeps crossover arms off the jersey number and gather hands off the face', () => {
+    const cross = atk[ATK.crossA] ?? [];
+    const gather = atk[ATK.gather] ?? [];
+    for (let y = 0; y < cross.length; y += 1) {
+      for (let x = 6; x <= 9; x += 1) {
+        if (cross[y]?.[x] === 'n') {
+          expect(cross[y]?.[x - 1] !== 's' && cross[y]?.[x + 1] !== 's').toBe(true);
+        }
+      }
+    }
+    // Gather arms sit beside the head — no hand skin in the top-centre columns above the scalp.
+    for (const x of [6, 7, 8, 9]) {
+      expect(gather[0]?.[x]).not.toBe('s');
+    }
   });
 
   it('makes each defender state a different silhouette', () => {
@@ -134,6 +235,22 @@ describe('court', () => {
     }
   });
 
+  it('keeps a solid lamp only under the hoop, clear of the free-throw arc', () => {
+    expect(COURT.lampCy + COURT.lampRy).toBeLessThan(COURT.paintBottom);
+    expect(COURT.markY).toBeGreaterThan(COURT.rimShadowY + COURT.rimShadowH / 2);
+    expect(COURT.markY).toBeLessThan(COURT.paintBottom);
+    expect(courtPixel(COURT.hoopX, COURT.lampCy)).toBe('lamp');
+    expect(courtPixel(COURT.hoopX + 1, COURT.lampCy)).toBe('lamp');
+    // Former dithered oval under the FT semicircle is gone.
+    expect(courtPixel(COURT.hoopX, 112)).not.toBe('lamp');
+  });
+
+  it('draws a hollow rim with a 2 px handle', () => {
+    expect(RIM.some((row) => row.includes('r') && row.includes('.'))).toBe(true);
+    expect(RIM_HANDLE).toHaveLength(2);
+    expect(RIM_HANDLE.every((row) => row.includes('rr'))).toBe(true);
+  });
+
   it('does not paint a lighter or darker wood band across the floor', () => {
     for (let y = COURT.baselineY + 1; y < COURT.height; y += 1) {
       let light = 0;
@@ -147,6 +264,27 @@ describe('court', () => {
     expect(courtPixel(10, 120)).toBe('wood');
     expect(courtPixel(COURT.hoopX, COURT.baselineY)).toBe('line');
     expect(courtPixel(COURT.hoopX, 20)).toBe('stands');
+  });
+});
+
+describe('action icons', () => {
+  it('draws every button icon as 16×16 with only the listed tokens', () => {
+    const allowed = new Set<string>(ICON_TOKENS);
+    for (const [name, grid] of Object.entries(ACTION_ICONS)) {
+      expect(grid, name).toHaveLength(ICON_SIZE);
+      for (const row of grid) {
+        expect(row, name).toHaveLength(ICON_SIZE);
+        for (const ch of row) expect(allowed.has(ch), `${name}:${ch}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the red SHOOT icon white-only at ≥ 5.1:1 on the accent', () => {
+    for (const row of ICON_SHOOT) {
+      for (const ch of row) expect(ch === '.' || ch === 'w').toBe(true);
+    }
+    // bialy.baza on accent is ~5.09:1 (stated as 5.1:1 on the red SHOOT button).
+    expect(contrastRatio(TEAM.kolory.akcent, TEAM.paleta.bialy.baza)).toBeCloseTo(5.1, 1);
   });
 });
 

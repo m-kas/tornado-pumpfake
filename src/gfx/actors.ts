@@ -1,7 +1,7 @@
 import type { HairColor, RosterPlayer, SkinTone } from '../data/roster';
 import { appearanceOf } from '../data/roster';
 import { HEIGHT_PX, type KitId } from './palette';
-import { applyStripes, blank, fillRect, hLine, inkOutline, plot, stampNumber, vLine } from './grid';
+import { applyStripes, blank, fillRect, hLine, plot, silhouetteOutline, stampNumber, vLine } from './grid';
 
 export const ACTOR_W = 16;
 
@@ -87,8 +87,11 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     plot(grid, 3 + lean, y - 7, 's');
     plot(grid, 12 + lean, y - 7, 's');
   } else if (arms === 'set') {
-    vLine(grid, 6 + lean, y - 7, 7, 's');
-    vLine(grid, 9 + lean, y - 7, 7, 's');
+    // Shot gather: hands beside the head, ball sits above (see ballInHand).
+    vLine(grid, 2 + lean, y - 5, 5, 's');
+    vLine(grid, 13 + lean, y - 5, 5, 's');
+    plot(grid, 2 + lean, y - 6, 's');
+    plot(grid, 13 + lean, y - 6, 's');
   } else if (arms === 'block') {
     hLine(grid, 1 + lean, y - 7, 14, 's');
     vLine(grid, 1 + lean, y - 6, 6, 's');
@@ -102,9 +105,11 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     vLine(grid, 14 + lean, y + 1, 4, 's');
     plot(grid, 0 + lean, y - 5, 's');
   } else {
-    hLine(grid, 3 + lean, y + 2, 10, 's');
-    plot(grid, 2 + lean, y + 3, 's');
-    plot(grid, 13 + lean, y + 1, 's');
+    // Crossover: arms swing beside the torso, never across the jersey number.
+    vLine(grid, 1 + lean, y - 1, 4, 's');
+    plot(grid, 0 + lean, y + 2, 's');
+    vLine(grid, 14 + lean, y, 4, 's');
+    plot(grid, 15 + lean, y + 3, 's');
   }
 }
 
@@ -171,7 +176,15 @@ export function drawPose(pose: Pose, height: number, nr: number): string[] {
   drawArms(grid, pose.arms, lean, torsoY);
   applyStripes(grid);
   stampNumber(grid, nr, 4 + lean + 4, torsoY + 1);
-  return inkOutline(grid);
+  return silhouetteOutline(grid);
+}
+
+/** Jersey torso band used for kit contrast checks (skip head / legs). */
+export function torsoRows(grid: readonly string[]): string[] {
+  const height = grid.length;
+  const top = Math.max(0, Math.floor(height * 0.28));
+  const bottom = Math.min(height, Math.floor(height * 0.62));
+  return grid.slice(top, bottom);
 }
 
 export function attackerFrames(height: number, nr: number): string[][] {
@@ -222,7 +235,7 @@ export function ballInHand(frame: number): { x: number; y: number } | null {
     case ATK.fake:
       return { x: 0, y: -20 };
     case ATK.gather:
-      return { x: 0, y: -28 };
+      return { x: 0, y: -34 };
     case ATK.release:
       return null;
     case ATK.layupA:

@@ -49,12 +49,58 @@ export function inkOutline(grid: readonly string[], outline = 'o'): string[] {
   return out.map((row) => row.join(''));
 }
 
-/** 2 px jersey stripes. Number pixels are stamped after this. */
+/**
+ * Outline only the outer silhouette. Holes (jersey numbers, arm gaps) stay empty.
+ * Flood-fills from the border, then paints outline where outside meets ink.
+ */
+export function silhouetteOutline(grid: readonly string[], outline = 'o'): string[] {
+  const height = grid.length;
+  const width = grid[0]?.length ?? 0;
+  const outside: boolean[][] = Array.from({ length: height }, () => Array(width).fill(false));
+  const queue: Array<[number, number]> = [];
+  const tryPush = (x: number, y: number) => {
+    if (x < 0 || y < 0 || y >= height || x >= width) return;
+    if (outside[y][x] || grid[y][x] !== '.') return;
+    outside[y][x] = true;
+    queue.push([x, y]);
+  };
+  for (let x = 0; x < width; x += 1) {
+    tryPush(x, 0);
+    tryPush(x, height - 1);
+  }
+  for (let y = 0; y < height; y += 1) {
+    tryPush(0, y);
+    tryPush(width - 1, y);
+  }
+  while (queue.length > 0) {
+    const [x, y] = queue.pop()!;
+    tryPush(x - 1, y);
+    tryPush(x + 1, y);
+    tryPush(x, y - 1);
+    tryPush(x, y + 1);
+  }
+  const out = grid.map((row) => row.split(''));
+  const ink = (x: number, y: number) => {
+    if (x < 0 || y < 0 || y >= height || x >= width) return false;
+    return grid[y][x] !== '.';
+  };
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (!outside[y][x]) continue;
+      if (ink(x - 1, y) || ink(x + 1, y) || ink(x, y - 1) || ink(x, y + 1)) {
+        out[y][x] = outline;
+      }
+    }
+  }
+  return out.map((row) => row.join(''));
+}
+
+/** 1 px jersey stripes so a white kit stays mostly white. Number pixels come after. */
 export function applyStripes(grid: string[]): void {
   for (let y = 0; y < grid.length; y += 1) {
     const row = grid[y].split('');
     for (let x = 0; x < row.length; x += 1) {
-      if (row[x] === 'k' && x % 4 < 2) row[x] = 'p';
+      if (row[x] === 'k' && x % 4 === 0) row[x] = 'p';
     }
     grid[y] = row.join('');
   }

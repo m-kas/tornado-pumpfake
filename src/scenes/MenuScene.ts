@@ -22,6 +22,7 @@ export class MenuScene extends Phaser.Scene {
     this.add.image(GAME_WIDTH / 2, 56, TEX_LOGO);
 
     pixelText(this, GAME_WIDTH / 2, 118, 'TORNADO\nPUMPFAKE', {
+      lineSpacing: 3,
       size: 12,
       origin: [0.5, 0.5],
       align: 'center',

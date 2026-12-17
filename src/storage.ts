@@ -1,6 +1,5 @@
 /** Versioned localStorage helpers. Private Safari / quota failures → defaults. */
 
-import { canonicalPlayerId } from './data/roster';
 import type { GameModeId } from './logic/modes';
 import type { RivalryStat } from './logic/runStats';
 
@@ -90,66 +89,9 @@ function writeRaw(key: string, value: string): boolean {
   }
 }
 
-function addRivalry(vs: Record<string, RivalryStat>, id: string, stat: RivalryStat): void {
-  const prev = vs[id] ?? emptyRivalry();
-  vs[id] = {
-    points: prev.points + stat.points,
-    blocks: prev.blocks + stat.blocks,
-    turnovers: prev.turnovers + stat.turnovers,
-  };
-}
-
-/** Point rivalry rows at the current id. Stats for the same person add. */
-function canonicalizeVs(vs: Record<string, RivalryStat>): {
-  vs: Record<string, RivalryStat>;
-  changed: boolean;
-} {
-  const out: Record<string, RivalryStat> = {};
-  let changed = false;
-  for (const [id, stat] of Object.entries(vs)) {
-    const canon = canonicalPlayerId(id);
-    if (canon !== id || out[canon]) changed = true;
-    addRivalry(out, canon, stat);
-  }
-  return { vs: out, changed };
-}
-
-function mergePlayerRecords(a: PlayerRecord, b: PlayerRecord): PlayerRecord {
-  return {
-    highScore: Math.max(a.highScore, b.highScore),
-    bestLevel: Math.max(a.bestLevel, b.bestLevel),
-    gamesPlayed: a.gamesPlayed + b.gamesPlayed,
-    vs: mergeRivalry(a.vs, b.vs),
-  };
-}
-
-/**
- * Fold a renamed player into the current id.
- * The higher score and level stay. Games and rivalry add. The old key is dropped.
- */
-function applyPlayerIdAliases(records: RecordsByMode): { records: RecordsByMode; changed: boolean } {
-  let changed = false;
-  const out: RecordsByMode = {};
-  for (const [modeId, players] of Object.entries(records)) {
-    out[modeId] = {};
-    for (const [playerId, rec] of Object.entries(players)) {
-      const canon = canonicalPlayerId(playerId);
-      const vs = canonicalizeVs(rec.vs);
-      if (canon !== playerId || vs.changed) changed = true;
-      const next: PlayerRecord = { ...rec, vs: vs.vs };
-      const existing = out[modeId][canon];
-      if (existing) {
-        changed = true;
-        out[modeId][canon] = mergePlayerRecords(existing, next);
-      } else {
-        out[modeId][canon] = next;
-      }
-    }
-  }
-  return { records: out, changed };
-}
-
-function parseRecords(raw: string): RecordsByMode | null {
+export function loadRecords(): RecordsByMode {
+  const raw = readRaw(RECORDS_KEY);
+  if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return {};
@@ -164,18 +106,8 @@ function parseRecords(raw: string): RecordsByMode | null {
     }
     return out;
   } catch {
-    return null;
+    return {};
   }
-}
-
-export function loadRecords(): RecordsByMode {
-  const raw = readRaw(RECORDS_KEY);
-  if (!raw) return {};
-  const parsed = parseRecords(raw);
-  if (!parsed) return {};
-  const migrated = applyPlayerIdAliases(parsed);
-  if (migrated.changed) saveRecords(migrated.records);
-  return migrated.records;
 }
 
 export function saveRecords(records: RecordsByMode): boolean {
@@ -188,7 +120,7 @@ export function saveRecords(records: RecordsByMode): boolean {
 
 export function getPlayerRecord(modeId: GameModeId | string, playerId = DEFAULT_PLAYER_ID): PlayerRecord {
   const all = loadRecords();
-  return all[modeId]?.[canonicalPlayerId(playerId)] ?? emptyRecord();
+  return all[modeId]?.[playerId] ?? emptyRecord();
 }
 
 export type RecordUpdate = {
@@ -207,18 +139,17 @@ export function updatePlayerRecord(
   rivalry?: Record<string, RivalryStat>,
 ): RecordUpdate {
   const all = loadRecords();
-  const id = canonicalPlayerId(playerId);
-  const previous = all[modeId]?.[id] ?? emptyRecord();
+  const previous = all[modeId]?.[playerId] ?? emptyRecord();
   const next: PlayerRecord = {
     highScore: Math.max(previous.highScore, Math.max(0, Math.floor(score))),
     bestLevel: Math.max(previous.bestLevel, Math.max(0, Math.floor(level))),
     gamesPlayed: previous.gamesPlayed + 1,
-    vs: mergeRivalry(previous.vs, rivalry ? canonicalizeVs(rivalry).vs : undefined),
+    vs: mergeRivalry(previous.vs, rivalry),
   };
   const isNewHighScore = next.highScore > previous.highScore;
   const isNewBestLevel = next.bestLevel > previous.bestLevel;
   if (!all[modeId]) all[modeId] = {};
-  all[modeId][id] = next;
+  all[modeId][playerId] = next;
   saveRecords(all);
   return { previous, next, isNewHighScore, isNewBestLevel };
 }
@@ -233,24 +164,18 @@ export function getDeviceHighScore(modeId: GameModeId | string): number {
   return best;
 }
 
-/** Remembered id, followed through a rename, or the first roster id when that player was removed. */
+/** Remembered id, or the first roster id when the saved player was removed. */
 export function resolveSelectedPlayerId(stored: string | null, rosterIds: readonly string[]): string {
-  const id = stored ? canonicalPlayerId(stored) : null;
-  if (id && rosterIds.includes(id)) return id;
+  if (stored && rosterIds.includes(stored)) return stored;
   return rosterIds[0] ?? DEFAULT_PLAYER_ID;
 }
 
 export function loadSelectedPlayerId(rosterIds: readonly string[]): string {
-  const stored = readRaw(SELECTED_KEY);
-  const resolved = resolveSelectedPlayerId(stored, rosterIds);
-  if (stored && stored !== resolved && canonicalPlayerId(stored) === resolved) {
-    saveSelectedPlayerId(resolved);
-  }
-  return resolved;
+  return resolveSelectedPlayerId(readRaw(SELECTED_KEY), rosterIds);
 }
 
 export function saveSelectedPlayerId(playerId: string): boolean {
-  return writeRaw(SELECTED_KEY, canonicalPlayerId(playerId));
+  return writeRaw(SELECTED_KEY, playerId);
 }
 
 /** Mid-run check: would this score beat the stored high score? */

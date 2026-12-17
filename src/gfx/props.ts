@@ -1,4 +1,4 @@
-import { blank, fillRect, hLine, inkOutline, plot, vLine } from './grid';
+import { blank, fillRect, inkOutline } from './grid';
 
 /** 4×4 ball body plus the 1 px outline the floor would otherwise swallow. */
 export const BALL = inkOutline([
@@ -44,13 +44,20 @@ function board(): string[] {
 
 export const BACKBOARD = board();
 
-export const RIM = inkOutline([
-  '..rrrrrrrrrr..',
-  '.r..........r.',
-  'r............r',
-  '.r..........r.',
-  '..rrrrrrrrrr..',
-]);
+/** Thin orange oval with an empty centre. */
+export const RIM = [
+  '....rrrrrr....',
+  '...r......r...',
+  '..r........r..',
+  '...r......r...',
+  '....rrrrrr....',
+];
+
+/** 2 px stem from the rim up to the backboard. */
+export const RIM_HANDLE = [
+  '.rr.',
+  '.rr.',
+];
 
 export const NET_A = [
   'w.w.w.w.w.w.',
@@ -90,62 +97,93 @@ export const HEART_EMPTY = [
   '..o..',
 ];
 
-const ICON = 12;
+/** Action-button icons: 16×16, no player figures. Tokens: w o d g . */
+export const ICON_SIZE = 16;
+export const ICON_TOKENS = ['.', 'w', 'o', 'd', 'g'] as const;
 
-function iconBase(): string[] {
-  return blank(ICON, ICON);
-}
+export const ICON_FAKE = [
+  '......g.g.......',
+  '................',
+  '....g.....g.....',
+  '................',
+  '....g.....g.....',
+  '................',
+  '......g.g.......',
+  '.......g........',
+  '................',
+  '......odo.......',
+  '.....oodoo......',
+  '....ooodooo.....',
+  '....ddddddd.....',
+  '....ooodooo.....',
+  '.....oodoo......',
+  '......odo.......',
+];
 
-export const ICON_FAKE = (() => {
-  const g = iconBase();
-  fillRect(g, 4, 1, 4, 3, 's');
-  fillRect(g, 4, 1, 4, 1, 'h');
-  vLine(g, 2, 2, 4, 's');
-  vLine(g, 9, 2, 4, 's');
-  fillRect(g, 4, 4, 4, 4, 'k');
-  vLine(g, 4, 8, 3, 's');
-  vLine(g, 7, 8, 3, 's');
-  return inkOutline(g);
-})();
+export const ICON_DRIVE = [
+  '................',
+  '.......ww.......',
+  '......wwww......',
+  '.....ww..ww.....',
+  '....ww....ww....',
+  '...ww......ww...',
+  '.......ww.......',
+  '......wwww......',
+  '.....ww..ww.....',
+  '....ww....ww....',
+  '...ww......ww...',
+  '......oooo......',
+  '.....oooooo.....',
+  '.....dddddd.....',
+  '.....oooooo.....',
+  '......oooo......',
+];
 
-export const ICON_CROSS = (() => {
-  const g = iconBase();
-  hLine(g, 1, 3, 10, 'w');
-  plot(g, 1, 2, 'w');
-  plot(g, 2, 2, 'w');
-  plot(g, 1, 4, 'w');
-  plot(g, 2, 4, 'w');
-  hLine(g, 1, 8, 10, 'w');
-  plot(g, 9, 7, 'w');
-  plot(g, 10, 7, 'w');
-  plot(g, 9, 9, 'w');
-  plot(g, 10, 9, 'w');
-  return inkOutline(g);
-})();
+export const ICON_CROSS = [
+  '................',
+  '..........w.....',
+  '..........ww....',
+  '..........www...',
+  '..wwwwwwwwwwww..',
+  '..wwwwwwwwwwww..',
+  '..........www...',
+  '..........ww....',
+  '.....w....w.....',
+  '....ww..........',
+  '...www..........',
+  '..wwwwwwwwwwww..',
+  '..wwwwwwwwwwww..',
+  '...www..........',
+  '....ww..........',
+  '.....w..........',
+];
 
-export const ICON_DRIVE = (() => {
-  const g = iconBase();
-  fillRect(g, 7, 0, 3, 3, 's');
-  fillRect(g, 6, 3, 4, 3, 'k');
-  vLine(g, 6, 6, 3, 's');
-  vLine(g, 9, 5, 4, 's');
-  plot(g, 4, 4, 'b');
-  plot(g, 5, 5, 'b');
-  plot(g, 3, 3, 'b');
-  return inkOutline(g);
-})();
+/** Red SHOOT button: white only (contrast ≥ 5.1:1 on accent). */
+export const ICON_SHOOT = [
+  '................',
+  '........wwwwww..',
+  '.......w......w.',
+  '......w.wwwwww..',
+  '........w.w.w...',
+  '.....w...w.w.w..',
+  '.........wwww...',
+  '....w...........',
+  '................',
+  '..w.w...........',
+  '.ww.ww..........',
+  'www.www.........',
+  '................',
+  'www.www.........',
+  '.ww.ww..........',
+  '..w.w...........',
+];
 
-export const ICON_SHOOT = (() => {
-  const g = iconBase();
-  fillRect(g, 5, 1, 2, 2, 'b');
-  plot(g, 4, 4, 'o');
-  plot(g, 6, 6, 'o');
-  plot(g, 5, 8, 'o');
-  hLine(g, 2, 10, 8, 'r');
-  plot(g, 2, 9, 'r');
-  plot(g, 9, 9, 'r');
-  return g;
-})();
+export const ACTION_ICONS = {
+  fake: ICON_FAKE,
+  drive: ICON_DRIVE,
+  crossover: ICON_CROSS,
+  shoot: ICON_SHOOT,
+} as const;
 
 export function fan(frame: 0 | 1, shirt: 'k' | 'w' | 'b'): string[] {
   const arm = frame === 0 ? 's' : '.';

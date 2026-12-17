@@ -35,8 +35,10 @@ export const TEAM = {
     strefaZielona: '#3DDC6E',
     krawedzZielonej: '#FFFFFF',
     strefaZolta: '#F4C430',
-    // Jasna czerwień pudła. Nie barwa drużyny: na ciemnym tle ma kontrast powyżej 4,5:1.
-    strefaSlaba: '#EF4444',
+    // Przygaszona czerwień strefy pudła na pasku (jak w planie).
+    strefaSlaba: '#7A2E2A',
+    // Jaskrawy napis PUDŁO / sygnały pudła. Nie barwa stroju.
+    napisPudlo: '#EF4444',
     open: '#3DDC6E',
   },
   logo: {

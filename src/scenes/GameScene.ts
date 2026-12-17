@@ -120,7 +120,7 @@ export class GameScene extends Phaser.Scene {
     this.arena = drawArena(this);
     const player = playerById(this.playerId) ?? ROSTER[0];
     if (!player) throw new Error('Roster is empty');
-    this.actors = new CourtActors(this, player);
+    this.actors = new CourtActors(this, player, this.arena.root);
     this.sparks = this.add
       .particles(0, 0, TEX_SPARK, {
         emitting: false,
@@ -137,6 +137,7 @@ export class GameScene extends Phaser.Scene {
         ],
       })
       .setDepth(32);
+    this.arena.root.add(this.sparks);
 
     this.hud = new Hud(this);
     this.meter = new ShotMeter(this);
@@ -358,7 +359,7 @@ export class GameScene extends Phaser.Scene {
         }
         case 'blocked':
           this.actors?.jumpForBlock();
-          this.cameras.main.shake(130, 0.012);
+          this.shakeCourt();
           this.game.events.emit(GameEvent.Blocked, ev);
           break;
         case 'crossover':
@@ -412,6 +413,7 @@ export class GameScene extends Phaser.Scene {
             origin: [0.5, 0],
             align: 'center',
             maxWidth: GAME_WIDTH - 28,
+            lineSpacing: 3,
           });
           const hint = pixelText(this, 0, 0, 'DOTKNIJ, ABY GRAĆ', {
             tint: tintFor(TEXT_PAIRS.bannerHint.fg),
@@ -592,11 +594,36 @@ export class GameScene extends Phaser.Scene {
 
   private showResult(message: string): void {
     this.tipText?.setVisible(false);
-    this.flashLabel(this.resultText, message, 86, 78, () => this.refreshTip(this.run.snapshot()));
+    const pudlo = /PUD/i.test(message);
+    this.flashLabel(
+      this.resultText,
+      message,
+      86,
+      78,
+      () => this.refreshTip(this.run.snapshot()),
+      pudlo ? tintFor(TEAM.gra.napisPudlo) : tintFor(TEXT_PAIRS.hud.fg),
+    );
   }
 
   private showSignal(message: string): void {
     this.flashLabel(this.resultText, message, 86, 78);
+  }
+
+  /** Shake only the court layer — HUD and buttons stay still. */
+  private shakeCourt(): void {
+    const root = this.arena?.root;
+    if (!root) return;
+    this.tweens.killTweensOf(root);
+    root.setPosition(0, 0);
+    this.tweens.add({
+      targets: root,
+      x: { from: -2, to: 2 },
+      y: { from: 1, to: -1 },
+      duration: 40,
+      yoyo: true,
+      repeat: 3,
+      onComplete: () => root.setPosition(0, 0),
+    });
   }
 
   private flashLabel(
@@ -605,10 +632,12 @@ export class GameScene extends Phaser.Scene {
     startY: number,
     endY: number,
     onDone?: () => void,
+    tint?: number,
   ): void {
     if (!plate) return;
     this.tweens.killTweensOf(plate.root);
     plate.setText(message);
+    if (tint !== undefined) plate.setTint(tint);
     plate.setVisible(true);
     plate.root.setY(startY);
     plate.root.setAlpha(1);

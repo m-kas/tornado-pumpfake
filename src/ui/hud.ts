@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CONFIG, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
-import { TEAM } from '../data/team';
+import { TEAM, hexToNumber } from '../data/team';
 import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 
@@ -16,6 +16,9 @@ export type HudState = {
   matchup: string;
 };
 
+/** Height of the dark band covering both HUD rows. */
+export const HUD_BAND_H = 20;
+
 /** Top HUD strip: score, lives, level, clock, streak. */
 export class Hud {
   private readonly scoreText: Phaser.GameObjects.BitmapText;
@@ -27,6 +30,11 @@ export class Hud {
   private pulsing = false;
 
   constructor(scene: Phaser.Scene) {
+    scene.add
+      .rectangle(GAME_WIDTH / 2, HUD_BAND_H / 2, GAME_WIDTH, HUD_BAND_H, hexToNumber(TEAM.kolory.ciemny))
+      .setDepth(49)
+      .setScrollFactor(0);
+
     const ink = tintFor(TEXT_PAIRS.hud.fg);
     this.scoreText = pixelText(scene, 2, 1, '', { tint: ink, depth: 50 });
     this.hearts = [];
