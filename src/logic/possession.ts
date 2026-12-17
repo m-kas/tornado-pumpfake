@@ -147,6 +147,8 @@ export type RunSnapshot = {
   gameOver: boolean;
   player: RosterPlayer | null;
   opponent: RosterPlayer | null;
+  /** Defender ids for levels 2..current, in the order they took the floor. */
+  defenders: string[];
 };
 
 type Buffered =
@@ -170,6 +172,8 @@ type PendingDrive = {
 export type Run = {
   snapshot(): RunSnapshot;
   input(event: PlayerInput, at: number): RunEvent[];
+  /** Level banner stays until the player taps or presses Space. */
+  dismissBanner(at: number): RunEvent[];
   advance(now: number): RunEvent[];
 };
 
@@ -244,9 +248,13 @@ export function createRun(opts: CreateRunOptions): Run {
     opponent = playerById(id, roster) ?? playerById(GENERIC_RIVAL_ID, roster) ?? null;
   };
 
-  const journal = (at: number, action: 'fake' | 'crossover' | 'drive' | 'shoot') => {
+  const journal = (
+    at: number,
+    action: 'fake' | 'crossover' | 'drive' | 'shoot',
+    holdMs?: number,
+  ) => {
     logAction(log, at, action);
-    noteAction(stats, at, action);
+    noteAction(stats, at, action, holdMs);
   };
 
   const applyReadFrom = (probe: ReturnType<typeof scoringMethod>) => {
@@ -391,17 +399,21 @@ export function createRun(opts: CreateRunOptions): Run {
     return { gained, leveled: false };
   };
 
-  const showLevelBanner = (now: number) => {
+  const showLevelBanner = () => {
     phase = 'banner';
     const tip = tuning().bannerTip;
-    phaseEndsAt = now + CONFIG.levelBannerMs;
     push({
       type: 'level_banner',
       level,
       tip,
-      durationMs: CONFIG.levelBannerMs,
+      durationMs: 0,
       defenderLabel: playerTag(opponent),
     });
+  };
+
+  const closeLevelBanner = (now: number) => {
+    if (phase !== 'banner') return;
+    armRestart(now, 'make');
   };
 
   const finishShotAt = (meter: number, now: number) => {
@@ -411,7 +423,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
     advanceDefender(now);
     // Do not lean on release — contested/open is frozen at the charge state.
-    journal(now, 'shoot');
+    journal(now, 'shoot', now - shootStartedAt);
 
     const open = isOpen(defender, playerSide);
     const contested = !open;
@@ -496,7 +508,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: `${head}${buzz}\n+${gained}` });
       if (leveled) {
         assignOpponent();
-        showLevelBanner(now);
+        showLevelBanner();
         return;
       }
       armRestart(now, 'make');
@@ -563,7 +575,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: label });
       if (leveled) {
         assignOpponent();
-        showLevelBanner(now);
+        showLevelBanner();
         return;
       }
       armRestart(now, 'make');
@@ -734,7 +746,14 @@ export function createRun(opts: CreateRunOptions): Run {
         gameOver,
         player: human,
         opponent,
+        defenders: defenderOrder.slice(0, Math.max(0, level - 1)),
       };
+    },
+
+    dismissBanner(at: number): RunEvent[] {
+      if (gameOver || phase !== 'banner') return [];
+      closeLevelBanner(at);
+      return take();
     },
 
     input(event: PlayerInput, at: number): RunEvent[] {
@@ -807,11 +826,6 @@ export function createRun(opts: CreateRunOptions): Run {
 
       if (phase === 'drive_anim' && pendingDrive && now >= pendingDrive.resolveAt) {
         resolvePendingDrive(now);
-      }
-
-      if (phase === 'banner' && now >= phaseEndsAt) {
-        // Banner only follows a make that leveled up.
-        armRestart(now, 'make');
       }
 
       if (phase === 'restart' && now >= phaseEndsAt) {

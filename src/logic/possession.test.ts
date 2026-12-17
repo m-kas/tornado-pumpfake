@@ -20,6 +20,7 @@ function waitIdle(run: ReturnType<typeof createRun>, t0: number): number {
   for (let i = 0; i < 500; i += 1) {
     t += 16;
     run.advance(t);
+    if (run.snapshot().phase === 'banner') run.dismissBanner(t);
     if (run.snapshot().phase === 'idle') return t;
     if (run.snapshot().gameOver) return t;
   }
@@ -275,6 +276,57 @@ describe('possession run', () => {
     expect(byLevel.get(2)).not.toBe(byLevel.get(3));
     expect(events.some((e) => e.type === 'level_banner' && e.defenderLabel.startsWith('#'))).toBe(true);
     expect(events.some((e) => e.type === 'shot_resolved' && 'defenderId' in e)).toBe(true);
+  });
+
+  it('keeps the level banner until the player dismisses it', () => {
+    const dual = createDualRng(4);
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        makesToLevelUp: 1,
+        levelTuning: (level) => levelConfig(level <= 1 ? 1 : 2),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 4,
+    });
+    run.advance(0);
+    const shot = shootGreen(run, dual.actionRng, 80);
+    expect(shot.events.some((e) => e.type === 'level_banner' && e.level === 2)).toBe(true);
+
+    const parked = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        makesToLevelUp: 1,
+        levelTuning: (level) => levelConfig(level <= 1 ? 1 : 2),
+      },
+      planRng: createDualRng(4).planRng,
+      actionRng: createDualRng(4).actionRng,
+      seed: 4,
+    });
+    parked.advance(0);
+    const hold = holdMsForZone('green', parked.snapshot().greenWidth, createDualRng(4).actionRng);
+    let t = 80;
+    parked.input('shootStart', t);
+    while (t < 80 + hold) {
+      t += 16;
+      parked.advance(t);
+    }
+    parked.input('shootRelease', 80 + hold);
+    for (let i = 0; i < 200 && parked.snapshot().phase !== 'banner'; i += 1) {
+      t += 16;
+      parked.advance(t);
+    }
+    expect(parked.snapshot().phase).toBe('banner');
+    expect(parked.snapshot().level).toBe(2);
+    parked.advance(t + 20_000);
+    expect(parked.snapshot().phase).toBe('banner');
+    parked.dismissBanner(t + 20_000);
+    expect(parked.snapshot().phase).toBe('restart');
+    const after = waitIdle(parked, t + 20_000);
+    expect(parked.snapshot().phase).toBe('idle');
+    expect(parked.snapshot().level).toBe(2);
+    expect(after).toBeGreaterThan(t);
   });
 
   it('holdMsForZone lands in the requested band', () => {

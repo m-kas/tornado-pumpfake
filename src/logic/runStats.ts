@@ -13,6 +13,8 @@ export type RivalryStat = {
 export type ActionNote = {
   at: number;
   action: string;
+  /** How long SHOOT was held, when the action is a release. */
+  holdMs?: number;
 };
 
 export type RunStats = {
@@ -57,8 +59,10 @@ export function createRunStats(seed: number): RunStats {
   };
 }
 
-export function noteAction(stats: RunStats, at: number, action: string): void {
-  stats.actions.push({ at, action });
+export function noteAction(stats: RunStats, at: number, action: string, holdMs?: number): void {
+  const note: ActionNote = { at, action };
+  if (holdMs !== undefined) note.holdMs = Math.max(0, Math.round(holdMs));
+  stats.actions.push(note);
 }
 
 export function addRivalry(
@@ -100,8 +104,8 @@ export function rivalryFact(
       pointId = id;
     }
   }
-  if (blockId && blockN > 0) return `Najczęściej blokował cię ${labelOf(blockId)}`;
-  if (pointId && pointN > 0) return `Najwięcej punktów na ${labelOf(pointId)}`;
+  if (blockId && blockN > 0) return `Najczęściej blokował cię:\n${labelOf(blockId)}`;
+  if (pointId && pointN > 0) return `Najwięcej punktów na:\n${labelOf(pointId)}`;
   return null;
 }
 
@@ -177,20 +181,29 @@ export function favouritePlay(stats: RunStats): string | null {
   return formatMethodLabel(best);
 }
 
-/** Clipboard payload for ?debug=1 on the result card. */
+/** Clipboard payload for ?debug=1 on the result card. Seed and the action log appear once. */
 export function buildDebugReport(input: {
   seed: number;
   level: number;
   score: number;
   stats: RunStats;
+  playerId: string;
+  modeId: string;
+  version: string;
+  defenders: readonly string[];
 }): string {
+  const stats: Omit<RunStats, 'seed'> & { seed?: number } = { ...input.stats };
+  delete stats.seed;
   return JSON.stringify({
     kod: formatSeedCode(input.seed),
     seed: input.seed,
+    playerId: input.playerId,
+    modeId: input.modeId,
+    version: input.version,
     level: input.level,
     score: input.score,
-    stats: input.stats,
-    journal: input.stats.actions,
+    defenders: [...input.defenders],
+    stats,
   });
 }
 

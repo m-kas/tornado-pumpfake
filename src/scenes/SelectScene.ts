@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { ROSTER, type RosterPlayer } from '../data/roster';
+import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
@@ -40,25 +40,12 @@ export class SelectScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
-    this.add
-      .text(GAME_WIDTH / 2, 12, 'WYBIERZ ZAWODNIKA', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEAM.kolory.jasny,
-      })
-      .setOrigin(0.5)
-      .setDepth(5);
-
     const rows = Math.ceil(ROSTER.length / COLS);
     const contentH = rows * CARD_H + Math.max(0, rows - 1) * GAP;
     const viewH = GRID_BOTTOM - GRID_TOP;
     this.maxScroll = Math.max(0, contentH - viewH);
 
-    this.grid = this.add.container(0, GRID_TOP);
-    const maskG = this.make.graphics({ x: 0, y: 0, add: false });
-    maskG.fillStyle(0xffffff);
-    maskG.fillRect(0, GRID_TOP, GAME_WIDTH, viewH);
-    this.grid.setMask(maskG.createGeometryMask());
+    this.grid = this.add.container(0, GRID_TOP).setDepth(1);
 
     ROSTER.forEach((player, index) => {
       const col = index % COLS;
@@ -69,29 +56,7 @@ export class SelectScene extends Phaser.Scene {
     });
 
     this.paintSelection();
-
-    const graj = this.add
-      .text(GAME_WIDTH * 0.28, GAME_HEIGHT - 22, 'GRAJ', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: TEAM.kolory.akcent,
-      })
-      .setOrigin(0.5)
-      .setDepth(20)
-      .setInteractive({ useHandCursor: true });
-
-    const losuj = this.add
-      .text(GAME_WIDTH * 0.72, GAME_HEIGHT - 22, 'LOSUJ', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: TEAM.kolory.drugi,
-      })
-      .setOrigin(0.5)
-      .setDepth(20)
-      .setInteractive({ useHandCursor: true });
-
-    graj.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.startGame());
-    losuj.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.pickRandom());
+    this.drawChrome();
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.suppressTap = false;
@@ -159,7 +124,8 @@ export class SelectScene extends Phaser.Scene {
       .setOrigin(0.5, 0);
     this.grid?.add([rect, number, name, meta]);
     this.cards.push({ id: player.id, rect });
-    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
+      if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
       if (this.suppressTap || (this.drag && this.drag.moved > 8)) return;
       this.selectedId = player.id;
       saveSelectedPlayerId(player.id);
@@ -176,9 +142,69 @@ export class SelectScene extends Phaser.Scene {
     }
   }
 
+  private drawChrome(): void {
+    const bg = hexToNumber(TEAM.kolory.ciemny);
+    const bottomH = GAME_HEIGHT - GRID_BOTTOM;
+    this.add
+      .rectangle(GAME_WIDTH / 2, GRID_TOP / 2, GAME_WIDTH, GRID_TOP, bg)
+      .setDepth(10);
+    this.add
+      .text(GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
+        fontFamily: 'monospace',
+        fontSize: '8px',
+        color: TEAM.kolory.jasny,
+      })
+      .setOrigin(0.5)
+      .setDepth(11);
+    this.add
+      .rectangle(GAME_WIDTH / 2, GRID_BOTTOM + bottomH / 2, GAME_WIDTH, bottomH, bg)
+      .setDepth(10);
+
+    const btnW = 76;
+    const btnH = 28;
+    const btnY = GRID_BOTTOM + bottomH / 2;
+    this.makeBarButton(8 + btnW / 2, btnY, btnW, btnH, 'GRAJ', TEAM.kolory.akcent, TEAM.kolory.jasny, () =>
+      this.startGame(),
+    );
+    this.makeBarButton(
+      GAME_WIDTH - 8 - btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'LOSUJ',
+      TEAM.kolory.drugi,
+      TEAM.kolory.ciemny,
+      () => this.pickRandom(),
+    );
+  }
+
+  private makeBarButton(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    label: string,
+    fill: string,
+    ink: string,
+    onUp: () => void,
+  ): void {
+    const rect = this.add
+      .rectangle(x, y, width, height, hexToNumber(fill))
+      .setDepth(11)
+      .setInteractive({ useHandCursor: true });
+    this.add
+      .text(x, y, label, {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: ink,
+      })
+      .setOrigin(0.5)
+      .setDepth(12);
+    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
+  }
+
   private pickRandom(): void {
-    if (ROSTER.length === 0) return;
-    const pick = ROSTER[Math.floor(Math.random() * ROSTER.length)];
+    const pick = pickOtherPlayer(ROSTER, this.selectedId);
     if (!pick) return;
     this.selectedId = pick.id;
     saveSelectedPlayerId(pick.id);

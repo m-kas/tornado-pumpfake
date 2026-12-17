@@ -16,6 +16,7 @@ import {
 } from '../logic/possession';
 import { seedFromUrl } from '../logic/rng';
 import { rivalryFact } from '../logic/runStats';
+import { appVersion } from '../version';
 import {
   getDeviceHighScore,
   getPlayerRecord,
@@ -188,8 +189,24 @@ export class GameScene extends Phaser.Scene {
 
     const onEsc = () => this.goGameOver();
     this.input.keyboard?.once('keydown-ESC', onEsc);
+
+    const dismissIfBanner = () => {
+      if (this.ended || this.run.snapshot().phase !== 'banner') return;
+      const now = this.gameClock.now(this.time.now);
+      this.applyEvents(this.run.dismissBanner(now));
+      this.syncFromSnapshot(this.run.snapshot());
+    };
+    const onPointerUp = () => dismissIfBanner();
+    const onSpace = () => dismissIfBanner();
+    this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
+    this.input.keyboard?.on('keydown-SPACE', onSpace);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.keyboard?.off('keydown-ESC', onEsc);
+      this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
+      this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
+      this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
       this.meter?.destroy();
       this.flight?.cancel();
@@ -503,6 +520,10 @@ export class GameScene extends Phaser.Scene {
       playerLabel: playerTag(snap.player) || this.playerId,
       deviceHighScore,
       rivalryLine: fact,
+      playerId: this.playerId,
+      modeId: DEFAULT_MODE.id,
+      version: appVersion(),
+      defenders: snap.defenders,
     });
   }
 

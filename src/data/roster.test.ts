@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceOf, playerTag, ROSTER } from './roster';
+import { appearanceOf, pickOtherPlayer, playerTag, ROSTER } from './roster';
 
 describe('ROSTER', () => {
   it('lists the team sorted by number, with stable ids and short names', () => {
@@ -16,5 +16,16 @@ describe('ROSTER', () => {
 
   it('uses appearance defaults when optional fields are omitted', () => {
     expect(appearanceOf(ROSTER[0])).toEqual({ skora: 1, wlosy: 0, wzrost: 'sredni' });
+  });
+
+  it('LOSUJ skips the player who is already selected', () => {
+    const rolls = [0, 0.01, 0.5, 0.99];
+    for (const roll of rolls) {
+      const pick = pickOtherPlayer(ROSTER, 'leon-k7', () => roll);
+      expect(pick).not.toBeNull();
+      expect(pick?.id).not.toBe('leon-k7');
+    }
+    const solo = ROSTER.slice(0, 1);
+    expect(pickOtherPlayer(solo, solo[0]?.id ?? '', () => 0.2)?.id).toBe(solo[0]?.id);
   });
 });

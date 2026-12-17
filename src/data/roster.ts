@@ -76,3 +76,16 @@ export function jerseyNumber(player: Pick<RosterPlayer, 'nr'> | null | undefined
   if (!player || player.nr <= 0) return '';
   return String(player.nr);
 }
+
+/** LOSUJ: anyone but the highlighted player. A one-person list stays put. */
+export function pickOtherPlayer(
+  roster: readonly RosterPlayer[],
+  currentId: string,
+  random: () => number = Math.random,
+): RosterPlayer | null {
+  if (roster.length === 0) return null;
+  const others = roster.filter((player) => player.id !== currentId);
+  const pool = others.length > 0 ? others : roster;
+  const index = Math.min(pool.length - 1, Math.max(0, Math.floor(random() * pool.length)));
+  return pool[index] ?? null;
+}

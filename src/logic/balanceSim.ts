@@ -191,6 +191,10 @@ function waitUntilIdle(run: Run, t: number, onEvent?: (e: RunEvent) => void): nu
   while (guard < 20_000) {
     const phase = run.snapshot().phase;
     if (phase === 'idle' || phase === 'game_over') return t;
+    if (phase === 'banner') {
+      for (const e of run.dismissBanner(t)) onEvent?.(e);
+      continue;
+    }
     if (phase === 'busy') {
       t = pump(run, t, run.snapshot().busyUntil, onEvent);
       continue;
