@@ -86,9 +86,15 @@ export function addPlayTime(stats: RunStats, deltaMs: number): void {
   if (deltaMs > 0) stats.playTimeMs += deltaMs;
 }
 
+/**
+ * Field-goal style accuracy for the game-over card.
+ * Turnovers and clock expiries count as failed attempts so a run lost only
+ * to turnovers does not show 100%.
+ */
 export function shotAccuracy(stats: RunStats): number {
-  if (stats.shots <= 0) return 0;
-  return stats.makes / stats.shots;
+  const attempts = stats.shots + stats.turnovers + stats.clockExpiries;
+  if (attempts <= 0) return 0;
+  return stats.makes / attempts;
 }
 
 /** Favourite scoring method label for the game-over card. */

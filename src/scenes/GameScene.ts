@@ -75,6 +75,8 @@ export class GameScene extends Phaser.Scene {
     this.ended = false;
     this.bannerText?.destroy();
     this.bannerText = undefined;
+    if (this.playerRect) this.tweens.killTweensOf(this.playerRect);
+    if (this.defenderRect) this.tweens.killTweensOf(this.defenderRect);
     this.tweens.timeScale = 1;
 
     const seed = seedFromUrl();
@@ -118,9 +120,9 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(45);
 
-    // Below the backboard/rim so the label does not cover the hoop.
+    // Below result flashes (y≈42→34) and above the L1 tip (y=72); clear of the backboard.
     this.moneyBallMark = this.add
-      .text(GAME_WIDTH / 2, 48, 'MONEY BALL', {
+      .text(GAME_WIDTH / 2, 58, 'MONEY BALL', {
         fontFamily: 'monospace',
         fontSize: '7px',
         color: TEAM.kolory.drugi,
@@ -206,6 +208,9 @@ export class GameScene extends Phaser.Scene {
 
     this.syncDefenderVisuals(snap);
     this.syncOpenMarker(snap);
+    this.moneyBallMark?.setVisible(
+      snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
+    );
     this.debugHud?.setDefender(
       snap.profile
         ? { snapshot: snap.defender, now, blockChance: snap.profile.blockChance }
@@ -238,7 +243,10 @@ export class GameScene extends Phaser.Scene {
           this.blockJumpActive = false;
           this.bannerText?.destroy();
           this.bannerText = undefined;
-          this.playerRect?.setPosition(this.sideX(ev.side), 160);
+          if (this.playerRect) {
+            this.tweens.killTweensOf(this.playerRect);
+            this.playerRect.setPosition(this.sideX(ev.side), 160);
+          }
           this.meter?.hide();
           this.meter?.setPosition(this.sideX(ev.side), 138);
           this.moneyBallMark?.setVisible(ev.moneyBall);

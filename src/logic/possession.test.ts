@@ -70,6 +70,41 @@ describe('possession run', () => {
     expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
   });
 
+  it('emits shot_resolved for a made lay-up', () => {
+    const dual = createDualRng(11);
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        hasTutorLevel: true,
+        makesToLevelUp: 99,
+        levelTuning: () => ({
+          greenWidth: 0.25,
+          actionClockMs: 8000,
+          hasDefender: false,
+          defender: null,
+          bannerTip: '',
+        }),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 11,
+    });
+    const collected: RunEvent[] = [...run.advance(0)];
+    collected.push(...run.input('drive', 100));
+    const drained = drain(run, 100, 80);
+    collected.push(...drained.events);
+
+    const resolved = collected.find((e) => e.type === 'shot_resolved');
+    expect(resolved).toMatchObject({
+      type: 'shot_resolved',
+      kind: 'layup',
+      made: true,
+      blocked: false,
+      contested: false,
+    });
+    expect(collected.some((e) => e.type === 'possession_end' && e.reason === 'make')).toBe(true);
+  });
+
   it('emits shot_resolved and possession_end after a made shot', () => {
     const dual = createDualRng(11);
     const run = createRun({

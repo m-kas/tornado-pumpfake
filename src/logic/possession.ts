@@ -88,10 +88,11 @@ export type RunEvent =
   | { type: 'shot_flight'; kind: ShotKind; moneyBall: boolean; durationMs: number }
   | {
       type: 'shot_resolved';
-      kind: ShotKind | 'block';
+      kind: ShotKind | 'block' | 'layup';
       made: boolean;
       points: number;
       blocked: boolean;
+      contested?: boolean;
     }
   | { type: 'possession_end'; reason: PossessionEndReason }
   | { type: 'shot_clock_low' }
@@ -479,6 +480,14 @@ export function createRun(opts: CreateRunOptions): Run {
         ankleBreaker: layup.ankleBreaker,
         buzzerBeater: isBuzzerBeater(pending.clockAtStart),
       });
+      push({
+        type: 'shot_resolved',
+        kind: 'layup',
+        made: true,
+        points: gained,
+        blocked: false,
+        contested: pending.contested,
+      });
       const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
       const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `${head}\n+${gained}`;
       push({ type: 'result', text: label });
@@ -491,6 +500,14 @@ export function createRun(opts: CreateRunOptions): Run {
     }
     streak = 0;
     recordShot(stats, { made: false, streak: 0 });
+    push({
+      type: 'shot_resolved',
+      kind: 'layup',
+      made: false,
+      points: 0,
+      blocked: false,
+      contested: pending.contested,
+    });
     push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
     applyLifeLoss();
     armRestart(now, 'miss');
@@ -507,8 +524,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const doFake = (now: number) => {
     advanceDefender(now);
-    maybeLean(now);
-    // Peek method as if fake were already logged (repeat counters still use pre-log).
+    // Do not maybeLean here — lean only from advance(), never on the action frame.
     const peekLog = [...log, { kind: 'action' as const, at: now, action: 'fake' as const }];
     const mods = applyReadFrom(scoringMethod(peekLog));
     const result = applyFake(defender, profile, now, log, actionRng, {
@@ -527,7 +543,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const doCrossover = (now: number) => {
     advanceDefender(now);
-    maybeLean(now);
+    // Do not maybeLean here — avoids same-frame lean → instant PUŁAPKA!.
     playerSide = playerSide === 'left' ? 'right' : 'left';
     const peekLog = [...log, { kind: 'action' as const, at: now, action: 'crossover' as const }];
     const mods = applyReadFrom(scoringMethod(peekLog));
@@ -551,7 +567,6 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const doDrive = (now: number) => {
     advanceDefender(now);
-    maybeLean(now);
     logAction(log, now, 'drive');
     applyReadFrom(scoringMethod(log));
     const verdict = resolveDriveVsDefender(defender, playerSide, now);
@@ -655,7 +670,7 @@ export function createRun(opts: CreateRunOptions): Run {
       }
 
       advanceDefender(at);
-      maybeLean(at);
+      // Lean only from advance() ticks — never on the player-input frame.
 
       if (phase === 'charging') {
         if (event === 'shootRelease' && charging) {
