@@ -4,7 +4,9 @@ import { LOGO_BARWY, TEAM, hexToNumber } from '../data/team';
 import { TEXT_PAIRS, contrastRatio, listTeamColors, textOn } from '../data/contrast';
 import { ROSTER } from '../data/roster';
 import { attackerKey, defenderKey } from '../gfx/actors';
+import { FONT_LINE_GAP } from '../gfx/fontGlyphs';
 import { TEX_BALL } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_ZNAK } from './BootScene';
 import { ShotMeter } from '../ui/shotMeter';
 
@@ -85,6 +87,25 @@ export class PaletteScene extends Phaser.Scene {
 
     y += 4;
     this.content.add(
+      this.add.text(4, y, 'CZCIONKA', {
+        fontFamily: 'monospace',
+        fontSize: '7px',
+        color: TEXT_PAIRS.hud.fg,
+      }),
+    );
+    y += 10;
+    for (const sample of ['ZAŻÓŁĆ GĘŚLĄ JAŹŃ', 'zażółć gęślą jaźń', 'potem, gry, jeszcze']) {
+      this.content.add(
+        pixelText(this, 4, y, sample, {
+          tint: tintFor(TEXT_PAIRS.hud.fg),
+          lineSpacing: FONT_LINE_GAP,
+        }),
+      );
+      y += 14;
+    }
+
+    y += 4;
+    this.content.add(
       this.add.text(4, y, 'PARY', {
         fontFamily: 'monospace',
         fontSize: '7px',
@@ -131,6 +152,22 @@ export class PaletteScene extends Phaser.Scene {
         })
         .setOrigin(0.5, 0),
     );
+    y += 44;
+    // Jersey number samples: #8, #23, #99 (readable on white kit).
+    const numberSamples = ROSTER.filter((p) => p.nr === 8 || p.nr === 23 || p.nr === 99);
+    for (let i = 0; i < numberSamples.length; i += 1) {
+      const player = numberSamples[i]!;
+      const x = 28 + i * 44;
+      const sprite = this.add.sprite(x, y + 28, defenderKey(player.id), 0).setOrigin(0.5, 1);
+      this.content?.add(sprite);
+      this.content?.add(
+        pixelText(this, x, y + 30, `#${player.nr}`, {
+          tint: tintFor(TEXT_PAIRS.hud.fg),
+          origin: [0.5, 0],
+          align: 'center',
+        }),
+      );
+    }
     y += 48;
 
     this.content.add(

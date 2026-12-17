@@ -7,13 +7,18 @@
 export const COURT = {
   width: 180,
   height: 200,
-  baselineY: 40,
-  backboardW: 32,
-  backboardH: 30,
-  rimY: 46,
-  rimShadowY: 60,
+  /** Floor line; backboard (21 px) sits fully below the 20 px HUD band. */
+  baselineY: 41,
+  backboardW: 26,
+  backboardH: 21,
+  /** Boards (bandy) between crowd and baseline. */
+  boardsTop: 30,
+  boardsBottom: 40,
+  rimY: 48,
+  /** 6–8 px below the ~10 px net hanging from the rim. */
+  rimShadowY: 66,
   rimShadowW: 16,
-  rimShadowH: 5,
+  rimShadowH: 4,
   netY: 51,
   playerFeetY: 186,
   defenderFeetY: 116,
@@ -23,36 +28,38 @@ export const COURT = {
   sideLeft: 40,
   sideRight: 140,
   hoopX: 90,
-  paintTop: 41,
+  paintTop: 42,
   paintBottom: 96,
   paintTopW: 52,
   paintBottomW: 60,
+  /** Lane width steps every ~9 px of depth. */
+  paintStep: 9,
+  /** Free-throw semicircle under the FT line (half-ellipse). */
   ftRx: 30,
   ftRy: 11,
+  /**
+   * Three-point: uprights at arcLeft/arcRight from baseline to arcCy,
+   * then lower half-ellipse (cx, cy, rx, ry). Bottom ≈ arcCy + arcRy = 146.
+   */
+  arcLeft: 10,
+  arcRight: 170,
   arcCx: 90,
-  arcCy: 72,
-  arcRx: 76,
-  arcRy: 68,
+  arcCy: 80,
+  arcRx: 80,
+  arcRy: 66,
   markW: 24,
   markH: 14,
   /** Centre of the lane, clear of the rim shadow. */
   markY: 82,
-  /** Solid bright oval only under the hoop (not under the FT arc). */
-  lampCx: 90,
-  lampCy: 54,
-  lampRx: 22,
-  lampRy: 8,
 } as const;
 
 export type CourtInk =
   | 'stands'
   | 'ad'
   | 'adLight'
-  | 'adDark'
   | 'wood'
   | 'gap'
   | 'edge'
-  | 'lamp'
   | 'paint'
   | 'line';
 
@@ -73,30 +80,163 @@ export function insideEllipse(
   return ellipseValue(x, y, cx, cy, rx, ry) <= 1;
 }
 
+/**
+ * Inside the three-point arc (closer to the hoop).
+ * Above arcCy: between the uprights. Below: inside the lower half-ellipse.
+ */
 export function insideThree(x: number, y: number): boolean {
+  if (y < COURT.baselineY) return false;
+  if (y <= COURT.arcCy) {
+    return x > COURT.arcLeft && x < COURT.arcRight;
+  }
+  if (y > COURT.arcCy + COURT.arcRy) return false;
   return insideEllipse(x, y, COURT.arcCx, COURT.arcCy, COURT.arcRx, COURT.arcRy);
 }
 
-/** 1 px rim of an ellipse, only at or below yMin. */
-function onEllipse(
-  x: number,
-  y: number,
+/**
+ * Midpoint ellipse algorithm. Plots a 1 px outline (all octants via `accept`).
+ * Avoids double-thick stairs by plotting each decision step once.
+ */
+export function midpointEllipse(
   cx: number,
   cy: number,
   rx: number,
   ry: number,
-  yMin: number,
-): boolean {
-  if (y < yMin) return false;
-  const here = ellipseValue(x, y, cx, cy, rx, ry) <= 1;
-  const right = ellipseValue(x + 1, y, cx, cy, rx, ry) <= 1;
-  const down = ellipseValue(x, y + 1, cx, cy, rx, ry) <= 1;
-  return here !== right || here !== down;
+  accept: (x: number, y: number) => boolean,
+  plot: (x: number, y: number) => void,
+): void {
+  if (rx <= 0 || ry <= 0) return;
+  const rx2 = rx * rx;
+  const ry2 = ry * ry;
+  const put = (px: number, py: number) => {
+    if (accept(px, py)) plot(px, py);
+  };
+  const octants = (x: number, y: number) => {
+    put(cx + x, cy + y);
+    put(cx - x, cy + y);
+    put(cx + x, cy - y);
+    put(cx - x, cy - y);
+  };
+
+  let x = 0;
+  let y = ry;
+  let dx = 0;
+  let dy = 2 * rx2 * y;
+  let p = ry2 - rx2 * ry + 0.25 * rx2;
+  octants(x, y);
+  while (dx < dy) {
+    x += 1;
+    dx += 2 * ry2;
+    if (p < 0) {
+      p += dx + ry2;
+    } else {
+      y -= 1;
+      dy -= 2 * rx2;
+      p += dx - dy + ry2;
+    }
+    octants(x, y);
+  }
+
+  p = ry2 * (x + 0.5) ** 2 + rx2 * (y - 1) ** 2 - rx2 * ry2;
+  while (y > 0) {
+    y -= 1;
+    dy -= 2 * rx2;
+    if (p > 0) {
+      p += rx2 - dy;
+    } else {
+      x += 1;
+      dx += 2 * ry2;
+      p += dx - dy + rx2;
+    }
+    octants(x, y);
+  }
 }
 
+/**
+ * Lower half-ellipse via midpoint. One pixel per side per scanline (outer edge),
+ * so stairs stay 1 px thick — no horizontal runs from flat ellipse segments.
+ */
+function strokeHalfEllipse(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  add: (x: number, y: number) => void,
+  clampX?: (x: number) => number,
+): void {
+  const byRow = new Map<number, { min: number; max: number }>();
+  midpointEllipse(cx, cy, rx, ry, (_x, y) => y > cy, (x, y) => {
+    const xx = clampX ? clampX(x) : x;
+    const row = byRow.get(y);
+    if (!row) byRow.set(y, { min: xx, max: xx });
+    else {
+      row.min = Math.min(row.min, xx);
+      row.max = Math.max(row.max, xx);
+    }
+  });
+  for (let y = cy + 1; y <= cy + ry; y += 1) {
+    if (y === cy + ry) {
+      add(cx, y);
+      continue;
+    }
+    let row = byRow.get(y);
+    if (!row) {
+      const t = (y - cy) / ry;
+      const dx = rx * Math.sqrt(Math.max(0, 1 - t * t));
+      let left = Math.round(cx - dx);
+      let right = Math.round(cx + dx);
+      if (clampX) {
+        left = clampX(left);
+        right = clampX(right);
+      }
+      row = { min: left, max: right };
+    }
+    add(row.min, y);
+    if (row.max !== row.min) add(row.max, y);
+  }
+}
+
+function buildLineMask(): Set<string> {
+  const keys = new Set<string>();
+  const add = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= COURT.width || y >= COURT.height) return;
+    keys.add(`${x},${y}`);
+  };
+
+  // Uprights from just below the baseline to the ellipse centre (inclusive).
+  for (let y = COURT.baselineY + 1; y <= COURT.arcCy; y += 1) {
+    add(COURT.arcLeft, y);
+    add(COURT.arcRight, y);
+  }
+
+  // Lower half of the three-point ellipse. |x−cx| = rx only on uprights (y ≤ arcCy).
+  strokeHalfEllipse(
+    COURT.arcCx,
+    COURT.arcCy,
+    COURT.arcRx,
+    COURT.arcRy,
+    add,
+    (x) => Math.max(COURT.arcLeft + 1, Math.min(COURT.arcRight - 1, x)),
+  );
+
+  // Free-throw semicircle: lower half under the FT line.
+  strokeHalfEllipse(COURT.hoopX, COURT.paintBottom, COURT.ftRx, COURT.ftRy, add);
+
+  return keys;
+}
+
+const LINE_MASK = buildLineMask();
+
+export function isCourtLine(x: number, y: number): boolean {
+  return LINE_MASK.has(`${x},${y}`);
+}
+
+/** Lane half-width with equal steps every paintStep px (or straight if topW === bottomW). */
 export function paintSpan(y: number): { x0: number; x1: number } | null {
   if (y < COURT.paintTop || y > COURT.paintBottom) return null;
-  const t = (y - COURT.paintTop) / (COURT.paintBottom - COURT.paintTop);
+  const span = COURT.paintBottom - COURT.paintTop;
+  const stepped = COURT.paintTop + Math.floor((y - COURT.paintTop) / COURT.paintStep) * COURT.paintStep;
+  const t = span <= 0 ? 0 : (stepped - COURT.paintTop) / span;
   const half = COURT.paintTopW / 2 + t * ((COURT.paintBottomW - COURT.paintTopW) / 2);
   return { x0: Math.round(COURT.hoopX - half), x1: Math.round(COURT.hoopX + half) };
 }
@@ -114,30 +254,26 @@ function onPaintEdge(x: number, y: number): boolean {
   return x === span.x0 || x === span.x1;
 }
 
+/** A few short horizontal white strokes on the solid boards — no diagonals. */
+function onBoardStroke(x: number, y: number): boolean {
+  const row = y - COURT.boardsTop;
+  if (row !== 2 && row !== 5 && row !== 8) return false;
+  const local = ((x + row * 7) % 22 + 22) % 22;
+  return local >= 3 && local <= 6;
+}
+
 export function courtPixel(x: number, y: number): CourtInk {
   if (y === COURT.baselineY) return 'line';
   if (y < COURT.baselineY) {
-    if (y >= 30 && y <= 39) {
-      if (y === 30 || y === 39) return 'adDark';
-      if ((x + y * 3) % 18 < 4) return 'adLight';
+    if (y >= COURT.boardsTop && y <= COURT.boardsBottom) {
+      if (onBoardStroke(x, y)) return 'adLight';
       return 'ad';
     }
     return 'stands';
   }
 
   if (onPaintEdge(x, y)) return 'line';
-  if (
-    onEllipse(x, y, COURT.hoopX, COURT.paintBottom, COURT.ftRx, COURT.ftRy, COURT.paintBottom)
-  ) {
-    return 'line';
-  }
-  if (onEllipse(x, y, COURT.arcCx, COURT.arcCy, COURT.arcRx, COURT.arcRy, COURT.baselineY + 1)) {
-    return 'line';
-  }
-  // Solid highlight under the hoop — above the lane fill so it stays visible.
-  if (insideEllipse(x, y, COURT.lampCx, COURT.lampCy, COURT.lampRx, COURT.lampRy)) {
-    return 'lamp';
-  }
+  if (isCourtLine(x, y)) return 'line';
   if (inPaint(x, y)) return 'paint';
 
   const localX = x % 8;

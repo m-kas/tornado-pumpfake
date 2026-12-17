@@ -95,17 +95,20 @@ export function silhouetteOutline(grid: readonly string[], outline = 'o'): strin
   return out.map((row) => row.join(''));
 }
 
-/** 1 px jersey stripes so a white kit stays mostly white. Number pixels come after. */
-export function applyStripes(grid: string[]): void {
-  for (let y = 0; y < grid.length; y += 1) {
-    const row = grid[y].split('');
-    for (let x = 0; x < row.length; x += 1) {
-      if (row[x] === 'k' && x % 4 === 0) row[x] = 'p';
-    }
-    grid[y] = row.join('');
-  }
-}
+export type NumberField = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  digitX: number;
+  digitY: number;
+};
 
+const DIGIT_W = 3;
+const DIGIT_H = 5;
+const DIGIT_GAP = 1;
+
+/** 3×5 digit glyphs. Holes stay the jersey-field color when stamped. */
 const DIGITS = [
   ['###', '#.#', '#.#', '#.#', '###'],
   ['.#.', '.#.', '.#.', '.#.', '.#.'],
@@ -119,23 +122,78 @@ const DIGITS = [
   ['###', '#.#', '###', '..#', '###'],
 ];
 
-/** Center a jersey number on (x, y) is the top-center of the digits. */
-export function stampNumber(grid: string[], nr: number, centerX: number, topY: number): void {
-  if (nr <= 0) return;
-  const text = String(nr);
-  const glyphW = 3;
-  const gap = 1;
-  const total = text.length * glyphW + (text.length - 1) * gap;
-  let x = centerX - Math.floor(total / 2);
-  for (const ch of text) {
+export function numberBlockWidth(nr: number): number {
+  if (nr <= 0) return 0;
+  const digits = String(nr).length;
+  return digits * DIGIT_W + Math.max(0, digits - 1) * DIGIT_GAP;
+}
+
+/** Digit block + 1 px margin where it fits inside the torso (edges left free for stripes). */
+export function numberFieldRect(
+  nr: number,
+  torsoX: number,
+  torsoY: number,
+  torsoW: number,
+  torsoH: number,
+): NumberField | null {
+  if (nr <= 0) return null;
+  const blockW = numberBlockWidth(nr);
+  const blockH = DIGIT_H;
+  // Keep the outermost torso columns free for side stripes (see #23 example).
+  const innerX = torsoX + 1;
+  const innerW = Math.max(1, torsoW - 2);
+  const centerX = innerX + Math.floor(innerW / 2);
+  const digitX = centerX - Math.floor(blockW / 2);
+  const topMargin = torsoH >= blockH + 1 ? 1 : 0;
+  const digitY = torsoY + topMargin;
+  const x0 = Math.max(innerX, digitX - 1);
+  const y0 = Math.max(torsoY, digitY - 1);
+  const x1 = Math.min(innerX + innerW - 1, digitX + blockW - 1 + 1);
+  const y1 = Math.min(torsoY + torsoH - 1, digitY + blockH - 1 + 1);
+  return {
+    x: x0,
+    y: y0,
+    w: Math.max(0, x1 - x0 + 1),
+    h: Math.max(0, y1 - y0 + 1),
+    digitX,
+    digitY,
+  };
+}
+
+function inField(field: NumberField | null, x: number, y: number): boolean {
+  if (!field) return false;
+  return x >= field.x && x < field.x + field.w && y >= field.y && y < field.y + field.h;
+}
+
+/**
+ * 1 px jersey stripes so a white kit stays mostly white.
+ * Never paints inside the number field — holes in digits stay koszulka color.
+ */
+export function applyStripes(grid: string[], exclude: NumberField | null = null): void {
+  for (let y = 0; y < grid.length; y += 1) {
+    const row = grid[y].split('');
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] !== 'k') continue;
+      if (inField(exclude, x, y)) continue;
+      if (x % 4 === 0) row[x] = 'p';
+    }
+    grid[y] = row.join('');
+  }
+}
+
+/** Fill the number field with koszulka ink, then stamp 3×5 digits (holes stay field color). */
+export function stampNumber(grid: string[], nr: number, field: NumberField): void {
+  fillRect(grid, field.x, field.y, field.w, field.h, 'k');
+  let x = field.digitX;
+  for (const ch of String(nr)) {
     const glyph = DIGITS[Number(ch)];
     if (!glyph) continue;
     for (let row = 0; row < glyph.length; row += 1) {
       for (let col = 0; col < glyph[row].length; col += 1) {
-        if (glyph[row][col] === '#') plot(grid, x + col, topY + row, 'n');
+        if (glyph[row][col] === '#') plot(grid, x + col, field.digitY + row, 'n');
       }
     }
-    x += glyphW + gap;
+    x += DIGIT_W + DIGIT_GAP;
   }
 }
 

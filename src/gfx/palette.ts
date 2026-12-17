@@ -28,7 +28,8 @@ export function actorPalette(kit: KitId, skin: SkinTone, hair: HairColor): Sprit
     w: uniform.spodenki,
     b: TEAM.paleta.czarny.baza,
     y: TEAM.paleta.czarny.obrys,
-    n: kit === 'domowy' ? TEAM.paleta.bialy.swiatlo : TEAM.paleta.czerwony.cien,
+    // Attacker: white digits on black jersey. Defender: black digits on white jersey.
+    n: kit === 'domowy' ? TEAM.paleta.bialy.swiatlo : TEAM.paleta.czarny.baza,
   };
 }
 

@@ -1,9 +1,12 @@
-/** 5×9 pixel glyphs (2 rows reserved for diacritics). Each number is one row, bit 4 on the left. */
+/** 5×11 pixel glyphs. Each number is one row, bit 4 on the left.
+ * Rows 0–1: marks above capitals · 2–8: capital body · 4–8: short lowercase
+ * · 9–10: descenders / ogonki. Baseline (body bottom) is always row 8.
+ */
 
 export const GLYPH_W = 5;
-export const GLYPH_H = 9;
-/** BitmapText line height matching the 5×9 cell (+1 px advance). */
-export const FONT_LINE_HEIGHT = 10;
+export const GLYPH_H = 11;
+/** BitmapText line height matching the 5×11 cell (+1 px). */
+export const FONT_LINE_HEIGHT = 12;
 /** Extra pixels between wrapped lines on banners, cards and the result screen. */
 export const FONT_LINE_GAP = 2;
 
@@ -15,23 +18,80 @@ function rows(bits: number[]): string[] {
   });
 }
 
-/** Pad a 7-row capital into the lower part of a 9-row cell. */
+/** Pad a 7-row capital into rows 2–8 of an 11-row cell. */
 function cap(bits: number[]): number[] {
-  return [0, 0, ...bits];
+  return [0, 0, ...bits, 0, 0];
 }
 
-/** Acute / kreska in the top two rows, then a shortened 5-row body. */
-function acute(mark: number[], body5: number[]): number[] {
-  return [...mark, ...body5, 0, 0];
+/** Pad a 5-row short lowercase into rows 4–8 of an 11-row cell. */
+function low(bits: number[]): number[] {
+  return [0, 0, 0, 0, ...bits, 0, 0];
 }
 
-/** Ogonek under a shortened 5-row body. */
-function ogonek(body5: number[], tail: number): number[] {
-  return [0, 0, ...body5, 0, tail];
+const ACUTE = [0b00100, 0b00010];
+const DOT = [0b00000, 0b00100];
+
+/** Overlay a 2-row mark above the base letter body (rows 0–1 for caps, 2–3 for lowercase). */
+export function withMark(base: number[], mark: number[]): number[] {
+  const out = base.slice();
+  let bodyTop = 0;
+  for (let i = 0; i <= 8; i += 1) {
+    if (out[i]) {
+      bodyTop = i;
+      break;
+    }
+  }
+  const markRow = bodyTop >= 4 ? 2 : 0;
+  out[markRow] = mark[0] ?? 0;
+  out[markRow + 1] = mark[1] ?? 0;
+  return out;
 }
+
+/** Keep the base letter body; add a standard ogonek in rows 9–10. */
+export function withOgonek(base: number[]): number[] {
+  const out = base.slice();
+  out[9] = 0b00010;
+  out[10] = 0b00011;
+  return out;
+}
+
+/** L/l unchanged, plus a diagonal stroke through mid-height. */
+function withStroke(base: number[]): number[] {
+  const out = base.slice();
+  let top = -1;
+  let bot = -1;
+  for (let i = 0; i <= 8; i += 1) {
+    if (!out[i]) continue;
+    if (top < 0) top = i;
+    bot = i;
+  }
+  if (top < 0 || bot < 0) return out;
+  const mid = Math.floor((top + bot) / 2);
+  if (mid - 1 >= top) out[mid - 1] = (out[mid - 1] ?? 0) | 0b01000;
+  out[mid] = (out[mid] ?? 0) | 0b01100;
+  return out;
+}
+
+const A = cap([0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]);
+const C = cap([0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110]);
+const E = cap([0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111]);
+const L = cap([0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111]);
+const N = cap([0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001]);
+const O = cap([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]);
+const S = cap([0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110]);
+const Z = cap([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111]);
+
+const a = low([0b01110, 0b00001, 0b01111, 0b10001, 0b01111]);
+const c = low([0b01110, 0b10000, 0b10000, 0b10001, 0b01110]);
+const e = low([0b01110, 0b10001, 0b11111, 0b10000, 0b01110]);
+const l = cap([0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]);
+const n = low([0b11110, 0b10001, 0b10001, 0b10001, 0b10001]);
+const o = low([0b01110, 0b10001, 0b10001, 0b10001, 0b01110]);
+const s = low([0b01111, 0b10000, 0b01110, 0b00001, 0b11110]);
+const z = low([0b11111, 0b00010, 0b00100, 0b01000, 0b11111]);
 
 const RAW: Record<string, number[]> = {
-  ' ': [0, 0, 0, 0, 0, 0, 0, 0, 0],
+  ' ': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   '!': cap([0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100]),
   '"': cap([0b01010, 0b01010, 0b01010, 0, 0, 0, 0]),
   '#': cap([0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010, 0]),
@@ -40,9 +100,9 @@ const RAW: Record<string, number[]> = {
   '(': cap([0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010]),
   ')': cap([0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000]),
   '+': cap([0, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0]),
-  ',': cap([0, 0, 0, 0, 0b00100, 0b00100, 0b01000]),
+  ',': [0, 0, 0, 0, 0, 0, 0, 0, 0b00100, 0b00100, 0b01000],
   '-': cap([0, 0, 0, 0b11111, 0, 0, 0]),
-  '.': cap([0, 0, 0, 0, 0, 0b00100, 0b00100]),
+  '.': [0, 0, 0, 0, 0, 0, 0, 0, 0b00100, 0, 0],
   '/': cap([0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000]),
   '0': cap([0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110]),
   '1': cap([0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
@@ -55,84 +115,86 @@ const RAW: Record<string, number[]> = {
   '8': cap([0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110]),
   '9': cap([0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]),
   ':': cap([0, 0b00100, 0b00100, 0, 0b00100, 0b00100, 0]),
-  ';': cap([0, 0b00100, 0b00100, 0, 0b00100, 0b00100, 0b01000]),
+  ';': [0, 0, 0, 0b00100, 0b00100, 0, 0b00100, 0b00100, 0b01000, 0, 0],
   '?': cap([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0, 0b00100]),
-  A: cap([0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]),
+  A,
   B: cap([0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110]),
-  C: cap([0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110]),
+  C,
   D: cap([0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110]),
-  E: cap([0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111]),
+  E,
   F: cap([0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000]),
   G: cap([0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111]),
   H: cap([0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]),
   I: cap([0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
   J: cap([0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100]),
   K: cap([0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001]),
-  L: cap([0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111]),
+  L,
   M: cap([0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001]),
-  N: cap([0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001]),
-  O: cap([0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
+  N,
+  O,
   P: cap([0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000]),
   Q: cap([0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b01110, 0b00001]),
   R: cap([0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001]),
-  S: cap([0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110]),
+  S,
   T: cap([0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100]),
   U: cap([0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110]),
   V: cap([0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b01010, 0b00100]),
   W: cap([0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b10101, 0b01010]),
   X: cap([0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001]),
   Y: cap([0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100]),
-  Z: cap([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111]),
-  // Lowercase: keep the previous 7-row shapes in the lower cell.
-  a: cap([0, 0, 0b01110, 0b00001, 0b01111, 0b10001, 0b01111]),
+  Z,
+  // Lowercase with ascenders share the capital band (rows 2–8).
   b: cap([0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b11110]),
-  c: cap([0, 0, 0b01110, 0b10000, 0b10000, 0b10001, 0b01110]),
   d: cap([0b00001, 0b00001, 0b01111, 0b10001, 0b10001, 0b10001, 0b01111]),
-  e: cap([0, 0, 0b01110, 0b10001, 0b11111, 0b10000, 0b01110]),
   f: cap([0b00110, 0b00100, 0b01110, 0b00100, 0b00100, 0b00100, 0b00100]),
-  g: cap([0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b01110]),
   h: cap([0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b10001]),
   i: cap([0b00100, 0, 0b01100, 0b00100, 0b00100, 0b00100, 0b01110]),
-  j: cap([0b00010, 0, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100]),
   k: cap([0b10000, 0b10000, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010]),
-  l: cap([0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
-  m: cap([0, 0, 0b11010, 0b10101, 0b10101, 0b10101, 0b10101]),
-  n: cap([0, 0, 0b11110, 0b10001, 0b10001, 0b10001, 0b10001]),
-  o: cap([0, 0, 0b01110, 0b10001, 0b10001, 0b10001, 0b01110]),
-  p: cap([0, 0, 0b11110, 0b10001, 0b11110, 0b10000, 0b10000]),
-  q: cap([0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b00001]),
-  r: cap([0, 0, 0b10110, 0b11000, 0b10000, 0b10000, 0b10000]),
-  s: cap([0, 0, 0b01111, 0b10000, 0b01110, 0b00001, 0b11110]),
+  l,
   t: cap([0b00100, 0b00100, 0b01110, 0b00100, 0b00100, 0b00100, 0b00011]),
-  u: cap([0, 0, 0b10001, 0b10001, 0b10001, 0b10011, 0b01101]),
-  v: cap([0, 0, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100]),
-  w: cap([0, 0, 0b10001, 0b10001, 0b10101, 0b10101, 0b01010]),
-  x: cap([0, 0, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001]),
-  y: cap([0, 0, 0b10001, 0b10001, 0b01111, 0b00001, 0b01110]),
-  z: cap([0, 0, 0b11111, 0b00010, 0b00100, 0b01000, 0b11111]),
-  // Capitals with diacritics: 2 rows for the mark, 5-row body (≠ plain capital).
-  Ą: ogonek([0b01110, 0b10001, 0b11111, 0b10001, 0b10001], 0b00011),
-  Ć: acute([0b00100, 0b00010], [0b01110, 0b10000, 0b10000, 0b10001, 0b01110]),
-  Ę: ogonek([0b11111, 0b10000, 0b11110, 0b10000, 0b11111], 0b00011),
-  Ł: [0, 0, 0b10000, 0b10000, 0b11100, 0b10100, 0b10000, 0b10000, 0b11110],
-  Ń: acute([0b00100, 0b00010], [0b10001, 0b11001, 0b10101, 0b10011, 0b10001]),
-  Ó: acute([0b00100, 0b00010], [0b01110, 0b10001, 0b10001, 0b10001, 0b01110]),
-  Ś: acute([0b00100, 0b00010], [0b01111, 0b10000, 0b01110, 0b00001, 0b11110]),
-  Ź: acute([0b00100, 0b00010], [0b11111, 0b00010, 0b00100, 0b01000, 0b11111]),
-  Ż: acute([0b00100, 0b00100], [0b11111, 0b00010, 0b00100, 0b01000, 0b11111]),
-  ą: [0, 0b01110, 0b00001, 0b01111, 0b10001, 0b01111, 0b00011, 0, 0],
-  ć: [0b00010, 0, 0b01110, 0b10000, 0b10000, 0b10001, 0b01110, 0, 0],
-  ę: [0, 0b01110, 0b10001, 0b11111, 0b10000, 0b01110, 0b00011, 0, 0],
-  ł: [0b00100, 0b00100, 0b00100, 0b01100, 0b01100, 0b00100, 0b01110, 0, 0],
-  ń: [0b00010, 0, 0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0, 0],
-  ó: [0b00100, 0, 0b01110, 0b10001, 0b10001, 0b10001, 0b01110, 0, 0],
-  ś: [0b00010, 0, 0b01111, 0b10000, 0b01110, 0b00001, 0b11110, 0, 0],
-  ź: [0b00010, 0, 0b11111, 0b00010, 0b00100, 0b01000, 0b11111, 0, 0],
-  ż: [0b00100, 0, 0b11111, 0b00010, 0b00100, 0b01000, 0b11111, 0, 0],
+  // Short lowercase (rows 4–8).
+  a,
+  c,
+  e,
+  m: low([0b11010, 0b10101, 0b10101, 0b10101, 0b10101]),
+  n,
+  o,
+  r: low([0b10110, 0b11000, 0b10000, 0b10000, 0b10000]),
+  s,
+  u: low([0b10001, 0b10001, 0b10001, 0b10011, 0b01101]),
+  v: low([0b10001, 0b10001, 0b10001, 0b01010, 0b00100]),
+  w: low([0b10001, 0b10001, 0b10101, 0b10101, 0b01010]),
+  x: low([0b10001, 0b01010, 0b00100, 0b01010, 0b10001]),
+  z,
+  // Descenders: body in 4–8, tail in 9–10.
+  g: [0, 0, 0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b00001, 0b00001, 0b01110],
+  j: [0, 0, 0b00010, 0, 0b00110, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100],
+  p: [0, 0, 0, 0, 0b11110, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000, 0b10000],
+  q: [0, 0, 0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b00001, 0b00001, 0b00001],
+  y: [0, 0, 0, 0, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b01000],
+  // Diacritics built from base letters (no redraw / no shortening).
+  Ą: withOgonek(A),
+  Ć: withMark(C, ACUTE),
+  Ę: withOgonek(E),
+  Ł: withStroke(L),
+  Ń: withMark(N, ACUTE),
+  Ó: withMark(O, ACUTE),
+  Ś: withMark(S, ACUTE),
+  Ź: withMark(Z, ACUTE),
+  Ż: withMark(Z, DOT),
+  ą: withOgonek(a),
+  ć: withMark(c, ACUTE),
+  ę: withOgonek(e),
+  ł: withStroke(l),
+  ń: withMark(n, ACUTE),
+  ó: withMark(o, ACUTE),
+  ś: withMark(s, ACUTE),
+  ź: withMark(z, ACUTE),
+  ż: withMark(z, DOT),
   '·': cap([0, 0, 0, 0b00100, 0, 0, 0]),
 };
 
-/** Capitals whose plain twin must look different. */
+/** Capitals whose marked form must differ from the plain letter as a full glyph. */
 export const DIACRITIC_CAPS: ReadonlyArray<{ marked: string; plain: string }> = [
   { marked: 'Ą', plain: 'A' },
   { marked: 'Ć', plain: 'C' },
@@ -145,11 +207,132 @@ export const DIACRITIC_CAPS: ReadonlyArray<{ marked: string; plain: string }> = 
   { marked: 'Ż', plain: 'Z' },
 ];
 
+/** Marked letters whose body rows must match the plain base (acute / ogonek). */
+export const DIACRITIC_BODY_PAIRS: ReadonlyArray<{ marked: string; plain: string }> = [
+  { marked: 'Ą', plain: 'A' },
+  { marked: 'Ć', plain: 'C' },
+  { marked: 'Ę', plain: 'E' },
+  { marked: 'Ń', plain: 'N' },
+  { marked: 'Ó', plain: 'O' },
+  { marked: 'Ś', plain: 'S' },
+  { marked: 'Ź', plain: 'Z' },
+  { marked: 'Ż', plain: 'Z' },
+  { marked: 'ą', plain: 'a' },
+  { marked: 'ć', plain: 'c' },
+  { marked: 'ę', plain: 'e' },
+  { marked: 'ń', plain: 'n' },
+  { marked: 'ó', plain: 'o' },
+  { marked: 'ś', plain: 's' },
+  { marked: 'ź', plain: 'z' },
+  { marked: 'ż', plain: 'z' },
+];
+
+/** Letters with ink allowed in rows 9–10 (descenders / ogonki). */
+export const BELOW_BASELINE = new Set(['p', 'g', 'j', 'y', 'q', 'Ą', 'Ę', 'ą', 'ę', ',', ';']);
+
 export const FONT_CHAR_ORDER = Object.keys(RAW).join('');
+
+/** Space advance in px (no ink). */
+export const SPACE_ADVANCE = 3;
+/** Gap after a drawn glyph before the next. */
+export const GLYPH_GAP = 1;
 
 export function glyphRows(ch: string): string[] | undefined {
   const bits = RAW[ch];
   return bits ? rows(bits) : undefined;
+}
+
+/** Body rows of a glyph (0–8), ignoring descender/ogonek rows 9–10. */
+export function glyphBodyRows(ch: string): string[] | undefined {
+  const grid = glyphRows(ch);
+  return grid ? grid.slice(0, 9) : undefined;
+}
+
+/** First row index that has ink inside the body band (0–8). */
+export function glyphBodyTop(ch: string): number {
+  const body = glyphBodyRows(ch);
+  if (!body) return -1;
+  for (let i = 0; i < body.length; i += 1) {
+    if (body[i]?.includes('#')) return i;
+  }
+  return -1;
+}
+
+/** Last row index that has ink inside the body band (0–8). */
+export function glyphBodyBottom(ch: string): number {
+  const body = glyphBodyRows(ch);
+  if (!body) return -1;
+  for (let i = body.length - 1; i >= 0; i -= 1) {
+    if (body[i]?.includes('#')) return i;
+  }
+  return -1;
+}
+
+/** Inclusive ink column bounds in the 5-wide grid. Empty glyphs return null. */
+export function glyphInkBounds(ch: string): { minX: number; maxX: number } | null {
+  const grid = glyphRows(ch);
+  if (!grid) return null;
+  let minX = GLYPH_W;
+  let maxX = -1;
+  for (const row of grid) {
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] !== '#') continue;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+    }
+  }
+  if (maxX < 0) return null;
+  return { minX, maxX };
+}
+
+/**
+ * Drawn width from the left of the cell through the last ink column.
+ * Leading empty columns stay (drawings are unchanged); trailing empties are trimmed by advance.
+ */
+export function glyphDrawnWidth(ch: string): number {
+  const bounds = glyphInkBounds(ch);
+  if (!bounds) return 0;
+  return bounds.maxX + 1;
+}
+
+/**
+ * Cursor advance for BitmapText: drawn width + 1 px gap, space = 3 px.
+ * Atlas cells stay full 5×11 — nothing is clipped from the glyph art.
+ */
+export function glyphAdvance(ch: string): number {
+  if (ch === ' ' || ch === '\u00A0') return SPACE_ADVANCE;
+  const width = glyphDrawnWidth(ch);
+  if (width <= 0) return SPACE_ADVANCE;
+  return width + GLYPH_GAP;
+}
+
+export function measureTextWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) {
+    if (ch === '\n' || ch === '\r') continue;
+    width += glyphAdvance(ch);
+  }
+  return width;
+}
+
+/** Wrap only at spaces so initials stay with the name when possible. */
+export function wrapOnSpaces(text: string, maxWidth: number): string {
+  const words = text.split(' ');
+  if (words.length === 0) return text;
+  const lines: string[] = [];
+  let current = words[0] ?? '';
+  for (let i = 1; i < words.length; i += 1) {
+    const word = words[i] ?? '';
+    const next = `${current} ${word}`;
+    if (measureTextWidth(next) <= maxWidth) {
+      current = next;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  lines.push(current);
+  return lines.join('\n');
 }
 
 export function missingGlyphs(text: string): string[] {

@@ -4,16 +4,24 @@ import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { portraitKey } from '../gfx/actors';
-import { FONT_DARK, FONT_NARROW } from '../gfx/install';
-import { cardNameLine, pixelText, tintFor } from '../gfx/pixelText';
+import { FONT_LINE_GAP } from '../gfx/fontGlyphs';
+import { FONT_DARK } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
+import {
+  CARD_H,
+  CARD_META_BOTTOM,
+  CARD_NAME_Y,
+  CARD_W,
+  SELECT_COLS,
+  SELECT_GAP,
+  SELECT_PAD,
+  CARD_META_SIZE,
+  cardMetaLine,
+  cardNameLines,
+} from '../ui/selectLayout';
 
-const COLS = 3;
-const PAD = 6;
-const GAP = 4;
-const CARD_W = Math.floor((GAME_WIDTH - PAD * 2 - GAP * (COLS - 1)) / COLS);
-const CARD_H = 78;
 const GRID_TOP = 26;
 const GRID_BOTTOM = GAME_HEIGHT - 48;
 
@@ -44,18 +52,18 @@ export class SelectScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
-    const rows = Math.ceil(ROSTER.length / COLS);
-    const contentH = rows * CARD_H + Math.max(0, rows - 1) * GAP;
+    const rows = Math.ceil(ROSTER.length / SELECT_COLS);
+    const contentH = rows * CARD_H + Math.max(0, rows - 1) * SELECT_GAP;
     const viewH = GRID_BOTTOM - GRID_TOP;
     this.maxScroll = Math.max(0, contentH - viewH);
 
     this.grid = this.add.container(0, GRID_TOP).setDepth(1);
 
     ROSTER.forEach((player, index) => {
-      const col = index % COLS;
-      const row = Math.floor(index / COLS);
-      const x = PAD + col * (CARD_W + GAP);
-      const y = row * (CARD_H + GAP);
+      const col = index % SELECT_COLS;
+      const row = Math.floor(index / SELECT_COLS);
+      const x = SELECT_PAD + col * (CARD_W + SELECT_GAP);
+      const y = row * (CARD_H + SELECT_GAP);
       this.addCard(player, x, y);
     });
 
@@ -110,21 +118,24 @@ export class SelectScene extends Phaser.Scene {
       align: 'center',
       tint: tintFor(TEXT_PAIRS.card.fg),
     });
-    const name = pixelText(this, x + CARD_W / 2, y + 36, cardNameLine(player.nazwa), {
-      font: FONT_NARROW,
+    const name = pixelText(this, x + CARD_W / 2, y + CARD_NAME_Y, cardNameLines(player.nazwa), {
       origin: [0.5, 0],
       align: 'center',
-      maxWidth: CARD_W - 4,
-      lineSpacing: 3,
+      lineSpacing: FONT_LINE_GAP,
       tint: tintFor(TEXT_PAIRS.card.fg),
     });
-    const meta = pixelText(this, x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
-      font: FONT_NARROW,
-      origin: [0.5, 0],
-      align: 'center',
-      lineSpacing: 3,
-      tint: tintFor(TEXT_PAIRS.cardMeta.fg),
-    });
+    const meta = pixelText(
+      this,
+      x + CARD_W / 2,
+      y + CARD_META_BOTTOM,
+      cardMetaLine(record.highScore, record.gamesPlayed),
+      {
+        size: CARD_META_SIZE,
+        origin: [0.5, 1],
+        align: 'center',
+        tint: tintFor(TEXT_PAIRS.cardMeta.fg),
+      },
+    );
     this.grid?.add([rect, portrait, number, name, meta]);
     this.cards.push({ id: player.id, rect });
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
@@ -223,8 +234,8 @@ export class SelectScene extends Phaser.Scene {
   private scrollToSelected(): void {
     const index = ROSTER.findIndex((player) => player.id === this.selectedId);
     if (index < 0) return;
-    const row = Math.floor(index / COLS);
-    const y = row * (CARD_H + GAP);
+    const row = Math.floor(index / SELECT_COLS);
+    const y = row * (CARD_H + SELECT_GAP);
     this.scroll = Math.min(this.maxScroll, Math.max(0, y - 8));
     this.grid?.setY(GRID_TOP - this.scroll);
   }

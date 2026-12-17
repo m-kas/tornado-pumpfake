@@ -27,58 +27,70 @@ export const SHADOW = [
   '..oooooo..',
 ];
 
+/** Soft ellipse under the net (~16×4). */
 export const RIM_SHADOW = [
-  '...oooooooooo...',
+  '..oooooooooooo..',
   '.oooooooooooooo.',
   'oooooooooooooooo',
   '.oooooooooooooo.',
-  '...oooooooooo...',
 ];
 
+/** ~26×21 white board, dark frame, red square above the rim. */
 function board(): string[] {
-  const grid = blank(32, 30);
-  fillRect(grid, 0, 0, 32, 30, 'o');
-  fillRect(grid, 1, 1, 30, 28, 'w');
+  const grid = blank(26, 21);
+  fillRect(grid, 0, 0, 26, 21, 'o');
+  fillRect(grid, 1, 1, 24, 19, 'w');
+  // Target square centred above where the rim hangs.
+  fillRect(grid, 9, 11, 8, 6, 'k');
   return grid;
 }
 
 export const BACKBOARD = board();
 
-/** Thin orange oval with an empty centre. */
+/** Hollow oval ~16×5; front lip is 2 px of rim colour. */
 export const RIM = [
-  '....rrrrrr....',
-  '...r......r...',
-  '..r........r..',
-  '...r......r...',
-  '....rrrrrr....',
+  '..rrrrrrrrrrrr..',
+  '.r............r.',
+  'r..............r',
+  '.rrrrrrrrrrrrrr.',
+  '..rrrrrrrrrrrr..',
 ];
 
-/** 2 px stem from the rim up to the backboard. */
+/** 2 px stem (czarny.swiatlo) from board bottom to the rear rim edge. */
 export const RIM_HANDLE = [
-  '.rr.',
-  '.rr.',
+  '.hh.',
+  '.hh.',
+  '.hh.',
 ];
 
+/**
+ * Net: 5–6 white strokes converging ~10 px down, one mid horizontal.
+ * No checkerboard / dither. `w` = bialy.baza, `c` = bialy.cien.
+ */
 export const NET_A = [
-  'w.w.w.w.w.w.',
-  '.w.w.w.w.w.w',
-  'w.w.w.w.w.w.',
-  '.w.w.w.w.w.w',
-  'w.w.w.w.w.w.',
-  '..w.w.w.w.w.',
-  '...w.w.w.w..',
-  '....w.w.w...',
+  'w..w..w..w..w.w.',
+  'w..w..w..w..w.w.',
+  'w..w..w..w..w.w.',
+  'c..c..c..c..c.c.',
+  '.cccccccccccccc.',
+  '.w..w..w..w..w..',
+  '..w..w..w..w.w..',
+  '..c..c..c..c....',
+  '...w..w..w.w....',
+  '....c..c..c.....',
 ];
 
 export const NET_B = [
-  '.w.w.w.w.w.w',
-  'w.w.w.w.w.w.',
-  '.w.w.w.w.w.w',
-  'w.w.w.w.w.w.',
-  '.w.w.w.w.w.w',
-  '.w.w.w.w.w..',
-  '..w.w.w.w...',
-  '...w.w.w....',
+  '.w..w..w..w..w.w',
+  'w..w..w..w..w.w.',
+  '.w..w..w..w..w.w',
+  'c..c..c..c..c.c.',
+  '.cccccccccccccc.',
+  '..w..w..w..w.w..',
+  '..w..w..w..w....',
+  '...c..c..c.c....',
+  '...w..w..w......',
+  '....c..c.c......',
 ];
 
 export const HEART = inkOutline([

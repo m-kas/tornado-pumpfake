@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { TEAM, hexToNumber } from '../data/team';
 import { FONT_LINE_GAP } from './fontGlyphs';
-import { FONT_DARK, FONT_LIGHT, FONT_NARROW, PIXEL } from './install';
+import { FONT_DARK, FONT_LIGHT, PIXEL } from './install';
 
 export type PixelTextOptions = {
-  /** 6 is 1:1 for the 5×9 cell width. Use 12 or 18 for a crisp integer scale. */
+  /** 6 is 1:1 for the 5×11 cell width. Use 12 or 18 for a crisp integer scale. */
   size?: number;
   tint?: number;
   font?: string;
@@ -18,12 +18,7 @@ export type PixelTextOptions = {
 
 const ALIGN = { left: 0, center: 1, right: 2 } as const;
 
-/** Keep "K." with the given name so maxWidth does not orphan the initial. */
-export function cardNameLine(name: string): string {
-  return name.replace(/ (\S\.)\s*$/u, '\u00A0$1');
-}
-
-/** BitmapText in the bundled 5×9 font. Light glyphs are white and tinted. */
+/** BitmapText in the bundled 5×11 font. Light glyphs are white and tinted. */
 export function pixelText(
   scene: Phaser.Scene,
   x: number,
@@ -46,7 +41,7 @@ export function pixelText(
     options.lineSpacing !== undefined || text.includes('\n') || options.maxWidth !== undefined;
   if (needsGap) label.setLineSpacing(options.lineSpacing ?? FONT_LINE_GAP);
   if (options.maxWidth) label.setMaxWidth(options.maxWidth);
-  if (font === FONT_LIGHT || font === FONT_NARROW) {
+  if (font === FONT_LIGHT) {
     label.setTint(options.tint ?? hexToNumber(TEAM.kolory.jasny));
   }
   if (options.depth !== undefined) label.setDepth(options.depth);
@@ -96,4 +91,4 @@ export class PixelPlate {
   }
 }
 
-export { FONT_DARK, FONT_LIGHT, FONT_NARROW, PIXEL };
+export { FONT_DARK, FONT_LIGHT, PIXEL };

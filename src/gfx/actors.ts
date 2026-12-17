@@ -1,9 +1,21 @@
 import type { HairColor, RosterPlayer, SkinTone } from '../data/roster';
 import { appearanceOf } from '../data/roster';
 import { HEIGHT_PX, type KitId } from './palette';
-import { applyStripes, blank, fillRect, hLine, plot, silhouetteOutline, stampNumber, vLine } from './grid';
+import {
+  applyStripes,
+  blank,
+  fillRect,
+  hLine,
+  numberFieldRect,
+  plot,
+  silhouetteOutline,
+  stampNumber,
+  vLine,
+} from './grid';
 
 export const ACTOR_W = 16;
+/** Jersey torso width in px (edge stripes + number field). */
+export const TORSO_W = 10;
 
 export const ATK = {
   dribbleA: 0,
@@ -169,13 +181,23 @@ export function drawPose(pose: Pose, height: number, nr: number): string[] {
 
   const torsoY = headY + 6;
   const torsoH = pose.stance === 'knees' || pose.stance === 'sit' ? 6 : 7;
-  fillRect(grid, 4 + lean, torsoY, 8, torsoH, 'k');
+  const torsoX = 3 + lean;
+  fillRect(grid, torsoX, torsoY, TORSO_W, torsoH, 'k');
   const shortsY = torsoY + torsoH;
   fillRect(grid, 4 + lean, shortsY, 8, 2, 'w');
   drawLegs(grid, pose.stance, pose.step, shortsY, height);
   drawArms(grid, pose.arms, lean, torsoY);
-  applyStripes(grid);
-  stampNumber(grid, nr, 4 + lean + 4, torsoY + 1);
+  const field = numberFieldRect(nr, torsoX, torsoY, TORSO_W, torsoH);
+  applyStripes(grid, field);
+  // Side lampasy on torso edges — never inside the number field.
+  const edgeInField = (x: number, y: number) =>
+    !!field && x >= field.x && x < field.x + field.w && y >= field.y && y < field.y + field.h;
+  for (let y = torsoY; y < torsoY + torsoH; y += 1) {
+    for (const x of [torsoX, torsoX + TORSO_W - 1]) {
+      if (grid[y]?.[x] === 'k' && !edgeInField(x, y)) plot(grid, x, y, 'p');
+    }
+  }
+  if (field) stampNumber(grid, nr, field);
   return silhouetteOutline(grid);
 }
 
