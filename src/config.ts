@@ -126,7 +126,8 @@ export const CONFIG = {
   slideDriveContestFactor: 0.5,
   /** Action pressed within this window before an anim ends is queued. */
   inputBufferMs: 150,
-  crossoverAnimMs: 300,
+  /** Keep slightly under L5 reaction (300 ms) so a post-anim drive can still be free. */
+  crossoverAnimMs: 250,
   driveAnimMs: 400,
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
@@ -207,9 +208,9 @@ export const CONFIG = {
       actionClockMs: 5000,
       hasDefender: true,
       defender: profile({
-        reactionMs: 450,
+        reactionMs: 550,
         biteChance: 0.65,
-        blockChance: 0.65,
+        blockChance: 0.5,
         leanEnabled: false,
         methodMemoryEnabled: true,
       }),

@@ -215,13 +215,13 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
 | 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
 | 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
-| 4 | szybszy, mniej czasu | 450 ms | 65% | 65% | 5 s | 18% |
+| 4 | szybszy, mniej czasu | 550 ms | 65% | 50% | 5 s | 18% |
 | 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
 | 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
 
 Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
 
-**Nowość na banerze poziomu.** Każdy poziom, który wprowadza coś nowego, pokazuje na banerze jedno zdanie. Gracz uczy się w trakcie gry, bez osobnego samouczka:
+**Nowość na banerze poziomu.** Każdy poziom zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 szybszego obrońcę, poziom 4 krótszy zegar, poziom 5 wychylanie. Gracz uczy się w trakcie gry, bez osobnego samouczka:
 
 | Poziom | Napis na banerze |
 | --- | --- |

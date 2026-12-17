@@ -5,6 +5,7 @@ import {
   median,
   runStrategyBattery,
   simulateRound,
+  simulateStickyStrategy,
   type StrategyName,
 } from './balanceSim';
 
@@ -19,7 +20,18 @@ const STRATEGIES: StrategyName[] = [
   'random',
 ];
 
+const STICKY_STRATEGIES: StrategyName[] = [
+  'immediate_shot',
+  'cross_shot',
+  'cross_drive',
+  'double_cross_shot',
+  'fake_drive',
+  'fake_shot',
+  'fake_cross_shot',
+];
+
 const LEVELS = [2, 3, 4, 5, 6];
+const MEMORY_LEVELS = [3, 4, 5, 6];
 const N = 400;
 
 describe('balance simulation', () => {
@@ -34,8 +46,7 @@ describe('balance simulation', () => {
         botDescription('good'),
         '',
         'note: strategy table resets each possession (no method memory).',
-        'full-round bots stick to a favorite so PRZEJRZAŁ CIĘ! can fire;',
-        'good bot switches favorite after each read, average does not.',
+        'sticky + full-round sims keep method memory across possessions.',
       ].join('\n'),
     );
 
@@ -49,6 +60,18 @@ describe('balance simulation', () => {
       'cross_drive rates: ' +
         crossDrive.map((r) => `L${r.level}=${(r.scoreRate * 100).toFixed(1)}%`).join(' '),
     );
+
+    // eslint-disable-next-line no-console
+    console.log('\n=== sticky strategies (method memory on) ===');
+    for (const level of MEMORY_LEVELS) {
+      const parts: string[] = [];
+      for (const strategy of STICKY_STRATEGIES) {
+        const sticky = simulateStickyStrategy(level, strategy, 120, 3000 + level * 100 + strategy.length);
+        parts.push(`${strategy}=${(sticky.scoreRate * 100).toFixed(1)}%`);
+      }
+      // eslint-disable-next-line no-console
+      console.log(`L${level}: ${parts.join(' ')}`);
+    }
 
     const samples = 40;
     const avgLevels: number[] = [];
@@ -72,18 +95,45 @@ describe('balance simulation', () => {
     // eslint-disable-next-line no-console
     console.log(
       [
-        'round medians (favorite play repeated):',
+        '',
+        'round medians:',
         `  average bot → level ${median(avgLevels).toFixed(1)}, time ${(median(avgTimes) / 1000).toFixed(1)}s, PRZEJRZAŁ CIĘ! ${median(avgReads).toFixed(1)}/round`,
         `  good bot    → level ${median(goodLevels).toFixed(1)}, time ${(median(goodTimes) / 1000).toFixed(1)}s, PRZEJRZAŁ CIĘ! ${median(goodReads).toFixed(1)}/round`,
         '  target: average L4–5 in 2–3 min; good L7+',
       ].join('\n'),
     );
 
-    // Sanity: contested heave stays weak on every level.
+    // Sanity: contested heave stays weak on every level (independent possessions).
     const sample = runStrategyBattery(LEVELS, STRATEGIES, 100, 99);
     for (const level of LEVELS) {
       const imm = sample.find((r) => r.level === level && r.strategy === 'immediate_shot');
       expect(imm!.scoreRate).toBeLessThan(0.45);
     }
+  });
+
+  it('guards sticky score rates and good-bot level floor', () => {
+    for (const level of MEMORY_LEVELS) {
+      for (const strategy of STICKY_STRATEGIES) {
+        const sticky = simulateStickyStrategy(
+          level,
+          strategy,
+          150,
+          9000 + level * 1000 + strategy.length * 17,
+        );
+        expect(
+          sticky.scoreRate,
+          `sticky ${strategy} on L${level} should stay under 85% with method memory`,
+        ).toBeLessThan(0.85);
+      }
+    }
+
+    const goodLevels: number[] = [];
+    for (let i = 0; i < 80; i += 1) {
+      goodLevels.push(simulateRound('good', 8000 + i, 160).level);
+    }
+    expect(
+      median(goodLevels),
+      'good decision-tree bot should reach at least level 6 (median)',
+    ).toBeGreaterThanOrEqual(6);
   });
 });

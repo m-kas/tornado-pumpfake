@@ -10,6 +10,8 @@ describe('levelConfig', () => {
     expect(levelConfig(2).defender?.blockChance).toBe(0.35);
     expect(levelConfig(3).defender?.reactionMs).toBe(550);
     expect(levelConfig(3).defender?.blockChance).toBe(0.5);
+    expect(levelConfig(4).defender?.reactionMs).toBe(550);
+    expect(levelConfig(4).defender?.blockChance).toBe(0.5);
     expect(levelConfig(4).actionClockMs).toBe(5000);
     expect(levelConfig(5).defender?.leanEnabled).toBe(true);
     expect(levelConfig(5).greenWidth).toBe(0.12);
