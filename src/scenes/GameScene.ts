@@ -26,6 +26,7 @@ import {
   wouldBeatHighScore,
 } from '../storage';
 import { playBallFlight } from '../ui/ballFlight';
+import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
 import { createActionButtons } from '../ui/buttons';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud } from '../ui/hud';
@@ -64,6 +65,9 @@ export class GameScene extends Phaser.Scene {
   private resultText?: Phaser.GameObjects.Text;
   private moneyBallMark?: Phaser.GameObjects.Text;
   private bannerText?: Phaser.GameObjects.Text;
+  /** DOM time origin, same clock as pointer.downTime. 0 = no banner. */
+  private bannerShownAt = 0;
+  private bannerDismissHint?: Phaser.GameObjects.Text;
 
   private playerId = '';
   private playerNrText?: Phaser.GameObjects.Text;
@@ -79,15 +83,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data?: { playerId?: string }): void {
-    // Phaser reuses this scene instance on "Zagraj jeszcze raz" — reset run-local fields here.
+    // Phaser reuses this scene instance on ZAGRAJ — reset run-local fields here.
     this.flight?.cancel();
     this.flight = undefined;
     this.slowMoUntilReal = 0;
     this.blockJumpActive = false;
     this.frozenVisual = false;
     this.ended = false;
-    this.bannerText?.destroy();
-    this.bannerText = undefined;
+    this.clearLevelBanner();
     if (this.playerRect) this.tweens.killTweensOf(this.playerRect);
     if (this.defenderRect) this.tweens.killTweensOf(this.defenderRect);
     this.tweens.timeScale = 1;
@@ -190,14 +193,16 @@ export class GameScene extends Phaser.Scene {
     const onEsc = () => this.goGameOver();
     this.input.keyboard?.once('keydown-ESC', onEsc);
 
-    const dismissIfBanner = () => {
-      if (this.ended || this.run.snapshot().phase !== 'banner') return;
-      const now = this.gameClock.now(this.time.now);
-      this.applyEvents(this.run.dismissBanner(now));
-      this.syncFromSnapshot(this.run.snapshot());
+    // GameInput is registered first, so this up still sees phase "banner" and does not shoot.
+    const onPointerUp = (pointer: Phaser.Input.Pointer) => {
+      const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
+      if (!bannerTapCanDismiss(this.bannerShownAt, pointer.downTime, upAt)) return;
+      this.dismissLevelBanner();
     };
-    const onPointerUp = () => dismissIfBanner();
-    const onSpace = () => dismissIfBanner();
+    const onSpace = (event: KeyboardEvent) => {
+      if (!bannerKeyCanDismiss(this.bannerShownAt, event.timeStamp, event.repeat)) return;
+      this.dismissLevelBanner();
+    };
     this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
     this.input.keyboard?.on('keydown-SPACE', onSpace);
@@ -211,6 +216,10 @@ export class GameScene extends Phaser.Scene {
       this.meter?.destroy();
       this.flight?.cancel();
       this.clearSlowMo();
+      if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
+      this.bannerShownAt = 0;
+      this.bannerText = undefined;
+      this.bannerDismissHint = undefined;
     });
 
     // Apply the t=0 possession_start from createRun.
@@ -219,6 +228,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, _delta: number): void {
+    this.revealBannerHint(performance.now());
     const realNow = this.time.now;
 
     if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
@@ -280,8 +290,7 @@ export class GameScene extends Phaser.Scene {
           this.flight?.cancel();
           this.flight = undefined;
           this.blockJumpActive = false;
-          this.bannerText?.destroy();
-          this.bannerText = undefined;
+          this.clearLevelBanner();
           if (this.playerRect) {
             this.tweens.killTweensOf(this.playerRect);
             this.playerRect.setPosition(this.sideX(ev.side), 160);
@@ -414,7 +423,7 @@ export class GameScene extends Phaser.Scene {
           this.showSignal(ev.text);
           break;
         case 'level_banner': {
-          this.bannerText?.destroy();
+          this.clearLevelBanner();
           const head = ev.defenderLabel
             ? `POZIOM ${ev.level} · BRONI ${ev.defenderLabel}`
             : `POZIOM ${ev.level}`;
@@ -431,6 +440,18 @@ export class GameScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setDepth(80)
             .setPadding(4);
+          this.bannerDismissHint = this.add
+            .text(GAME_WIDTH / 2, this.bannerText.y + this.bannerText.height / 2 + 6, 'DOTKNIJ, ABY GRAĆ', {
+              fontFamily: 'monospace',
+              fontSize: '8px',
+              color: TEAM.kolory.jasny,
+              align: 'center',
+              wordWrap: { width: GAME_WIDTH - 12 },
+            })
+            .setOrigin(0.5, 0)
+            .setDepth(81)
+            .setVisible(false);
+          this.bannerShownAt = performance.now();
           this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
         }
@@ -482,6 +503,39 @@ export class GameScene extends Phaser.Scene {
       this.defenderNrText.setPosition(this.defenderRect.x, this.defenderRect.y);
       this.defenderNrText.setText(nr);
     }
+  }
+
+  private dismissLevelBanner(): void {
+    if (this.ended || this.run.snapshot().phase !== 'banner') return;
+    const now = this.gameClock.now(this.time.now);
+    this.applyEvents(this.run.dismissBanner(now));
+    this.clearLevelBanner();
+    this.syncFromSnapshot(this.run.snapshot());
+  }
+
+  private clearLevelBanner(): void {
+    this.bannerShownAt = 0;
+    if (this.bannerDismissHint) {
+      this.tweens.killTweensOf(this.bannerDismissHint);
+      this.bannerDismissHint.destroy();
+      this.bannerDismissHint = undefined;
+    }
+    this.bannerText?.destroy();
+    this.bannerText = undefined;
+  }
+
+  private revealBannerHint(realNow: number): void {
+    const hint = this.bannerDismissHint;
+    if (!hint || hint.visible || this.bannerShownAt <= 0) return;
+    if (realNow < this.bannerShownAt + BANNER_DISMISS_ARM_MS) return;
+    hint.setAlpha(1).setVisible(true);
+    this.tweens.add({
+      targets: hint,
+      alpha: 0.35,
+      duration: 700,
+      yoyo: true,
+      repeat: -1,
+    });
   }
 
   private refreshTip(snap: RunSnapshot): void {

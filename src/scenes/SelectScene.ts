@@ -56,6 +56,7 @@ export class SelectScene extends Phaser.Scene {
     });
 
     this.paintSelection();
+    this.scrollToSelected();
     this.drawChrome();
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
@@ -209,7 +210,12 @@ export class SelectScene extends Phaser.Scene {
     this.selectedId = pick.id;
     saveSelectedPlayerId(pick.id);
     this.paintSelection();
-    const index = ROSTER.findIndex((player) => player.id === pick.id);
+    this.scrollToSelected();
+  }
+
+  private scrollToSelected(): void {
+    const index = ROSTER.findIndex((player) => player.id === this.selectedId);
+    if (index < 0) return;
     const row = Math.floor(index / COLS);
     const y = row * (CARD_H + GAP);
     this.scroll = Math.min(this.maxScroll, Math.max(0, y - 8));

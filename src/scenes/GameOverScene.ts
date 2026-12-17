@@ -124,9 +124,14 @@ export class GameOverScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0);
 
+    const btnW = 76;
+    const btnH = 28;
+    const margin = 8;
+    const btnY = GAME_HEIGHT - margin - btnH / 2;
+
     if (isDebugEnabled()) {
       const copyBtn = this.add
-        .text(GAME_WIDTH / 2, GAME_HEIGHT - 48, 'Kopiuj raport', {
+        .text(GAME_WIDTH / 2, btnY - btnH / 2 - 16, 'Kopiuj raport', {
           fontFamily: 'monospace',
           fontSize: '8px',
           color: TEAM.kolory.drugi,
@@ -162,25 +167,6 @@ export class GameOverScene extends Phaser.Scene {
       });
     }
 
-    const actionStyle = {
-      fontFamily: 'monospace',
-      fontSize: '7px',
-    } as const;
-    const change = this.add
-      .text(4, GAME_HEIGHT - 8, 'Zmień zawodnika', {
-        ...actionStyle,
-        color: TEAM.kolory.jasny,
-      })
-      .setOrigin(0, 1)
-      .setInteractive({ useHandCursor: true });
-    const again = this.add
-      .text(GAME_WIDTH - 4, GAME_HEIGHT - 8, 'Zagraj jeszcze raz', {
-        ...actionStyle,
-        color: TEAM.kolory.akcent,
-      })
-      .setOrigin(1, 1)
-      .setInteractive({ useHandCursor: true });
-
     const restart = () => {
       this.scene.start('Game');
     };
@@ -188,10 +174,57 @@ export class GameOverScene extends Phaser.Scene {
       this.scene.start('Select');
     };
 
-    again.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, restart);
-    change.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, changePlayer);
+    addChoiceButton(
+      this,
+      margin + btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'ZAGRAJ',
+      TEAM.kolory.akcent,
+      TEAM.kolory.jasny,
+      restart,
+    );
+    addChoiceButton(
+      this,
+      GAME_WIDTH - margin - btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'ZMIEŃ',
+      TEAM.kolory.drugi,
+      TEAM.kolory.ciemny,
+      changePlayer,
+    );
+
     this.input.keyboard?.once('keydown-ENTER', restart);
     this.input.keyboard?.once('keydown-SPACE', restart);
     this.input.keyboard?.once('keydown-ESC', changePlayer);
   }
+}
+
+function addChoiceButton(
+  scene: Phaser.Scene,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  label: string,
+  fill: string,
+  ink: string,
+  onUp: () => void,
+): void {
+  const rect = scene.add
+    .rectangle(x, y, width, height, hexToNumber(fill))
+    .setDepth(11)
+    .setInteractive({ useHandCursor: true });
+  scene.add
+    .text(x, y, label, {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: ink,
+    })
+    .setOrigin(0.5)
+    .setDepth(12);
+  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
 }
