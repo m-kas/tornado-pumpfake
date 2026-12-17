@@ -164,11 +164,8 @@ export class SelectScene extends Phaser.Scene {
     const btnW = 76;
     const btnH = 28;
     const btnY = GRID_BOTTOM + bottomH / 2;
-    this.makeBarButton(8 + btnW / 2, btnY, btnW, btnH, 'GRAJ', TEAM.kolory.akcent, TEAM.kolory.jasny, () =>
-      this.startGame(),
-    );
     this.makeBarButton(
-      GAME_WIDTH - 8 - btnW / 2,
+      8 + btnW / 2,
       btnY,
       btnW,
       btnH,
@@ -176,6 +173,9 @@ export class SelectScene extends Phaser.Scene {
       TEAM.kolory.drugi,
       TEAM.kolory.ciemny,
       () => this.pickRandom(),
+    );
+    this.makeBarButton(GAME_WIDTH - 8 - btnW / 2, btnY, btnW, btnH, 'GRAJ', TEAM.kolory.akcent, TEAM.kolory.jasny, () =>
+      this.startGame(),
     );
   }
 
