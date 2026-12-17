@@ -1,1 +1,19 @@
-# tornado-pumpfake
+# Tornado Pumpfake
+
+Pixel-art 1v1 basketball pump-fake game for a local team. Built with Phaser 4, Vite and TypeScript.
+
+## Play
+
+- Local: `npm install && npm run dev`
+- Debug overlay: add `?debug=1` to the URL
+- GitHub Pages: https://m-kas.github.io/tornado-pumpfake/
+
+## Scripts
+
+- `npm run dev` — live preview
+- `npm test` — Vitest
+- `npm run build` — production build to `dist/`
+
+## Docs
+
+See `PLAN.md` (full design) and `AGENTS.md` (agent brief). Stage-by-stage work; do not skip ahead.
