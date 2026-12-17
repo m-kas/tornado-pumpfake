@@ -92,6 +92,7 @@ describe('resolveShot', () => {
     const swish = resolveShot({ meter: 0.67, greenWidth }, green.rng);
     expect(green.asked).toEqual([0.95]);
     expect(swish.made).toBe(true);
+    expect(swish.blocked).toBe(false);
     expect(swish.zone).toBe('green');
     expect(swish.kind).toBe('swish');
     expect(swish.points).toBe(CONFIG.points.three + CONFIG.points.swishBonus);
@@ -129,6 +130,49 @@ describe('resolveShot', () => {
     expect(airball.points).toBe(0);
   });
 
+  it('rolls block first on contested shots, then halves make chance', () => {
+    const blocked = chanceStub(true);
+    const blockResult = resolveShot(
+      { meter: 0.67, greenWidth, contested: true, blockChance: 0.5 },
+      blocked.rng,
+    );
+    expect(blocked.asked).toEqual([0.5]);
+    expect(blockResult.blocked).toBe(true);
+    expect(blockResult.made).toBe(false);
+    expect(blockResult.contested).toBe(true);
+
+    // First chance = block miss, second = make at 0.95 * 0.5
+    const asked: number[] = [];
+    let call = 0;
+    const rng = {
+      seed: 1,
+      next: () => 0,
+      int: () => 0,
+      chance: (p: number) => {
+        asked.push(p);
+        call += 1;
+        return call === 2; // miss block, make shot
+      },
+    };
+    const openish = resolveShot(
+      { meter: 0.67, greenWidth, contested: true, blockChance: 0.5 },
+      rng,
+    );
+    expect(asked).toEqual([0.5, 0.475]);
+    expect(openish.blocked).toBe(false);
+    expect(openish.made).toBe(true);
+    expect(openish.makeChance).toBeCloseTo(0.475);
+  });
+
+  it('adds ankle breaker bonus on a made contested-open finish', () => {
+    const green = chanceStub(true);
+    const result = resolveShot({ meter: 0.67, greenWidth, ankleBreaker: true }, green.rng);
+    expect(result.ankleBreaker).toBe(true);
+    expect(result.points).toBe(
+      CONFIG.points.three + CONFIG.points.swishBonus + CONFIG.points.ankleBreakerBonus,
+    );
+  });
+
   it('is deterministic for a fixed seed', () => {
     const a = resolveShot({ meter: 0.2, greenWidth }, createRng(99));
     const b = resolveShot({ meter: 0.2, greenWidth }, createRng(99));
@@ -141,12 +185,29 @@ describe('resolveLayup / streakMultiplier', () => {
     expect(CONFIG.layupMakeChance).toBe(0.9);
 
     const madeRoll = chanceStub(true);
-    expect(resolveLayup(madeRoll.rng)).toEqual({ made: true, points: CONFIG.points.layup });
+    expect(resolveLayup(madeRoll.rng)).toEqual({
+      made: true,
+      points: CONFIG.points.layup,
+      ankleBreaker: false,
+    });
     expect(madeRoll.asked).toEqual([0.9]);
 
     const missedRoll = chanceStub(false);
-    expect(resolveLayup(missedRoll.rng)).toEqual({ made: false, points: 0 });
+    expect(resolveLayup(missedRoll.rng)).toEqual({
+      made: false,
+      points: 0,
+      ankleBreaker: false,
+    });
     expect(missedRoll.asked).toEqual([0.9]);
+  });
+
+  it('adds ankle breaker bonus on a made layup', () => {
+    const madeRoll = chanceStub(true);
+    expect(resolveLayup(madeRoll.rng, CONFIG.layupMakeChance, true)).toEqual({
+      made: true,
+      points: CONFIG.points.layup + CONFIG.points.ankleBreakerBonus,
+      ankleBreaker: true,
+    });
   });
 
   it('scales streak multipliers', () => {

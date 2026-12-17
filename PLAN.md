@@ -62,7 +62,7 @@ Każde posiadanie to krótka zagadka: najpierw stworzyć sobie otwartą pozycję
 | Stan obrońcy | Jak to widać | Shoot | Drive | Fake | Crossover |
 | --- | --- | --- | --- | --- | --- |
 | GOTOWY | Stoi naprzeciw, ugięte nogi, ręce w górze | Kontestowany: blok z szansą wg poziomu, a bez bloku skuteczność × 0,5 | Strata | Nabiera się z szansą wg poziomu i przechodzi w W POWIETRZU. Jeśli nie, nic się nie dzieje | Gracz zmienia stronę, obrońca przechodzi w PRZESUWA SIĘ |
-| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up | Bez efektu | Gracz wraca, obrońca reaguje od nowa, ale szybciej |
+| PRZESUWA SIĘ | Po crossoverze: chwila zawahania (opóźnienie wg poziomu), potem dosuwa się w ok. 0,25 s | OPEN, jeśli puścisz, zanim dojdzie. Potem jak GOTOWY | Udany lay-up | Bez efektu | Jeśli obrońca jeszcze nie ruszył, gracz wraca prosto na niego i obrońca od razu jest GOTOWY. Jeśli już się przesuwa, reaguje od nowa, ale szybciej |
 | W POWIETRZU | Nabrał się na fake i skacze, ok. 0,7 s | OPEN | Udany lay-up | Bez efektu | Kombinacja: obrońca po wylądowaniu przechodzi w ZACHWIANY |
 | WYCHYLONY (od poz. 5) | Zgaduje crossover i pochyla się w drugą stronę, ok. 0,6 s | OPEN | Udany lay-up | Jak GOTOWY | Pułapka: obrońca od razu jest na miejscu, stan GOTOWY |
 | ZACHWIANY | Po kombinacji fake + crossover traci równowagę i siada, ok. 1,2 s | OPEN + bonus ANKLE BREAKER | Udany lay-up + bonus ANKLE BREAKER | Bez efektu | Gracz zmienia stronę, stan trwa dalej |
@@ -88,9 +88,11 @@ Każda ścieżka wraca do stanu GOTOWY. Gracz ma rzucić albo wejść pod kosz, 
 | AIRBALL | Pudło po bardzo wczesnym puszczeniu (pierwsze 30% paska) | Piłka nie dolatuje do kosza |
 | Odbity | Każde inne pudło | Odbicie od obręczy na zewnątrz |
 
-**Informacja o puszczeniu.** Po każdym rzucie nad paskiem pojawia się ZA WCZEŚNIE, IDEALNIE albo ZA PÓŹNO, więc gracz szybko uczy się timingu. Idealne puszczenie zatrzymuje grę na 60 ms i rozświetla pasek. Na poziomie 1, do pierwszego trafienia, widać podpowiedź „Przytrzymaj SHOOT i puść w zielonym”.
+**Informacja o puszczeniu.** Po każdym rzucie nad paskiem pojawia się ZA WCZEŚNIE, IDEALNIE albo ZA PÓŹNO, więc gracz szybko uczy się timingu. Idealne puszczenie zatrzymuje grę na 60 ms i rozświetla pasek. Rodzaj rzutu (SWISH, AIRBALL itd.) i punkty pojawiają się dopiero wtedy, gdy piłka doleci do kosza, żeby nie zdradzać wyniku w trakcie lotu. Na poziomie 1, do pierwszego trafienia, widać podpowiedź „Przytrzymaj SHOOT i puść w zielonym”.
 
 **Reguła powtórek.** Ta sama akcja powtórzona z rzędu działa coraz słabiej. Każdy kolejny fake obniża szansę nabrania się o 25 punktów procentowych, a każdy kolejny crossover skraca opóźnienie obrońcy o 30%. Licznik zeruje się po innej akcji albo w nowym posiadaniu.
+
+**Akcje w trakcie animacji.** Crossover i inne ruchy trwają ułamek sekundy. Akcja naciśnięta najwyżej 150 ms przed końcem animacji wykona się zaraz po niej, a starsza przepada, więc sterowanie na telefonie nie gubi szybkich kliknięć. Podczas ładowania rzutu pozostałe przyciski nie działają: zaczęty rzut to podjęta decyzja.
 
 **Sygnały dla gracza.** Krótkie napisy w stylu arcade: OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH (idealny rzut), FAUL W ATAKU, CZAS! Nad graczem świeci znacznik OPEN zawsze wtedy, gdy rzut nie byłby kontestowany.
 
@@ -307,6 +309,15 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - **Losowość z ziarnem.** Wszystkie losowania idą przez jeden generator z ziarnem w `src/logic/rng.ts`: kilka linii, bez biblioteki. Ziarno widać w trybie debug, a `?seed=123` w adresie powtarza dokładnie tę samą grę, co bardzo ułatwia zgłaszanie błędów. Później ten sam mechanizm pozwoli zrobić wyzwanie dnia.
 - **Czas rzutu z zegara, nie z klatek.** Napełnienie paska liczymy z różnicy czasu między naciśnięciem a puszczeniem przycisku, a nie z sumy czasów klatek. Wynik rzutu nie zależy wtedy od tego, czy telefon ma 30, 60 czy 120 klatek na sekundę. Na wyższych poziomach zielona strefa trwa ok. 40–70 ms, więc to ma znaczenie.
 
+**Fundamenty od etapu 2**
+
+- **Profil obrońcy.** Logika obrońcy dostaje jeden obiekt z wszystkimi czasami i szansami (reakcja, dosunięcie, nabranie się, blok, czasy stanów, kary za powtórki, wychylanie) i nie czyta konfiguracji sama. Dziś profil wynika z poziomu, później ten sam mechanizm obsłuży trenera i ewentualne statystyki zawodników bez zmian w logice.
+- **Losowanie tylko przy decyzjach.** Generator jest używany wyłącznie w chwilach decyzji (fake, rzut, zaplanowanie następnego wychylenia), nigdy co klatkę. Inaczej liczba losowań zależałaby od FPS i to samo ziarno dawałoby różne gry na różnych telefonach, co zepsułoby `?seed=` i wyzwanie dnia. Efekty kosmetyczne (cząsteczki, publiczność) mają osobny generator.
+- **Dziennik posiadania.** Każda akcja gracza i zmiana stanu obrońcy zapisuje się z czasem w `src/logic/possessionLog.ts`. Z dziennika liczą się reguła powtórek, kombinacja fake + crossover, a później „rozgryzł cię” trenera i statystyki. Jedno źródło zamiast kilku osobnych liczników.
+- **Jedna definicja OPEN.** Ta sama funkcja decyduje, czy rzut jest kontestowany, i czy świeci się znacznik OPEN. Znacznik nigdy nie może obiecać czegoś innego, niż policzy logika. Stan obrońcy liczymy na chwilę puszczenia przycisku.
+- **Jeden zegar gry.** Wszystkie czasy logiki pochodzą z własnego zegara w src/logic/gameClock.ts, a nie z zegara sceny Phasera (this.time.now liczy czas rzeczywisty i nie zwalnia ani nie staje razem z grą) ani z `Date.now()` czy `performance.now()`. Zegar rośnie o czas klatki pomnożony przez tempo gry, stoi w pauzie, a między klatkami dolicza czas od ostatniej klatki, żeby moment puszczenia rzutu był dokładny. Dzięki temu pauza i zwolnione tempo działają bez poprawiania logiki.
+- **Zapis danych z wersją (od etapu 3).** Wszystkie odczyty i zapisy `localStorage` idą przez jeden moduł z kluczami z wersją (np. `tpf.v1.rekordy`) i wartościami domyślnymi. Gdy później zmieni się struktura rekordów, stare dane nie zepsują gry.
+
 **Struktura repozytorium**
 
 ```text
@@ -363,7 +374,7 @@ Pełna specyfikacja gry jest w pliku PLAN.md. Trzymaj się jej zasad i wartości
 
 ## Etapy pracy
 
-Etapy 0–3 dają grywalną wersję na prostokątach w około 3,5–4 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
+Etapy 0–3 dają grywalną wersję na prostokątach w około 4–4,5 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
 
 ### Etap 0 · Projekt, publikacja i sterowanie (ok. 45 min)
 
@@ -398,11 +409,11 @@ Cel: da się rzucać do kosza bez obrońcy, z paskiem, punktami i zegarem akcji.
 
 ```text
 ETAP 1: rzut, kosz i poziom 1 bez obrońcy. Trzymaj się sekcji „Zasady gry” i „Progresja i punktacja”.
-1. Pasek rzutu nad graczem: od shootStart rośnie przez CONFIG.shotMeterMs (600 ms). Napełnienie licz z różnicy czasu między znacznikami shootStart i shootRelease, nie z sumy delta klatek. Strefy: zielona (szerokość wg poziomu), żółta po obu stronach zielonej, reszta czerwona. Kolory stref i znacznika OPEN są stałe (grupa `gra` w team.ts) i etap 5 ich nie zmienia. Dojście do końca paska to słaby rzut: po 150 ms pasek oddaje się sam w strefie czerwonej.
+1. Pasek rzutu nad graczem: od shootStart rośnie przez CONFIG.shotMeterMs (600 ms). Strefy: zielona (szerokość wg poziomu), żółta po obu stronach zielonej, reszta czerwona. Dojście do końca paska = słaby rzut.
 2. Rozstrzygnięcie przy shootRelease: zielona 95%, żółta 70%, reszta 25% (wartości w CONFIG).
 3. Lot piłki po łuku jako tween Phasera (bez silnika fizyki), z cieniem piłki na parkiecie. Osobna animacja dla każdego rodzaju rzutu: SWISH, z obręczy, wykręcony, AIRBALL, odbity.
 4. Zegar akcji 8 s w HUD, przez ostatnie 3 s pulsuje na czerwono. Po koszu, pudle albo końcu zegara zaczyna się nowe posiadanie, gracz na losowej stronie.
-5. HUD: punkty, życia jako 3 małe serduszka, poziom, zegar akcji, seria.
+5. HUD: punkty, życia (3), poziom, zegar akcji, seria.
 6. Poziom 1: bez obrońcy, pomyłki nie zabierają żyć, 3 trafienia = przejście dalej (na razie tylko napis „POZIOM 2”).
 7. Drive na poziomie 1: lay-up za 2 pkt z 90% skuteczności.
 8. resolveShot() zwraca nie tylko trafiony/pudło, ale też jakość puszczenia (za wcześnie, idealnie, za późno) i rodzaj rzutu według tabeli „Rodzaje rzutów” w PLAN.md.
@@ -419,7 +430,7 @@ Gotowe, gdy:
 - [ ] Po 3 trafieniach pojawia się napis o kolejnym poziomie.
 - [ ] Ten sam ?seed= w adresie daje za każdym razem tę samą grę.
 
-### Etap 2 · Obrońca i cztery akcje (ok. 60 min, najważniejszy)
+### Etap 2 · Obrońca i cztery akcje (ok. 90 min, najważniejszy)
 
 Cel: pojedynek, w którym liczą się decyzje. Ten etap decyduje, czy gra jest fajna.
 
@@ -428,13 +439,21 @@ ETAP 2: obrońca i cztery akcje. To serce gry: trzymaj się dokładnie macierzy 
 1. Obrońca jako maszyna stanów: GOTOWY, PRZESUWA_SIE, W_POWIETRZU, ZACHWIANY (stan WYCHYLONY dojdzie w etapie 3). Czasy i szanse z CONFIG, na razie wartości z poziomu 2.
 2. Fake: losuje, czy obrońca się nabierze. Sukces = W_POWIETRZU na 0,7 s.
 3. Crossover: gracz zmienia stronę (animacja 0,3 s). Obrońca czeka opóźnienie reakcji, potem dosuwa się w 0,25 s.
-4. Drive: udany lay-up, gdy obrońca nie jest GOTOWY naprzeciw gracza. W przeciwnym razie strata (FAUL W ATAKU).
+4. Drive: udany lay-up, gdy obrońca nie jest GOTOWY naprzeciw gracza. W przeciwnym razie strata (FAUL W ATAKU). Krótka animacja wejścia (ok. 0,4 s): gracz wbiega pod kosz i odkłada piłkę, a przy stracie zderza się z obrońcą.
 5. Shoot: rozszerz resolveShot(). Stan obrońcy sprawdzaj przy puszczeniu. Rzut kontestowany = najpierw losowanie bloku, potem skuteczność x0,5. Przy kontestowanym rzucie obrońca wyskakuje do bloku.
 6. Kombinacja: crossover, gdy obrońca jest W_POWIETRZU, daje ZACHWIANY na 1,2 s i bonus ANKLE BREAKER.
 7. Reguła powtórek: każdy kolejny fake z rzędu obniża szansę nabrania się o 25 pkt proc., każdy kolejny crossover skraca opóźnienie o 30%. Zerowanie po innej akcji albo w nowym posiadaniu.
 8. Sygnały: znacznik OPEN nad graczem, gdy rzut nie byłby kontestowany, oraz napisy OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH, FAUL W ATAKU, CZAS!
 9. Tryb debug: stan obrońcy, czas do końca stanu, szansa bloku i nabrania się, liczniki powtórek.
 10. Logika obrońcy w src/logic/defender.ts, bez importów z Phasera. Każda komórka macierzy decyzji i reguła powtórek mają test w Vitest.
+11. Profil obrońcy: logika dostaje obiekt DefenderProfile ze wszystkimi czasami i szansami (reakcja, dosunięcie, nabranie się, blok, czasy stanów, kary za powtórki, wychylanie) i nie czyta CONFIG sama. Na razie profil liczy funkcja z poziomu.
+12. Determinizm: losuj tylko w chwilach decyzji (fake, rzut, zaplanowanie następnego zdarzenia), nigdy co klatkę. Zaplanowane zdarzenia zapisuj jako znaczniki czasu. Efekty kosmetyczne dostają osobny generator. Test: ta sama sekwencja akcji i to samo ziarno dają ten sam wynik przy symulowanych 30 i 120 FPS.
+13. Dziennik posiadania w src/logic/possessionLog.ts: każda akcja i zmiana stanu obrońcy z czasem. Reguła powtórek i kombinacja fake + crossover liczą się z dziennika. Funkcja scoringMethod(log) zwraca sposób zdobycia punktów (akcja otwierająca + kończąca), na razie tylko z testem.
+14. Jedna funkcja isOpen(stan obrońcy, czas) używana i przez znacznik OPEN, i przez resolveShot. Stan obrońcy przy rzucie liczony na chwilę puszczenia.
+15. Bufor wejścia 150 ms: akcja naciśnięta tuż przed końcem animacji wykonuje się po niej, starsza przepada. Podczas ładowania rzutu pozostałe przyciski są ignorowane.
+16. Nowe zdarzenia w events.ts: defenderStateChanged, fakeBitten, crossover, blocked, ankleBreaker, turnover.
+17. ANKLE BREAKER: 0,5 s zwolnionego tempa (ok. 30% prędkości) przez gameClock i this.tweens.timeScale; czas trwania liczony w czasie rzeczywistym.
+Wszystkie czasy logiki bierz z własnego zegara gry (src/logic/gameClock.ts), nie z this.time.now ani Date.now().
 Grafika nadal może być z prostokątów, ale każdy stan obrońcy musi się różnić kolorem albo kształtem.
 ```
 
@@ -445,18 +464,20 @@ Gotowe, gdy:
 - [ ] Rzut i drive prosto w GOTOWEGO obrońcę prawie zawsze kończą się źle.
 - [ ] Ktoś, kto nie widział kodu, po minucie rozumie, kiedy jest OPEN.
 
-### Etap 3 · Poziomy, punktacja i koniec gry (ok. 45 min)
+### Etap 3 · Poziomy, punktacja i koniec gry (ok. 60 min)
 
 Cel: pełna runda od poziomu 1 do utraty żyć, z rekordem. Po tym etapie gra nadaje się do pierwszego testu z drużyną.
 
 ```text
 ETAP 3: poziomy, punktacja i koniec gry według sekcji „Progresja i punktacja”.
-1. Tabela poziomów 1–5 w src/config.ts, czytana wyłącznie przez levelConfig(level), oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
+1. Tabela poziomów 1–5 w src/config.ts (CONFIG.levels) oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
 2. Co 3 trafienia: baner LEVEL_UP na 1,5 s („POZIOM 3”) i nowe parametry obrońcy.
 3. Stan WYCHYLONY od poziomu 5: mniej więcej co 2–3 s, z szansą 30%, na 0,6 s. Crossover w tym stanie to pułapka (obrońca od razu GOTOWY), a shoot i drive są OPEN.
 4. Punkty: 3 za rzut, 2 za lay-up, +1 za SWISH, +2 za ANKLE BREAKER, mnożnik serii x1/x2/x3 (progi: 3 i 6 trafień z rzędu), seria zeruje się po stracie życia. Bonusy: BUZZER BEATER (+1 pkt za trafienie z rzutu puszczonego w ostatniej sekundzie zegara) i MONEY BALL (losowo ok. co 5. posiadanie, piłka w innym kolorze, punkty x2). Kolejność: (punkty + bonusy) x mnożnik serii x MONEY BALL.
 5. Życia: 3. Zabiera je pudło, blok, faul w ataku i koniec zegara, ale nie na poziomie 1.
 6. GAME_OVER: wynik, najwyższy poziom, najdłuższa seria, skuteczność rzutów (liczona ze zdarzeń gry), rekord z localStorage i przycisk „Zagraj jeszcze raz”.
+7. Zapis danych przez jeden moduł src/storage.ts: klucze z wersją (np. tpf.v1.rekordy), odczyt w try/catch (tryb prywatny Safari), wartości domyślne przy braku albo uszkodzeniu danych.
+8. Skrypt npm run balance: symulacja 1000 posiadań na każdy poziom 2–6 dla kilku prostych strategii (od razu rzut, crossover + rzut, fake + drive, fake + crossover + rzut, losowa). Bot puszcza rzut w zielonym w 60% prób, w żółtym w 30%, w czerwonym w 10%. Skrypt wypisuje tabelę skuteczności. Test w Vitest: na każdym poziomie żadna strategia nie przekracza 85%, a co najmniej jedna strategia ze zwodem przekracza 40%.
 ```
 
 Gotowe, gdy:
@@ -646,6 +667,7 @@ Najwięcej czasu oszczędza dyscyplina: jeden etap na sesję, kopia przed każdy
 **Pomysły na później**
 
 - Wyzwanie dnia: cała drużyna gra danego dnia z tym samym ziarnem losowości, czyli z tą samą kolejnością obrońców i MONEY BALLi. Wyniki da się wtedy uczciwie porównać bez serwera.
+- Hasła zawodników w dymkach: obrońca po bloku albo zawodnik po ANKLE BREAKER rzuca swoje hasło z szatni (opcjonalne pole w ROSTER). Wystarczy nasłuchiwać zdarzeń blocked i ankleBreaker.
 - Tablica drużyny bez backendu: wyniki spływają na grupę przyciskiem UDOSTĘPNIJ, a raz w tygodniu ktoś wpisuje top 10 do kodu i wgrywa nową wersję.
 - Statystyki zawodników, np. lepszy rzut za 3 dla strzelca. W wersji 1 postacie różnią się tylko wyglądem.
 - Tryb „60 sekund” jako alternatywa dla trybu na życia.

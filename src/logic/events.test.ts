@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GAME_EVENT_NAMES, GameEvent } from './events';
 
 describe('GameEvent', () => {
-  it('lists the stage-1 event names', () => {
+  it('lists stage-1 and stage-2 event names', () => {
     expect(GAME_EVENT_NAMES).toEqual(
       expect.arrayContaining([
         GameEvent.PossessionStart,
@@ -11,8 +11,14 @@ describe('GameEvent', () => {
         GameEvent.ShotResolved,
         GameEvent.PossessionEnd,
         GameEvent.ShotClockLow,
+        GameEvent.DefenderStateChanged,
+        GameEvent.FakeBitten,
+        GameEvent.Crossover,
+        GameEvent.Blocked,
+        GameEvent.AnkleBreaker,
+        GameEvent.Turnover,
       ]),
     );
-    expect(GAME_EVENT_NAMES).toHaveLength(6);
+    expect(GAME_EVENT_NAMES).toHaveLength(12);
   });
 });

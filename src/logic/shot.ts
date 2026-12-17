@@ -12,16 +12,25 @@ export type ShotInput = {
   greenStart?: number;
   yellowBand?: number;
   airballBefore?: number;
+  /** When true, roll block first, then make chance × contestMakeFactor. */
+  contested?: boolean;
+  blockChance?: number;
+  contestMakeFactor?: number;
+  /** ZACHWIANY finish — adds ANKLE BREAKER bonus on a make. */
+  ankleBreaker?: boolean;
 };
 
 export type ShotResult = {
   made: boolean;
+  blocked: boolean;
+  contested: boolean;
   zone: MeterZone;
   quality: ReleaseQuality;
   kind: ShotKind;
   makeChance: number;
   points: number;
   swishBonus: boolean;
+  ankleBreaker: boolean;
 };
 
 /** Fill 0–1 from shootStart/shootRelease timestamps, not summed frame deltas. */
@@ -92,24 +101,64 @@ export function resolveShot(input: ShotInput, rng: Rng): ShotResult {
   const greenStart = input.greenStart ?? CONFIG.shotZones.greenStart;
   const yellowBand = input.yellowBand ?? CONFIG.shotZones.yellowBand;
   const airballBefore = input.airballBefore ?? CONFIG.shotZones.airballBefore;
+  const contested = Boolean(input.contested);
+  const ankleBreakerWanted = Boolean(input.ankleBreaker);
 
   const zone = meterZone(meter, input.greenWidth, greenStart, yellowBand);
   const quality = releaseQuality(meter, input.greenWidth, greenStart);
-  const makeChance = makeChanceForZone(zone);
-  const made = rng.chance(makeChance);
-  const kind = classifyShotKind(made, zone, meter, airballBefore);
-  const swishBonus = made && kind === 'swish';
-  const points = made ? CONFIG.points.three + (swishBonus ? CONFIG.points.swishBonus : 0) : 0;
+  let makeChance = makeChanceForZone(zone);
 
-  return { made, zone, quality, kind, makeChance, points, swishBonus };
+  let blocked = false;
+  if (contested) {
+    const blockChance = input.blockChance ?? 0;
+    blocked = rng.chance(blockChance);
+    if (!blocked) {
+      const factor = input.contestMakeFactor ?? CONFIG.contestMakeFactor;
+      makeChance *= factor;
+    }
+  }
+
+  const made = blocked ? false : rng.chance(makeChance);
+  const kind = blocked ? 'bounce_out' : classifyShotKind(made, zone, meter, airballBefore);
+  const swishBonus = made && kind === 'swish';
+  const ankleBreaker = made && ankleBreakerWanted;
+  let points = 0;
+  if (made) {
+    points = CONFIG.points.three;
+    if (swishBonus) points += CONFIG.points.swishBonus;
+    if (ankleBreaker) points += CONFIG.points.ankleBreakerBonus;
+  }
+
+  return {
+    made,
+    blocked,
+    contested,
+    zone,
+    quality,
+    kind,
+    makeChance: blocked ? 0 : makeChance,
+    points,
+    swishBonus,
+    ankleBreaker,
+  };
 }
 
-export function resolveLayup(rng: Rng, makeChance = CONFIG.layupMakeChance): {
+export function resolveLayup(
+  rng: Rng,
+  makeChance = CONFIG.layupMakeChance,
+  ankleBreaker = false,
+): {
   made: boolean;
   points: number;
+  ankleBreaker: boolean;
 } {
   const made = rng.chance(makeChance);
-  return { made, points: made ? CONFIG.points.layup : 0 };
+  let points = 0;
+  if (made) {
+    points = CONFIG.points.layup;
+    if (ankleBreaker) points += CONFIG.points.ankleBreakerBonus;
+  }
+  return { made, points, ankleBreaker: made && ankleBreaker };
 }
 
 export function streakMultiplier(streak: number): number {

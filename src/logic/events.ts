@@ -7,6 +7,12 @@ export const GameEvent = {
   ShotResolved: 'shotResolved',
   PossessionEnd: 'possessionEnd',
   ShotClockLow: 'shotClockLow',
+  DefenderStateChanged: 'defenderStateChanged',
+  FakeBitten: 'fakeBitten',
+  Crossover: 'crossover',
+  Blocked: 'blocked',
+  AnkleBreaker: 'ankleBreaker',
+  Turnover: 'turnover',
 } as const;
 
 export type GameEventName = (typeof GameEvent)[keyof typeof GameEvent];
