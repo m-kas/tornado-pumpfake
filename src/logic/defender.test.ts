@@ -326,6 +326,38 @@ describe('determinism across simulated FPS', () => {
     expect(run(1000 / 30)).toContain('state:ZACHWIANY');
     expect(run(1000 / 30)).toContain('open:true');
   });
+
+  it('lean start is identical at 30 and 120 FPS when based on nextLeanAt', () => {
+    const run = (frameMs: number) => {
+      const log = createPossessionLog();
+      let snap = createDefender(leanProfile, 'left', 0, log);
+      // Force a known schedule — start/end must use 2500, not the detecting frame.
+      snap = { ...snap, nextLeanAt: 2500 };
+      const events: string[] = [];
+
+      for (let t = frameMs; t <= 4000; t += frameMs) {
+        snap = tickDefender(snap, leanProfile, t, log).snapshot;
+        if (snap.state === 'GOTOWY' && t >= snap.nextLeanAt) {
+          const lean = tryLean(snap, leanProfile, t, log, stubChance(true));
+          snap = lean.snapshot;
+          if (lean.started) {
+            events.push(`lean:${snap.stateEndsAt}|next:${snap.nextLeanAt}|frame:${t}`);
+            break;
+          }
+        }
+      }
+      return events.join('|');
+    };
+
+    const at30 = run(1000 / 30);
+    const at120 = run(1000 / 120);
+    // Ends at leanAt+leanMs (2500+600), not detecting-frame+600.
+    expect(at30).toMatch(/^lean:3100\|next:5100\|frame:/);
+    expect(at120).toMatch(/^lean:3100\|next:5100\|frame:/);
+    // Detecting frames differ by FPS, but scheduled times must match.
+    const stripFrame = (s: string) => s.replace(/frame:[\d.]+/, 'frame:?');
+    expect(stripFrame(at30)).toBe(stripFrame(at120));
+  });
 });
 
 describe('WYCHYLONY', () => {

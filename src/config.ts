@@ -95,6 +95,16 @@ export const CONFIG = {
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
   levelBannerMs: 1500,
+  /** Quiet gap after a possession before the next tip-off. */
+  possessionRestartMs: 200,
+  /** Approximate ball-flight durations (must match visual tweens). */
+  ballFlightMs: {
+    swish: 600,
+    rim_in: 680,
+    rim_out: 800,
+    airball: 540,
+    bounce_out: 760,
+  },
   /** Roughly every fifth possession. */
   moneyBallChance: 0.2,
   /** Restore one life when streak reaches this (0 = off). Cap at CONFIG.lives. */

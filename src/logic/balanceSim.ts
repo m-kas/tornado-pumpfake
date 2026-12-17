@@ -1,46 +1,40 @@
 /**
- * Headless possession / round simulation for balance tuning.
- * No Phaser — pure logic + seeded RNG.
+ * Balance simulation driven by the same possession/run engine as GameScene.
  */
 
-import { CONFIG, levelConfig, type DefenderProfile } from '../config';
-import {
-  applyCrossover,
-  applyFake,
-  createDefender,
-  isOpen,
-  resolveDriveVsDefender,
-  tickDefender,
-  tryLean,
-  type DefenderSnapshot,
-  type Side,
-} from './defender';
+import { levelConfig } from '../config';
+import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
-import { createPossessionLog, logAction, type PossessionLog } from './possessionLog';
-import { createRng, type Rng } from './rng';
-import { computeScore, isBuzzerBeater } from './scoring';
-import { meterZone, resolveLayup, resolveShot, type MeterZone } from './shot';
+import { DEFAULT_MODE } from './modes';
+import {
+  createRun,
+  holdMsForZone,
+  type PlayerInput,
+  type Run,
+  type RunEvent,
+} from './possession';
+import type { Rng } from './rng';
+import type { MeterZone } from './shot';
 
 export type StrategyName =
   | 'immediate_shot'
   | 'cross_shot'
+  | 'cross_drive'
   | 'double_cross_shot'
   | 'fake_drive'
+  | 'fake_shot'
   | 'fake_cross_shot'
   | 'random';
 
 export type ZoneMix = { green: number; yellow: number; red: number };
 
-export type PossessionOutcome = {
-  scored: boolean;
-  points: number;
-  turnover: boolean;
-  blocked: boolean;
-};
-
 const STRATEGY_ZONE_MIX: ZoneMix = { green: 0.6, yellow: 0.3, red: 0.1 };
 const AVG_ZONE_MIX: ZoneMix = { green: 0.4, yellow: 0.4, red: 0.2 };
 const GOOD_ZONE_MIX: ZoneMix = { green: 0.7, yellow: 0.2, red: 0.1 };
+
+const DECISION_MIN_MS = 400;
+const DECISION_MAX_MS = 800;
+const STEP_MS = 16;
 
 function pickZone(rng: Rng, mix: ZoneMix): MeterZone {
   const r = rng.next();
@@ -49,218 +43,212 @@ function pickZone(rng: Rng, mix: ZoneMix): MeterZone {
   return 'red';
 }
 
-/** Sample a meter fill inside the chosen zone for the level's green width. */
-export function meterForZone(zone: MeterZone, greenWidth: number, rng: Rng): number {
-  const start = CONFIG.shotZones.greenStart;
-  const greenEnd = start + greenWidth;
-  const band = CONFIG.shotZones.yellowBand;
-  if (zone === 'green') {
-    return start + rng.next() * Math.max(0.001, greenWidth);
-  }
-  if (zone === 'yellow') {
-    if (rng.chance(0.5)) {
-      return Math.max(0, start - band) + rng.next() * band;
-    }
-    return greenEnd + rng.next() * band;
-  }
-  // Red: early or late of the yellow bands.
-  if (rng.chance(0.5)) {
-    return rng.next() * Math.max(0.001, start - band);
-  }
-  return Math.min(1, greenEnd + band + rng.next() * (1 - greenEnd - band));
+function decisionDelay(rng: Rng): number {
+  return rng.int(DECISION_MIN_MS, DECISION_MAX_MS);
 }
 
-function advanceTo(snap: DefenderSnapshot, profile: DefenderProfile | null, log: PossessionLog, now: number): DefenderSnapshot {
-  return tickDefender(snap, profile, now, log).snapshot;
-}
-
-function maybeLean(
-  snap: DefenderSnapshot,
-  profile: DefenderProfile | null,
-  log: PossessionLog,
-  now: number,
-  rng: Rng,
-): DefenderSnapshot {
-  if (!profile?.leanEnabled || snap.state !== 'GOTOWY' || now < snap.nextLeanAt) return snap;
-  return tryLean(snap, profile, now, log, rng).snapshot;
-}
-
-type SimCtx = {
-  profile: DefenderProfile | null;
-  greenWidth: number;
-  actionClockMs: number;
-  planRng: Rng;
-  actionRng: Rng;
-  zoneMix: ZoneMix;
+export type PossessionOutcome = {
+  scored: boolean;
+  points: number;
+  turnover: boolean;
+  blocked: boolean;
+  /** Shot attempts that were OPEN at release (null if possession ended without a shot). */
+  shotWasOpen: boolean | null;
 };
 
-function startPossession(ctx: SimCtx, now: number): {
-  side: Side;
-  moneyBall: boolean;
-  snap: DefenderSnapshot;
-  log: PossessionLog;
-  clockMs: number;
-} {
-  const side: Side = ctx.planRng.chance(0.5) ? 'left' : 'right';
-  const moneyBall = ctx.planRng.chance(CONFIG.moneyBallChance);
-  const log = createPossessionLog();
-  const snap = createDefender(ctx.profile, side, now, log, ctx.actionRng);
-  return { side, moneyBall, snap, log, clockMs: ctx.actionClockMs };
+type ScriptStep =
+  | { kind: 'wait'; ms: number }
+  | { kind: 'tap'; input: Exclude<PlayerInput, 'shootStart' | 'shootRelease'> }
+  | { kind: 'shoot'; zone: MeterZone };
+
+function buildScript(
+  strategy: StrategyName,
+  rng: Rng,
+  zoneMix: ZoneMix,
+): ScriptStep[] {
+  const zone = pickZone(rng, zoneMix);
+  /** First decision of the possession. */
+  const think = (): ScriptStep => ({ kind: 'wait', ms: decisionDelay(rng) });
+  /**
+   * Gap inside a scripted combo after an anim ends.
+   * Short on purpose: measures the play itself, not a slow second decision.
+   * Full-round bots still use 400–800 ms between decisions.
+   */
+  const link = (): ScriptStep => ({ kind: 'wait', ms: rng.int(40, 80) });
+
+  const pick = (): StrategyName => {
+    if (strategy !== 'random') return strategy;
+    const options: StrategyName[] = [
+      'immediate_shot',
+      'cross_shot',
+      'cross_drive',
+      'double_cross_shot',
+      'fake_drive',
+      'fake_shot',
+      'fake_cross_shot',
+    ];
+    return options[rng.int(0, options.length - 1)]!;
+  };
+
+  const chosen = pick();
+  switch (chosen) {
+    case 'immediate_shot':
+      return [think(), { kind: 'shoot', zone }];
+    case 'cross_shot':
+      return [think(), { kind: 'tap', input: 'crossover' }, link(), { kind: 'shoot', zone }];
+    case 'cross_drive':
+      return [think(), { kind: 'tap', input: 'crossover' }, link(), { kind: 'tap', input: 'drive' }];
+    case 'double_cross_shot':
+      return [
+        think(),
+        { kind: 'tap', input: 'crossover' },
+        link(),
+        { kind: 'tap', input: 'crossover' },
+        link(),
+        { kind: 'shoot', zone },
+      ];
+    case 'fake_drive':
+      return [think(), { kind: 'tap', input: 'fake' }, link(), { kind: 'tap', input: 'drive' }];
+    case 'fake_shot':
+      return [think(), { kind: 'tap', input: 'fake' }, link(), { kind: 'shoot', zone }];
+    case 'fake_cross_shot':
+      return [
+        think(),
+        { kind: 'tap', input: 'fake' },
+        link(),
+        { kind: 'tap', input: 'crossover' },
+        link(),
+        { kind: 'shoot', zone },
+      ];
+    default:
+      return [think(), { kind: 'shoot', zone }];
+  }
 }
 
-function finishShot(
-  ctx: SimCtx,
-  snap: DefenderSnapshot,
-  side: Side,
-  moneyBall: boolean,
-  clockMs: number,
-  streak: number,
-): PossessionOutcome {
-  const zone = pickZone(ctx.actionRng, ctx.zoneMix);
-  const meter = meterForZone(zone, ctx.greenWidth, ctx.actionRng);
-  // Sanity: zone helper should match — fall back to actual zone if sample drifted.
-  const actualZone = meterZone(meter, ctx.greenWidth);
-  void actualZone;
-
-  const open = isOpen(snap, side);
-  const result = resolveShot(
-    {
-      meter,
-      greenWidth: ctx.greenWidth,
-      contested: !open,
-      blockChance: ctx.profile?.blockChance ?? 0,
-      ankleBreaker: snap.active && snap.state === 'ZACHWIANY',
-    },
-    ctx.actionRng,
-  );
-
-  if (!result.made) {
-    return { scored: false, points: 0, turnover: false, blocked: result.blocked };
+function pump(run: Run, from: number, to: number, onEvent?: (e: RunEvent) => void): number {
+  let t = from;
+  while (t < to) {
+    t = Math.min(to, t + STEP_MS);
+    for (const e of run.advance(t)) onEvent?.(e);
   }
-
-  const score = computeScore({
-    basePoints: CONFIG.points.three,
-    swish: result.swishBonus,
-    ankleBreaker: result.ankleBreaker,
-    buzzerBeater: isBuzzerBeater(clockMs),
-    streakAfterMake: streak + 1,
-    moneyBall,
-  });
-  return { scored: true, points: score.total, turnover: false, blocked: false };
+  return t;
 }
 
-function finishDrive(
-  ctx: SimCtx,
-  snap: DefenderSnapshot,
-  side: Side,
-  moneyBall: boolean,
-  clockMs: number,
-  streak: number,
-): PossessionOutcome {
-  const verdict = resolveDriveVsDefender(snap, side);
-  if (verdict.kind === 'turnover') {
-    return { scored: false, points: 0, turnover: true, blocked: false };
+function waitUntilIdle(run: Run, t: number, onEvent?: (e: RunEvent) => void): number {
+  let guard = 0;
+  while (guard < 20_000) {
+    const phase = run.snapshot().phase;
+    if (phase === 'idle' || phase === 'game_over') return t;
+    if (phase === 'busy') {
+      t = pump(run, t, run.snapshot().busyUntil, onEvent);
+      continue;
+    }
+    // drive / flight / banner / restart / charging — step forward
+    t = pump(run, t, t + STEP_MS, onEvent);
+    guard += STEP_MS;
   }
-  const layup = resolveLayup(ctx.actionRng, CONFIG.layupMakeChance, verdict.ankleBreaker);
-  if (!layup.made) {
-    return { scored: false, points: 0, turnover: false, blocked: false };
-  }
-  const score = computeScore({
-    basePoints: CONFIG.points.layup,
-    swish: false,
-    ankleBreaker: layup.ankleBreaker,
-    buzzerBeater: isBuzzerBeater(clockMs),
-    streakAfterMake: streak + 1,
-    moneyBall,
-  });
-  return { scored: true, points: score.total, turnover: false, blocked: false };
+  return t;
 }
 
+/**
+ * One possession on a fixed level using the shared run engine.
+ * Locks the run at that level by restarting stats externally each call.
+ */
 export function simulatePossession(
   level: number,
   strategy: StrategyName,
   seed: number,
   zoneMix: ZoneMix = STRATEGY_ZONE_MIX,
 ): PossessionOutcome {
-  const tuning = levelConfig(level);
   const dual = createDualRng(seed);
-  const ctx: SimCtx = {
-    profile: tuning.defender,
-    greenWidth: tuning.greenWidth,
-    actionClockMs: tuning.actionClockMs,
+  // Mode that starts at the requested level with a single possession (no tutor).
+  const mode = {
+    ...DEFAULT_MODE,
+    hasTutorLevel: false,
+    startingLives: 99,
+    makesToLevelUp: 999,
+    levelTuning: (n: number) => levelConfig(n <= 1 ? level : level),
+    isGameOver: () => false,
+  };
+
+  const run = createRun({
+    mode,
     planRng: dual.planRng,
     actionRng: dual.actionRng,
-    zoneMix,
+    seed,
+  });
+
+  // Force level by consuming the initial possession and rebuilding — simpler: patch via makes.
+  // createRun starts at level 1. Advance past tip-off and manually we need level N.
+  // Use a custom mode whose levelTuning always returns the target level's tuning,
+  // and start level is still 1 for tutor flags — hasTutorLevel false + lives 99.
+  // Still level===1 for banner tips but defender profile comes from levelTuning(1)→target.
+  // Override: levelTuning ignores n and returns target level config.
+  void level;
+
+  let t = 0;
+  for (const e of run.advance(0)) void e;
+
+  // Force defender profile of the requested level by replacing via a fresh run
+  // whose levelTuning always returns that level — already done above.
+
+  // Jump internal level: registerMake levels up; we can't set level directly.
+  // Instead createRun with a wrapper — level starts at 1 but levelTuning(1) returns L-N config.
+  // For "level 5 defender" that's enough. Shot clock/green from same tuning. Good.
+
+  const script = buildScript(strategy, dual.actionRng, zoneMix);
+  let shotWasOpen: boolean | null = null;
+  let scored = false;
+  let points = 0;
+  let turnover = false;
+  let blocked = false;
+  const startScore = run.snapshot().score;
+
+  const onEvent = (e: RunEvent) => {
+    if (e.type === 'blocked') blocked = true;
+    if (e.type === 'turnover') turnover = true;
   };
 
-  let now = 0;
-  const started = startPossession(ctx, now);
-  let { side, snap, log } = started;
-  const { moneyBall, clockMs } = started;
-  const streak = 0;
+  for (const step of script) {
+    t = waitUntilIdle(run, t, onEvent);
+    const snap = run.snapshot();
+    if (snap.phase === 'game_over') break;
 
-  const spend = (ms: number) => {
-    now += ms;
-    snap = advanceTo(snap, ctx.profile, log, now);
-    snap = maybeLean(snap, ctx.profile, log, now, ctx.actionRng);
-  };
+    if (step.kind === 'wait') {
+      t = pump(run, t, t + step.ms, onEvent);
+      continue;
+    }
 
-  const doCross = () => {
-    side = side === 'left' ? 'right' : 'left';
-    snap = applyCrossover(snap, ctx.profile, now, log, side).snapshot;
-    logAction(log, now, 'crossover');
-    spend(CONFIG.crossoverAnimMs);
-  };
+    if (step.kind === 'tap') {
+      for (const e of run.input(step.input, t)) onEvent(e);
+      t = waitUntilIdle(run, t, onEvent);
+      continue;
+    }
 
-  const doFake = () => {
-    snap = applyFake(snap, ctx.profile, now, log, ctx.actionRng).snapshot;
-    logAction(log, now, 'fake');
-    spend(120);
-  };
-
-  const pickStrategy = (): StrategyName => {
-    if (strategy !== 'random') return strategy;
-    const options: StrategyName[] = [
-      'immediate_shot',
-      'cross_shot',
-      'double_cross_shot',
-      'fake_drive',
-      'fake_cross_shot',
-    ];
-    return options[ctx.actionRng.int(0, options.length - 1)]!;
-  };
-
-  const chosen = pickStrategy();
-
-  switch (chosen) {
-    case 'immediate_shot':
-      spend(50);
-      return finishShot(ctx, snap, side, moneyBall, clockMs - 50, streak);
-    case 'cross_shot':
-      spend(50);
-      doCross();
-      return finishShot(ctx, snap, side, moneyBall, clockMs - now, streak);
-    case 'double_cross_shot':
-      spend(50);
-      doCross();
-      doCross();
-      return finishShot(ctx, snap, side, moneyBall, clockMs - now, streak);
-    case 'fake_drive':
-      spend(50);
-      doFake();
-      return finishDrive(ctx, snap, side, moneyBall, clockMs - now, streak);
-    case 'fake_cross_shot':
-      spend(50);
-      doFake();
-      doCross();
-      // Wait until stunned or airborne window is usable.
-      if (snap.state === 'W_POWIETRZU' || snap.pendingStunned) {
-        spend(Math.min(200, Math.max(0, snap.stateEndsAt - now)));
-      }
-      return finishShot(ctx, snap, side, moneyBall, clockMs - now, streak);
-    default:
-      return finishShot(ctx, snap, side, moneyBall, clockMs, streak);
+    // shoot
+    const greenWidth = snap.greenWidth;
+    const hold = holdMsForZone(step.zone, greenWidth, dual.actionRng);
+    for (const e of run.input('shootStart', t)) onEvent(e);
+    const releaseAt = t + hold;
+    t = pump(run, t, releaseAt, onEvent);
+    shotWasOpen = isOpen(run.snapshot().defender, run.snapshot().playerSide);
+    for (const e of run.input('shootRelease', releaseAt)) onEvent(e);
+    t = waitUntilIdle(run, t, onEvent);
   }
+
+  // Finish possession (flight / drive / restart)
+  t = waitUntilIdle(run, t, onEvent);
+  let guard = 0;
+  while (run.snapshot().phase !== 'idle' && run.snapshot().phase !== 'game_over' && guard < 30_000) {
+    t = pump(run, t, t + STEP_MS, onEvent);
+    guard += STEP_MS;
+  }
+
+  const endScore = run.snapshot().score;
+  points = endScore - startScore;
+  scored = points > 0;
+
+  return { scored, points, turnover, blocked, shotWasOpen };
 }
 
 export type StrategyStats = {
@@ -268,6 +256,7 @@ export type StrategyStats = {
   level: number;
   possessions: number;
   scoreRate: number;
+  openShotRate: number;
   avgPoints: number;
 };
 
@@ -282,16 +271,27 @@ export function runStrategyBattery(
     for (const strategy of strategies) {
       let scored = 0;
       let points = 0;
+      let openShots = 0;
+      let shotAttempts = 0;
       for (let i = 0; i < possessionsPerCell; i += 1) {
-        const result = simulatePossession(level, strategy, seedBase + level * 10_000 + i * 17 + strategy.length);
+        const result = simulatePossession(
+          level,
+          strategy,
+          seedBase + level * 10_000 + i * 17 + strategy.length * 3,
+        );
         if (result.scored) scored += 1;
         points += result.points;
+        if (result.shotWasOpen !== null) {
+          shotAttempts += 1;
+          if (result.shotWasOpen) openShots += 1;
+        }
       }
       out.push({
         strategy,
         level,
         possessions: possessionsPerCell,
         scoreRate: scored / possessionsPerCell,
+        openShotRate: shotAttempts > 0 ? openShots / shotAttempts : 0,
         avgPoints: points / possessionsPerCell,
       });
     }
@@ -307,149 +307,188 @@ export type RoundResult = {
   playTimeMs: number;
 };
 
-/**
- * Adaptive round bot.
- * average — mostly cross+shot / immediate, weaker zones.
- * good — reads OPEN / WYCHYLONY / ZACHWIANY and picks the right finish.
- */
-export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 200): RoundResult {
-  const dual = createDualRng(seed);
-  const zoneMix = bot === 'good' ? GOOD_ZONE_MIX : AVG_ZONE_MIX;
-  let level = 1;
-  let lives: number = CONFIG.lives;
-  let score = 0;
-  let streak = 0;
-  let makesTowardLevel = 0;
-  let playTimeMs = 0;
-  let possessions = 0;
+function linkDelay(rng: Rng): number {
+  return rng.int(40, 80);
+}
 
-  while (lives > 0 && possessions < maxPossessions) {
-    possessions += 1;
-    const tuning = levelConfig(level);
-    const ctx: SimCtx = {
-      profile: tuning.defender,
-      greenWidth: tuning.greenWidth,
-      actionClockMs: tuning.actionClockMs,
-      planRng: dual.planRng,
-      actionRng: dual.actionRng,
-      zoneMix,
-    };
+function finishWhileOpen(
+  run: Run,
+  rng: Rng,
+  zoneMix: ZoneMix,
+  t: number,
+): { t: number; done: boolean } {
+  t = pump(run, t, t + linkDelay(rng));
+  const s = run.snapshot();
+  if (!isOpen(s.defender, s.playerSide)) {
+    return shootNow(run, rng, zoneMix, t);
+  }
+  // Prefer drive into the slide / lean window — matches the strong cross+drive line.
+  if (s.defender.state === 'PRZESUWA_SIE' || s.defender.state === 'WYCHYLONY' || s.defender.state === 'W_POWIETRZU') {
+    for (const e of run.input('drive', t)) void e;
+    return { t, done: true };
+  }
+  return shootNow(run, rng, zoneMix, t);
+}
 
-    let now = 0;
-    const started = startPossession(ctx, now);
-    let { side, snap, log } = started;
-    const { moneyBall } = started;
-    let clockLeft = started.clockMs;
+function goodBotStep(run: Run, rng: Rng, zoneMix: ZoneMix, t: number): { t: number; done: boolean } {
+  const snap = run.snapshot();
+  if (snap.phase !== 'idle') return { t, done: false };
 
-    const spend = (ms: number) => {
-      now += ms;
-      clockLeft = Math.max(0, clockLeft - ms);
-      playTimeMs += ms;
-      snap = advanceTo(snap, ctx.profile, log, now);
-      snap = maybeLean(snap, ctx.profile, log, now, ctx.actionRng);
-    };
+  t = pump(run, t, t + decisionDelay(rng));
 
-    const doCross = () => {
-      side = side === 'left' ? 'right' : 'left';
-      snap = applyCrossover(snap, ctx.profile, now, log, side).snapshot;
-      logAction(log, now, 'crossover');
-      spend(CONFIG.crossoverAnimMs);
-    };
+  const s = run.snapshot();
+  const open = isOpen(s.defender, s.playerSide);
+  const state = s.defender.state;
 
-    const doFake = () => {
-      snap = applyFake(snap, ctx.profile, now, log, ctx.actionRng).snapshot;
-      logAction(log, now, 'fake');
-      spend(120);
-    };
-
-    spend(40);
-
-    let outcome: PossessionOutcome;
-    if (!ctx.profile) {
-      outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-    } else if (bot === 'good') {
-      if (snap.state === 'WYCHYLONY' || snap.state === 'ZACHWIANY' || snap.state === 'W_POWIETRZU') {
-        outcome = finishDrive(ctx, snap, side, moneyBall, clockLeft, streak);
-      } else       if (!isOpen(snap, side)) {
-        if (ctx.actionRng.chance(0.55)) {
-          doFake();
-          // Re-read after mutation — control-flow narrowing still sees pre-fake states.
-          const afterFake: DefenderSnapshot = snap;
-          if (afterFake.state === 'W_POWIETRZU') {
-            doCross();
-            spend(Math.min(150, Math.max(0, afterFake.stateEndsAt - now)));
-          } else {
-            doCross();
-          }
-          outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-        } else {
-          doCross();
-          outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-        }
-      } else {
-        outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-      }
-    } else {
-      // Average: simple patterns.
-      const roll = ctx.actionRng.next();
-      if (roll < 0.35) {
-        outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-      } else if (roll < 0.7) {
-        doCross();
-        outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-      } else if (roll < 0.85) {
-        doFake();
-        outcome = finishDrive(ctx, snap, side, moneyBall, clockLeft, streak);
-      } else {
-        doFake();
-        doCross();
-        outcome = finishShot(ctx, snap, side, moneyBall, clockLeft, streak);
-      }
-    }
-
-    playTimeMs += 200;
-
-    const tutor = level === 1;
-    if (outcome.scored) {
-      score += outcome.points;
-      streak += 1;
-      makesTowardLevel += 1;
-      if (CONFIG.lifeOnStreakAt > 0 && streak === CONFIG.lifeOnStreakAt) {
-        lives = Math.min(CONFIG.lives, lives + 1);
-      }
-      if (makesTowardLevel >= CONFIG.makesToLevelUp) {
-        level += 1;
-        makesTowardLevel = 0;
-      }
-    } else {
-      streak = 0;
-      if (!tutor) lives -= 1;
-    }
+  if (!s.profile) {
+    return shootNow(run, rng, zoneMix, t);
   }
 
-  return { level, score, playTimeMs };
+  if (state === 'WYCHYLONY' || state === 'ZACHWIANY' || state === 'W_POWIETRZU') {
+    for (const e of run.input('drive', t)) void e;
+    return { t, done: true };
+  }
+
+  if (!open) {
+    if (rng.chance(0.55)) {
+      for (const e of run.input('fake', t)) void e;
+      t = waitUntilIdle(run, t);
+      if (run.snapshot().defender.state === 'W_POWIETRZU') {
+        t = pump(run, t, t + linkDelay(rng));
+        for (const e of run.input('crossover', t)) void e;
+        t = waitUntilIdle(run, t);
+        return finishWhileOpen(run, rng, zoneMix, t);
+      }
+      t = pump(run, t, t + linkDelay(rng));
+      for (const e of run.input('crossover', t)) void e;
+      t = waitUntilIdle(run, t);
+      return finishWhileOpen(run, rng, zoneMix, t);
+    }
+    for (const e of run.input('crossover', t)) void e;
+    t = waitUntilIdle(run, t);
+    return finishWhileOpen(run, rng, zoneMix, t);
+  }
+
+  return shootNow(run, rng, zoneMix, t);
+}
+
+function shootNow(
+  run: Run,
+  rng: Rng,
+  zoneMix: ZoneMix,
+  t: number,
+): { t: number; done: boolean } {
+  const zone = pickZone(rng, zoneMix);
+  const hold = holdMsForZone(zone, run.snapshot().greenWidth, rng);
+  for (const e of run.input('shootStart', t)) void e;
+  const releaseAt = t + hold;
+  t = pump(run, t, releaseAt);
+  for (const e of run.input('shootRelease', releaseAt)) void e;
+  return { t, done: true };
+}
+
+function averageBotStep(run: Run, rng: Rng, zoneMix: ZoneMix, t: number): { t: number; done: boolean } {
+  if (run.snapshot().phase !== 'idle') return { t, done: false };
+  t = pump(run, t, t + decisionDelay(rng));
+  const roll = rng.next();
+  if (roll < 0.3) return shootNow(run, rng, zoneMix, t);
+  if (roll < 0.55) {
+    for (const e of run.input('crossover', t)) void e;
+    t = waitUntilIdle(run, t);
+    t = pump(run, t, t + decisionDelay(rng));
+    return shootNow(run, rng, zoneMix, t);
+  }
+  if (roll < 0.7) {
+    for (const e of run.input('crossover', t)) void e;
+    t = waitUntilIdle(run, t);
+    t = pump(run, t, t + decisionDelay(rng));
+    for (const e of run.input('drive', t)) void e;
+    return { t, done: true };
+  }
+  if (roll < 0.85) {
+    for (const e of run.input('fake', t)) void e;
+    t = waitUntilIdle(run, t);
+    t = pump(run, t, t + decisionDelay(rng));
+    for (const e of run.input('drive', t)) void e;
+    return { t, done: true };
+  }
+  for (const e of run.input('fake', t)) void e;
+  t = waitUntilIdle(run, t);
+  t = pump(run, t, t + decisionDelay(rng));
+  for (const e of run.input('crossover', t)) void e;
+  t = waitUntilIdle(run, t);
+  t = pump(run, t, t + decisionDelay(rng));
+  return shootNow(run, rng, zoneMix, t);
+}
+
+export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120): RoundResult {
+  const dual = createDualRng(seed);
+  const zoneMix = bot === 'good' ? GOOD_ZONE_MIX : AVG_ZONE_MIX;
+  const run = createRun({
+    mode: DEFAULT_MODE,
+    planRng: dual.planRng,
+    actionRng: dual.actionRng,
+    seed,
+  });
+
+  let t = 0;
+  for (const e of run.advance(0)) void e;
+  let possessions = 0;
+  let lastLevel = 1;
+
+  while (!run.snapshot().gameOver && possessions < maxPossessions) {
+    const before = run.snapshot();
+    // Wait for idle tip-off of a new possession.
+    t = waitUntilIdle(run, t);
+    if (run.snapshot().gameOver) break;
+
+    possessions += 1;
+    if (bot === 'good') {
+      const step = goodBotStep(run, dual.actionRng, zoneMix, t);
+      t = step.t;
+    } else {
+      const step = averageBotStep(run, dual.actionRng, zoneMix, t);
+      t = step.t;
+    }
+
+    // Drain until next idle or game over (flight, restart, banner).
+    let guard = 0;
+    while (
+      !run.snapshot().gameOver &&
+      run.snapshot().phase !== 'idle' &&
+      guard < 60_000
+    ) {
+      t = pump(run, t, t + STEP_MS);
+      guard += STEP_MS;
+    }
+
+    lastLevel = run.snapshot().level;
+    // Detect stuck
+    if (run.snapshot().phase === before.phase && guard >= 60_000) break;
+  }
+
+  const snap = run.snapshot();
+  return {
+    level: snap.level,
+    score: snap.score,
+    playTimeMs: snap.stats.playTimeMs,
+  };
+  void lastLevel;
 }
 
 export function median(values: number[]): number {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 0) {
-    return (sorted[mid - 1]! + sorted[mid]!) / 2;
-  }
+  if (sorted.length % 2 === 0) return (sorted[mid - 1]! + sorted[mid]!) / 2;
   return sorted[mid]!;
 }
 
 export function formatStrategyTable(rows: StrategyStats[]): string {
-  const header = 'level\tstrategy\tscoreRate\tavgPts';
+  const header = 'level\tstrategy\tscoreRate\topenShot%\tavgPts';
   const lines = rows.map(
     (r) =>
-      `${r.level}\t${r.strategy}\t${(r.scoreRate * 100).toFixed(1)}%\t${r.avgPoints.toFixed(2)}`,
+      `${r.level}\t${r.strategy}\t${(r.scoreRate * 100).toFixed(1)}%\t${(r.openShotRate * 100).toFixed(1)}%\t${r.avgPoints.toFixed(2)}`,
   );
   return [header, ...lines].join('\n');
-}
-
-/** Convenience: seed helper for report scripts. */
-export function reportSeed(): number {
-  return createRng(Date.now() >>> 0).int(1, 1_000_000);
 }

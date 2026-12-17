@@ -208,16 +208,18 @@ export function tryLean(
     return { started: false, snapshot };
   }
 
+  // Use the scheduled instant, not the detecting frame — keeps 30/120 FPS identical.
+  const leanAt = snapshot.nextLeanAt;
   const start = rng.chance(profile.leanChance);
   if (start) {
     const next: DefenderSnapshot = {
       ...snapshot,
       state: 'WYCHYLONY',
-      stateEndsAt: now + profile.leanMs,
+      stateEndsAt: leanAt + profile.leanMs,
       slideStartsAt: Number.POSITIVE_INFINITY,
-      nextLeanAt: scheduleLeanAt(profile, now + profile.leanMs, rng),
+      nextLeanAt: scheduleLeanAt(profile, leanAt + profile.leanMs, rng),
     };
-    logDefenderState(log, now, next.state, next.side);
+    logDefenderState(log, leanAt, next.state, next.side);
     return { started: true, snapshot: next };
   }
 
@@ -225,7 +227,7 @@ export function tryLean(
     started: false,
     snapshot: {
       ...snapshot,
-      nextLeanAt: scheduleLeanAt(profile, now, rng),
+      nextLeanAt: scheduleLeanAt(profile, leanAt, rng),
     },
   };
 }
