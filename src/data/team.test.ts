@@ -14,4 +14,11 @@ describe('TEAM placeholders', () => {
     expect(hexToNumber('#1B2A6B')).toBe(0x1b2a6b);
     expect(hexToNumber(TEAM.kolory.akcent)).toBe(0xe63946);
   });
+
+  it('keeps fixed game-signal colors separate from team brand', () => {
+    expect(TEAM.gra.zielona).toBe('#22C55E');
+    expect(TEAM.gra.zolta).toBe('#EAB308');
+    expect(TEAM.gra.czerwona).toBe('#EF4444');
+    expect(TEAM.gra.open).toBe('#4ADE80');
+  });
 });

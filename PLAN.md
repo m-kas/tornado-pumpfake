@@ -178,7 +178,7 @@ export const TEAM = {
 - Menu i wybór zawodnika: ciemne tło, karty w kolorze głównym, zaznaczona karta w akcencie.
 - Publiczność, cząsteczki przy SWISH i baner poziomu w barwach drużyny.
 
-**Zasady.** Kolory pochodzą wyłącznie z `team.ts` i żaden inny plik nie wpisuje ich na sztywno. Ta zasada obowiązuje od etapu 0, wtedy jeszcze z kolorami zastępczymi. Napisy mają kontrast z tłem co najmniej 4,5:1, a gdy barwa drużyny jest zbyt jasna albo ciemna, gra sama przełącza tekst na jasny lub ciemny.
+**Zasady.** Kolory pochodzą wyłącznie z `team.ts` i żaden inny plik nie wpisuje ich na sztywno. Ta zasada obowiązuje od etapu 0, wtedy jeszcze z kolorami zastępczymi. Wyjątkiem są kolory sygnałów gry: strefy paska (zielona, żółta, czerwona) i znacznik OPEN mają stałe kolory, niezależne od barw drużyny, żeby gra była czytelna. Napisy mają kontrast z tłem co najmniej 4,5:1, a gdy barwa drużyny jest zbyt jasna albo ciemna, gra sama przełącza tekst na jasny lub ciemny.
 
 ## Progresja i punktacja
 
@@ -305,6 +305,7 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 
 - **Zdarzenia gry.** Logika zwraca wyniki, a scena Game ogłasza je jako zdarzenia: possessionStart, shotStart, shotReleased, shotResolved, possessionEnd, shotClockLow. Cała lista nazw jest w jednym pliku `src/logic/events.ts`. Dźwięk, cząsteczki, wibracja, statystyki i tryb trenera tylko nasłuchują, więc dokładanie ich nie rusza logiki.
 - **Losowość z ziarnem.** Wszystkie losowania idą przez jeden generator z ziarnem w `src/logic/rng.ts`: kilka linii, bez biblioteki. Ziarno widać w trybie debug, a `?seed=123` w adresie powtarza dokładnie tę samą grę, co bardzo ułatwia zgłaszanie błędów. Później ten sam mechanizm pozwoli zrobić wyzwanie dnia.
+- **Czas rzutu z zegara, nie z klatek.** Napełnienie paska liczymy z różnicy czasu między naciśnięciem a puszczeniem przycisku, a nie z sumy czasów klatek. Wynik rzutu nie zależy wtedy od tego, czy telefon ma 30, 60 czy 120 klatek na sekundę. Na wyższych poziomach zielona strefa trwa ok. 40–70 ms, więc to ma znaczenie.
 
 **Struktura repozytorium**
 
@@ -397,11 +398,11 @@ Cel: da się rzucać do kosza bez obrońcy, z paskiem, punktami i zegarem akcji.
 
 ```text
 ETAP 1: rzut, kosz i poziom 1 bez obrońcy. Trzymaj się sekcji „Zasady gry” i „Progresja i punktacja”.
-1. Pasek rzutu nad graczem: od shootStart rośnie przez CONFIG.shotMeterMs (600 ms). Strefy: zielona (szerokość wg poziomu), żółta po obu stronach zielonej, reszta czerwona. Dojście do końca paska = słaby rzut.
+1. Pasek rzutu nad graczem: od shootStart rośnie przez CONFIG.shotMeterMs (600 ms). Napełnienie licz z różnicy czasu między znacznikami shootStart i shootRelease, nie z sumy delta klatek. Strefy: zielona (szerokość wg poziomu), żółta po obu stronach zielonej, reszta czerwona. Kolory stref i znacznika OPEN są stałe (grupa `gra` w team.ts) i etap 5 ich nie zmienia. Dojście do końca paska to słaby rzut: po 150 ms pasek oddaje się sam w strefie czerwonej.
 2. Rozstrzygnięcie przy shootRelease: zielona 95%, żółta 70%, reszta 25% (wartości w CONFIG).
 3. Lot piłki po łuku jako tween Phasera (bez silnika fizyki), z cieniem piłki na parkiecie. Osobna animacja dla każdego rodzaju rzutu: SWISH, z obręczy, wykręcony, AIRBALL, odbity.
 4. Zegar akcji 8 s w HUD, przez ostatnie 3 s pulsuje na czerwono. Po koszu, pudle albo końcu zegara zaczyna się nowe posiadanie, gracz na losowej stronie.
-5. HUD: punkty, życia (3), poziom, zegar akcji, seria.
+5. HUD: punkty, życia jako 3 małe serduszka, poziom, zegar akcji, seria.
 6. Poziom 1: bez obrońcy, pomyłki nie zabierają żyć, 3 trafienia = przejście dalej (na razie tylko napis „POZIOM 2”).
 7. Drive na poziomie 1: lay-up za 2 pkt z 90% skuteczności.
 8. resolveShot() zwraca nie tylko trafiony/pudło, ale też jakość puszczenia (za wcześnie, idealnie, za późno) i rodzaj rzutu według tabeli „Rodzaje rzutów” w PLAN.md.
@@ -450,7 +451,7 @@ Cel: pełna runda od poziomu 1 do utraty żyć, z rekordem. Po tym etapie gra na
 
 ```text
 ETAP 3: poziomy, punktacja i koniec gry według sekcji „Progresja i punktacja”.
-1. Tabela poziomów 1–5 w src/config.ts (CONFIG.levels) oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
+1. Tabela poziomów 1–5 w src/config.ts, czytana wyłącznie przez levelConfig(level), oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
 2. Co 3 trafienia: baner LEVEL_UP na 1,5 s („POZIOM 3”) i nowe parametry obrońcy.
 3. Stan WYCHYLONY od poziomu 5: mniej więcej co 2–3 s, z szansą 30%, na 0,6 s. Crossover w tym stanie to pułapka (obrońca od razu GOTOWY), a shoot i drive są OPEN.
 4. Punkty: 3 za rzut, 2 za lay-up, +1 za SWISH, +2 za ANKLE BREAKER, mnożnik serii x1/x2/x3 (progi: 3 i 6 trafień z rzędu), seria zeruje się po stracie życia. Bonusy: BUZZER BEATER (+1 pkt za trafienie z rzutu puszczonego w ostatniej sekundzie zegara) i MONEY BALL (losowo ok. co 5. posiadanie, piłka w innym kolorze, punkty x2). Kolejność: (punkty + bonusy) x mnożnik serii x MONEY BALL.
@@ -498,7 +499,7 @@ ETAP 5: barwy i logo drużyny według sekcji „Barwy i logo drużyny”.
 1. Uzupełnij src/data/team.ts. Nazwa: [WPISZ]. Kolory główny, drugi i akcent: [WPISZ HEX]. Strój domowy i drugi komplet: [WPISZ HEX]. Kolory ciemny i jasny dobierz sam do barw drużyny.
 2. Logo: pliki w public/team/ (logo.png, logo-64.png, logo-24.png). Jeśli jest tylko oryginał, przygotuj wersje 64x64 i 24x24 przez skalowanie metodą najbliższego sąsiada i pokaż mi je do akceptacji.
 3. Logo 64x64 na ekranie tytułowym nad nazwą gry i na ekranie końca gry. Logo 24x24 na środku parkietu (ok. 40% krycia) i na tablicy za koszem.
-4. Kolory z team.ts w przyciskach, HUD, menu, ekranie wyboru zawodnika, banerze poziomu i na boisku (pole trzech sekund, koło środkowe). Przejrzyj cały kod: żadnych kolorów wpisanych na sztywno poza team.ts.
+4. Kolory z team.ts w przyciskach, HUD, menu, ekranie wyboru zawodnika, banerze poziomu i na boisku (pole trzech sekund, koło środkowe). Przejrzyj cały kod: żadnych kolorów wpisanych na sztywno poza team.ts. Kolory sygnałów gry (strefy paska, znacznik OPEN) zostają stałe.
 5. Funkcja dobierająca kolor tekstu (jasny albo ciemny) tak, żeby kontrast z tłem wynosił co najmniej 4,5:1. Test w Vitest.
 6. Favicon i ikona aplikacji z oryginalnego logo.
 Prostokąty postaci przemaluj na kolory strojów. Właściwe sprite'y dojdą w etapie 6.

@@ -3,12 +3,36 @@ import { CONFIG } from '../config';
 import { createRng } from './rng';
 import {
   classifyShotKind,
+  meterFromTimestamps,
   meterZone,
   releaseQuality,
   resolveLayup,
   resolveShot,
   streakMultiplier,
 } from './shot';
+
+describe('meterFromTimestamps', () => {
+  it('gives the same fill for the same hold across different frame counts', () => {
+    const start = 5_000;
+    const hold = 360;
+    const meterMs = CONFIG.shotMeterMs;
+
+    const played = (frameMs: number) => {
+      let now = start;
+      let fill = 0;
+      for (let i = 0; i < hold / frameMs; i += 1) {
+        now += frameMs;
+        fill = meterFromTimestamps(start, now, meterMs);
+      }
+      return fill;
+    };
+
+    const fine = played(12);
+    expect(fine).toBe(played(24));
+    expect(fine).toBe(played(36));
+    expect(fine).toBeCloseTo(hold / meterMs);
+  });
+});
 
 describe('meterZone / releaseQuality', () => {
   const greenStart = CONFIG.shotZones.greenStart;

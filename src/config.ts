@@ -7,8 +7,9 @@ export const BUTTON_AREA_HEIGHT = 120;
 
 export const CONFIG = {
   shotMeterMs: 600,
+  /** After the meter hits 100%, wait this long then auto-release as a weak shot. */
+  fullMeterHoldMs: 150,
   perfectFreezeMs: 60,
-  actionClockMs: 8000,
   clockLowMs: 3000,
   lives: 3,
   makesToLevelUp: 3,
@@ -33,12 +34,20 @@ export const CONFIG = {
     /** Misses released before this fill are AIRBALLs. */
     airballBefore: 0.3,
   },
-  levels: {
-    1: {
-      greenWidth: 0.25,
-      actionClockMs: 8000,
-    },
-  },
 } as const;
 
-export type LevelId = keyof typeof CONFIG.levels;
+export type LevelTuning = {
+  greenWidth: number;
+  actionClockMs: number;
+};
+
+const LEVEL_1: LevelTuning = { greenWidth: 0.25, actionClockMs: 8000 };
+
+/** Per-level tuning. Stage 3 extends this table in one place. */
+const LEVELS: Record<number, LevelTuning> = {
+  1: LEVEL_1,
+};
+
+export function levelConfig(level: number): LevelTuning {
+  return LEVELS[level] ?? LEVEL_1;
+}

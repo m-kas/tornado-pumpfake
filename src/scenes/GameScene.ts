@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
-import { CONFIG, COURT_HEIGHT, GAME_WIDTH } from '../config';
+import { CONFIG, COURT_HEIGHT, GAME_WIDTH, levelConfig } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
 import { GameEvent } from '../logic/events';
 import { createRng, seedFromUrl, type Rng } from '../logic/rng';
 import {
+  meterFromTimestamps,
   resolveLayup,
   resolveShot,
   streakMultiplier,
@@ -32,7 +33,7 @@ const KIND_LABEL: Record<ShotKind, string> = {
   rim_in: 'Z OBRĘCZY',
   rim_out: 'WYKRĘCONY',
   airball: 'AIRBALL',
-  bounce_out: 'ODBITTY',
+  bounce_out: 'ODBITY',
 };
 
 export class GameScene extends Phaser.Scene {
@@ -54,11 +55,13 @@ export class GameScene extends Phaser.Scene {
   private level = 1;
   private streak = 0;
   private makes = 0;
-  private clockMs: number = CONFIG.levels[1].actionClockMs;
+  private clockMs = levelConfig(1).actionClockMs;
   private clockLowEmitted = false;
   private firstMakeDone = false;
   private charging = false;
   private frozen = false;
+  private shootStartedAt = 0;
+  private fullAt: number | null = null;
 
   constructor() {
     super('Game');
@@ -129,7 +132,15 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.phase === 'charging' && this.charging) {
-      this.meter?.update(delta);
+      const fill = this.currentFill();
+      this.meter?.setFill(fill);
+      if (fill >= 1) {
+        if (this.fullAt === null) this.fullAt = this.time.now;
+        if (this.time.now - this.fullAt >= CONFIG.fullMeterHoldMs) {
+          this.finishShot(1);
+          return;
+        }
+      }
     }
 
     if (this.phase === 'idle' || this.phase === 'charging') {
@@ -199,8 +210,9 @@ export class GameScene extends Phaser.Scene {
   private startPossession(): void {
     this.phase = 'idle';
     this.charging = false;
-    this.clockMs = CONFIG.levels[1].actionClockMs;
+    this.clockMs = levelConfig(this.level).actionClockMs;
     this.clockLowEmitted = false;
+    this.fullAt = null;
     this.meter?.hide();
     this.playerSide = this.rng.chance(0.5) ? 'left' : 'right';
     this.playerRect?.setPosition(this.sideX(this.playerSide), 160);
@@ -222,7 +234,7 @@ export class GameScene extends Phaser.Scene {
   private onClockExpired(): void {
     if (this.phase === 'resolving' || this.phase === 'banner') return;
     if (this.charging) {
-      this.finishShot(this.meter?.getFill() ?? 1);
+      this.finishShot(this.currentFill());
       return;
     }
     this.phase = 'resolving';
@@ -257,20 +269,28 @@ export class GameScene extends Phaser.Scene {
     if (event === 'shootStart' && this.phase === 'idle') {
       this.phase = 'charging';
       this.charging = true;
-      this.meter?.start(CONFIG.levels[1].greenWidth);
+      this.shootStartedAt = this.time.now;
+      this.fullAt = null;
+      this.meter?.start(levelConfig(this.level).greenWidth);
       this.game.events.emit(GameEvent.ShotStart, {});
       return;
     }
 
     if (event === 'shootRelease' && this.charging) {
-      this.finishShot(this.meter?.getFill() ?? 0);
+      this.finishShot(this.currentFill());
     }
   }
 
+  private currentFill(): number {
+    return meterFromTimestamps(this.shootStartedAt, this.time.now, CONFIG.shotMeterMs);
+  }
+
   private finishShot(meter: number): void {
+    if (this.phase !== 'charging') return;
     this.charging = false;
+    this.fullAt = null;
     this.phase = 'resolving';
-    const result = resolveShot({ meter, greenWidth: CONFIG.levels[1].greenWidth }, this.rng);
+    const result = resolveShot({ meter, greenWidth: levelConfig(this.level).greenWidth }, this.rng);
     this.game.events.emit(GameEvent.ShotReleased, { meter, quality: result.quality });
     this.game.events.emit(GameEvent.ShotResolved, result);
 

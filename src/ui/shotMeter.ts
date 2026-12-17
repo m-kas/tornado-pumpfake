@@ -1,37 +1,37 @@
 import Phaser from 'phaser';
-import { CONFIG, GAME_WIDTH } from '../config';
+import { CONFIG, GAME_WIDTH, levelConfig } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
 
-/** Hold-to-charge shot meter above the player. */
+/** Hold-to-charge shot meter above the player. Zones use fixed game colors. */
 export class ShotMeter {
   private readonly scene: Phaser.Scene;
   private readonly root: Phaser.GameObjects.Container;
-  private readonly fill: Phaser.GameObjects.Rectangle;
+  private readonly playhead: Phaser.GameObjects.Rectangle;
   private readonly green: Phaser.GameObjects.Rectangle;
   private readonly yellowLeft: Phaser.GameObjects.Rectangle;
   private readonly yellowRight: Phaser.GameObjects.Rectangle;
   private readonly width = 56;
   private readonly height = 6;
   private active = false;
-  private elapsed = 0;
+  private fill = 0;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     const track = scene.add
-      .rectangle(0, 0, this.width, this.height, hexToNumber(TEAM.kolory.ciemny))
+      .rectangle(0, 0, this.width, this.height, hexToNumber(TEAM.gra.czerwona))
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny));
 
     this.yellowLeft = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zolta))
       .setOrigin(0, 0.5);
     this.yellowRight = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zolta))
       .setOrigin(0, 0.5);
     this.green = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.kolory.drugi))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zielona))
       .setOrigin(0, 0.5);
-    this.fill = scene.add
-      .rectangle(-this.width / 2 + 1, 0, 0, this.height - 2, hexToNumber(TEAM.kolory.akcent))
+    this.playhead = scene.add
+      .rectangle(-this.width / 2 + 1, 0, 2, this.height, hexToNumber(TEAM.kolory.jasny))
       .setOrigin(0, 0.5);
 
     this.root = scene.add.container(GAME_WIDTH / 2, 140, [
@@ -39,11 +39,11 @@ export class ShotMeter {
       this.yellowLeft,
       this.yellowRight,
       this.green,
-      this.fill,
+      this.playhead,
     ]);
     this.root.setDepth(40);
     this.root.setVisible(false);
-    this.layoutBands(CONFIG.levels[1].greenWidth);
+    this.layoutBands(levelConfig(1).greenWidth);
   }
 
   private layoutBands(greenWidth: number): void {
@@ -69,23 +69,27 @@ export class ShotMeter {
   start(greenWidth: number): void {
     this.layoutBands(greenWidth);
     this.active = true;
-    this.elapsed = 0;
-    this.fill.width = 0;
+    this.fill = 0;
+    this.applyFill(0);
     this.root.setVisible(true);
     this.root.setAlpha(1);
   }
 
-  /** @returns fill 0–1 */
-  update(deltaMs: number): number {
-    if (!this.active) return 0;
-    this.elapsed = Math.min(CONFIG.shotMeterMs, this.elapsed + deltaMs);
-    const t = this.elapsed / CONFIG.shotMeterMs;
-    this.fill.width = Math.max(0, t * (this.width - 2));
-    return t;
+  /** Place the playhead from a 0–1 fill computed by the caller from timestamps. */
+  setFill(fill: number): void {
+    if (!this.active) return;
+    this.fill = Math.min(1, Math.max(0, fill));
+    this.applyFill(this.fill);
   }
 
   getFill(): number {
-    return this.active ? Math.min(1, this.elapsed / CONFIG.shotMeterMs) : 0;
+    return this.active ? this.fill : 0;
+  }
+
+  private applyFill(fill: number): void {
+    const left = -this.width / 2 + 1;
+    const inner = this.width - 2;
+    this.playhead.setPosition(left + fill * inner, 0);
   }
 
   flashIdeal(): void {

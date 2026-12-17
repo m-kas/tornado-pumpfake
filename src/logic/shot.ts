@@ -24,6 +24,12 @@ export type ShotResult = {
   swishBonus: boolean;
 };
 
+/** Fill 0–1 from shootStart/shootRelease timestamps, not summed frame deltas. */
+export function meterFromTimestamps(startMs: number, releaseMs: number, meterMs = CONFIG.shotMeterMs): number {
+  if (meterMs <= 0) return 1;
+  return clamp01((releaseMs - startMs) / meterMs);
+}
+
 export function clamp01(value: number): number {
   if (value < 0) return 0;
   if (value > 1) return 1;

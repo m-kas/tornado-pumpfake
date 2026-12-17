@@ -28,6 +28,16 @@ export const TEAM = {
     menu: 'team/logo-64.png',
     male: 'team/logo-24.png',
   },
+  /**
+   * Stałe kolory sygnałów gry (strefy paska, znacznik OPEN).
+   * Etap 5 zmienia barwy drużyny, ale tej grupy nie rusza.
+   */
+  gra: {
+    zielona: '#22C55E',
+    zolta: '#EAB308',
+    czerwona: '#EF4444',
+    open: '#4ADE80',
+  },
 } as const;
 
 /** Phaser fill colors are numbers; convert #RRGGBB once at the call site. */
