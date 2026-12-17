@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BUTTON_AREA_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEAM, hexToNumber } from '../data/team';
 import type { ActionButtons } from './input';
 
 type ButtonDef = {
@@ -25,21 +26,28 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
   const cellH = (BUTTON_AREA_HEIGHT - pad * 3) / 2;
 
   scene.add
-    .rectangle(GAME_WIDTH / 2, areaTop + BUTTON_AREA_HEIGHT / 2, GAME_WIDTH, BUTTON_AREA_HEIGHT, 0x1a1a1a)
+    .rectangle(
+      GAME_WIDTH / 2,
+      areaTop + BUTTON_AREA_HEIGHT / 2,
+      GAME_WIDTH,
+      BUTTON_AREA_HEIGHT,
+      hexToNumber(TEAM.kolory.ciemny),
+    )
     .setDepth(10);
 
   const result = {} as ActionButtons;
+  const labelColor = TEAM.kolory.jasny;
 
   for (const def of BUTTONS) {
     const w = def.wide ? cellW : cellW * 0.92;
     const h = def.wide ? cellH * 1.05 : cellH * 0.92;
     const x = pad + def.col * (cellW + pad) + cellW / 2;
     const y = areaTop + pad + def.row * (cellH + pad) + cellH / 2;
-    const color = def.key === 'shoot' ? 0xd97706 : 0x334155;
+    const color = def.key === 'shoot' ? hexToNumber(TEAM.kolory.akcent) : hexToNumber(TEAM.kolory.glowny);
 
     const bg = scene.add
       .rectangle(x, y, w, h, color)
-      .setStrokeStyle(1, 0xf8fafc)
+      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny))
       .setInteractive({ useHandCursor: true })
       .setDepth(11);
 
@@ -47,7 +55,7 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
       .text(x, y, def.label, {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#f8fafc',
+        color: labelColor,
         align: 'center',
       })
       .setOrigin(0.5)

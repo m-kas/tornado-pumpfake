@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
+import { TEAM } from './data/team';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
@@ -10,10 +11,14 @@ if (!parent) {
   throw new Error('Missing #game-container');
 }
 
+// Letterbox / page chrome follow team dark (no hardcoded hex in CSS).
+document.documentElement.style.backgroundColor = TEAM.kolory.ciemny;
+document.body.style.backgroundColor = TEAM.kolory.ciemny;
+
 new Phaser.Game({
   type: Phaser.AUTO,
   parent,
-  backgroundColor: '#111111',
+  backgroundColor: TEAM.kolory.ciemny,
   disableContextMenu: true,
   scale: {
     mode: Phaser.Scale.FIT,

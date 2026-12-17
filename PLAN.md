@@ -27,7 +27,7 @@ Pomysł jest dobry i da się go zrobić w kilka godzin: jeden pojedynek 1 na 1, 
 - Phaser 4, Vite i TypeScript. Po każdym pushu do main GitHub Actions testuje i buduje grę, a potem publikuje ją na GitHub Pages.
 - Pionowy ekran (telefon trzymany normalnie) i 4 duże przyciski.
 - Już w wersji 1 gracz wybiera zawodnika z listy drużyny, a obrońca jest losowany spośród pozostałych.
-- Najpierw grywalna wersja na prostokątach (etapy 0–3), potem drużyna, grafika i dźwięk.
+- Najpierw grywalna wersja na prostokątach (etapy 0–3), potem drużyna, barwy z logo, grafika i dźwięk.
 - Rekordy zapisują się lokalnie na urządzeniu, osobno dla każdego zawodnika. Wynik można wysłać przyciskiem „Udostępnij”, bez serwera.
 
 ## Zasady gry
@@ -117,6 +117,57 @@ const ROSTER = [
 
 **Zgoda drużyny.** Gra będzie pod publicznym adresem, więc przed publikacją zapytajcie zawodników, czy chcą być na liście. Bezpieczniej używać imion albo pseudonimów niż nazwisk. W drużynie juniorskiej warto mieć zgodę rodziców.
 
+## Barwy i logo drużyny
+
+Wszystkie kolory i logo drużyny są w jednym pliku `src/data/team.ts` i w folderze `public/team/`. Zmiana barw albo logo nie wymaga ruszania kodu gry.
+
+**Co przygotować**
+
+- Logo w oryginale (PNG z przezroczystym tłem albo SVG). Posłuży do favicony, ikony aplikacji i podglądu linku.
+- Logo w wersji pikselowej, z przezroczystym tłem: 64 × 64 px do menu i 24 × 24 px na boisko. Gra ma rozdzielczość 180 × 320, więc większe logo i tak zostałoby zmniejszone i rozmyte.
+- Najprościej zmniejszyć oryginał w edytorze grafiki metodą „najbliższy sąsiad” i ręcznie poprawić kilka pikseli. Agent może zrobić pierwszą wersję, ale zwykle trzeba ją poprawić.
+- Kolory drużyny w zapisie HEX (z księgi znaku albo odczytane z logo): główny, drugi i akcent. Do tego kolory dwóch kompletów strojów: domowego dla gracza i drugiego dla obrońcy.
+
+**Plik motywu (przykładowe wartości)**
+
+```typescript
+export const TEAM = {
+  nazwa: "[NAZWA DRUŻYNY]",
+  kolory: {
+    glowny: "#1B2A6B",
+    drugi:  "#F5C400",
+    akcent: "#E63946",
+    ciemny: "#0D1333",  // tło menu i HUD
+    jasny:  "#F4F1E8"   // napisy
+  },
+  stroje: {
+    domowy: { koszulka: "#1B2A6B", spodenki: "#1B2A6B", wykonczenie: "#F5C400" },
+    drugi:  { koszulka: "#F4F1E8", spodenki: "#F4F1E8", wykonczenie: "#1B2A6B" }
+  },
+  logo: { pelne: "team/logo.png", menu: "team/logo-64.png", male: "team/logo-24.png" }
+};
+```
+
+**Gdzie jest logo**
+
+| Miejsce | Wersja | Uwagi |
+| --- | --- | --- |
+| Ekran tytułowy | 64 × 64 px | Nad nazwą gry |
+| Środek parkietu | 24 × 24 px | Ok. 40% krycia, żeby nie przeszkadzało w czytaniu akcji |
+| Tablica za koszem | 24 × 24 px | Widoczne przy każdym rzucie |
+| Ekran końca gry | 64 × 64 px | Obok wyniku, ładnie wygląda na zrzucie ekranu wysyłanym na grupę |
+| Favicon, ikona aplikacji, podgląd linku | oryginał | Poza grą, więc w pełnej jakości |
+
+**Gdzie są kolory**
+
+- Przyciski i HUD: tło w kolorze głównym, napisy w jasnym, SHOOT i licznik serii w akcencie.
+- Boisko: pole trzech sekund i koło środkowe w przygaszonym kolorze głównym, linie w jasnym.
+- Postacie: gracz w stroju domowym, obrońca w drugim komplecie.
+- Menu i wybór zawodnika: ciemne tło, karty w kolorze głównym, zaznaczona karta w akcencie.
+- Publiczność, cząsteczki przy SWISH i baner poziomu w barwach drużyny.
+
+**Zasady.** Kolory pochodzą wyłącznie z `team.ts` i żaden inny plik nie wpisuje ich na sztywno. Ta zasada obowiązuje od etapu 0, wtedy jeszcze z kolorami zastępczymi. Napisy mają kontrast z tłem co najmniej 4,5:1, a gdy barwa drużyny jest zbyt jasna albo ciemna, gra sama przełącza tekst na jasny lub ciemny.
+
 ## Progresja i punktacja
 
 Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się kolejny poziom, a od poziomu 6 trudność rośnie już powoli i bez końca.
@@ -146,6 +197,44 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
 
 Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
+
+## Tryb trenera (easter egg)
+
+W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny, żeby gracz poczuł, że da się go pokonać. Rośnie jednak dużo szybciej niż zwykli obrońcy i po kilku poziomach jest najtrudniejszym rywalem w grze.
+
+**Odblokowanie**
+
+- Na ekranie tytułowym trzeba dotknąć logo drużyny 5 razy w ciągu 3 s. Te dotknięcia nie uruchamiają zwykłej gry.
+- Po pierwszym odkryciu w menu zostaje na stałe przycisk TRENER.
+- Przełącznik `CONFIG.coach.widocznyOdRazu`: wartość true pokazuje przycisk od początku, bez szukania easter egga.
+
+**Przebieg**
+
+- Zawodnika wybierasz jak zwykle, z tej samej listy. Trener broni od pierwszego posiadania, bez poziomu nauki.
+- Kolejny poziom co 2 trafienia zamiast co 3.
+- Trener czyta grę od początku: stan WYCHYLONY działa od poziomu 1, a reguła powtórek jest mocniejsza (fake −35 pkt proc., crossover −40%).
+- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie.
+
+**Poziomy trenera: wartości startowe do strojenia**
+
+| Poziom trenera | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
+| --- | --- | --- | --- | --- | --- |
+| 1 (jak poziom 3 zwykłej gry) | 450 ms | 65% | 65% | 6 s | 16% |
+| 2 | 330 ms | 50% | 75% | 5 s | 13% |
+| 3 | 240 ms | 40% | 85% | 4 s | 10% |
+| 4 (maksimum zwykłej gry) | 180 ms | 30% | 90% | 4 s | 8% |
+| 5 i dalej | −15 ms na poziom, min. 120 ms | −3 pkt proc. na poziom, min. 15% | +1 pkt proc. na poziom, maks. 95% | 3,5 s | −0,5 pkt proc. na poziom, min. 6% |
+
+**Wynik i nagroda**
+
+- Punkty liczone jak w zwykłej grze, ale z mnożnikiem ×2. Każdy zawodnik ma osobny rekord „z trenerem”.
+- Kto dojdzie do poziomu 5 trenera, dostaje na karcie zawodnika gwiazdkę TRENER POKONANY. Udostępniany tekst brzmi wtedy: „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
+
+**Wygląd.** Trener jest wyższy od zawodników, ma dres w ciemnym kolorze drużyny z akcentem i gwizdek. Wchodzi z banerem TRENER WCHODZI DO GRY i dźwiękiem gwizdka. Jego dane są w `src/data/roster.ts` jako osobny obiekt, a zamiast słowa TRENER można wpisać jego ksywkę, jeśli się zgodzi:
+
+```typescript
+export const COACH = { nazwa: "TRENER", wzrost: "wysoki", skora: 1, wlosy: 4 };
+```
 
 ## Sterowanie
 
@@ -187,7 +276,7 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 
 - Rozdzielczość 180 × 320, `pixelArt: true`, skalowanie FIT z wyśrodkowaniem, renderer WebGL.
 - Logika gry (obrońca, rzut, punkty, poziomy) w czystych modułach w `src/logic/`, bez importów z Phasera. Losowość trafia tam jako parametr, więc testy są powtarzalne.
-- Wszystkie liczby balansu w `src/config.ts`, lista zawodników w `src/data/roster.ts`.
+- Barwy i logo drużyny w src/data/team.ts, wszystkie liczby balansu w `src/config.ts`, lista zawodników w `src/data/roster.ts`.
 - Grafika: sprite’y jako tablice znaków plus paleta, zamieniane na tekstury przy starcie (`textures.generate` w Phaserze). Później można je podmienić na arkusze PNG narysowane ręcznie.
 - Czcionka: pikselowa czcionka bitmapowa z polskimi znakami, dołączona do projektu, nie z zewnętrznego serwera.
 - Rekordy zawodników i ostatni wybór w `localStorage`.
@@ -203,11 +292,12 @@ tornado-pumpfake/
 ├─ PLAN.md                        ten dokument wyeksportowany do Markdown
 ├─ index.html
 ├─ vite.config.ts                 base: '/nazwa-repo/'
-├─ public/                        favicon, ikony, manifest, czcionka
+├─ public/                        favicon, ikony, manifest, czcionka, logo (team/)
 └─ src/
    ├─ main.ts                     konfiguracja Phasera
    ├─ config.ts                   wszystkie liczby balansu
    ├─ data/roster.ts              lista zawodników
+   ├─ data/team.ts                barwy i logo drużyny
    ├─ logic/                      czysta logika i testy (*.test.ts)
    │  ├─ defender.ts
    │  ├─ shot.ts
@@ -233,7 +323,7 @@ Stos (obowiązkowy):
 
 Architektura:
 - Czysta logika gry (obrońca, rzut, punktacja, poziomy) w src/logic/, bez importów z Phasera, z testami *.test.ts. Losowość przekazuj jako parametr.
-- Wszystkie liczby balansu tylko w src/config.ts, lista zawodników tylko w src/data/roster.ts.
+- Wszystkie liczby balansu tylko w src/config.ts, lista zawodników tylko w src/data/roster.ts, barwy i logo drużyny tylko w src/data/team.ts i public/team/. Nigdzie indziej nie wpisuj kolorów na sztywno.
 - Sceny Phasera w src/scenes/, interfejs w src/ui/, grafika w src/gfx/, dźwięk w src/audio/.
 - Grafika: sprite'y jako tablice znaków + paleta, zamieniane na tekstury przy starcie. Żadnych zasobów z CDN.
 - Sterowanie: 4 przyciski rysowane w Phaserze, obsługa wielu palców i klawiatury. Na telefonie brak zoomu i przewijania.
@@ -249,7 +339,7 @@ Pełna specyfikacja gry jest w pliku PLAN.md. Trzymaj się jej zasad i wartości
 
 ## Etapy pracy
 
-Etapy 0–3 dają grywalną wersję na prostokątach w około 3–3,5 godziny, a etapy 4–8 dokładają drużynę i oprawę w kolejne 3–4 godziny (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
+Etapy 0–3 dają grywalną wersję na prostokątach w około 3–3,5 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
 
 ### Etap 0 · Projekt, publikacja i sterowanie (ok. 45 min)
 
@@ -267,6 +357,7 @@ ETAP 0: szkielet projektu, automatyczna publikacja i sterowanie.
 8. Tryb ?debug=1: ostatnie zdarzenie wejścia i FPS.
 9. Górna część ekranu: placeholdery, czyli prostokąt kosza, obrońcy i gracza po lewej albo prawej stronie.
 10. Jeden przykładowy test w Vitest, żeby workflow miał co uruchomić.
+11. Plik src/data/team.ts z zastępczymi kolorami (główny, drugi, akcent, ciemny, jasny). Wszystkie kolory w grze biorą się stamtąd, nigdzie indziej nie wpisuj ich na sztywno.
 Na telefonie: brak zoomu, przewijania, zaznaczania tekstu i menu kontekstowego przy długim przytrzymaniu.
 ```
 
@@ -359,7 +450,7 @@ ETAP 4: drużyna i wybór zawodnika według sekcji „Drużyna i wybór zawodnik
 3. Obrońca: losowany z ROSTER bez wybranego zawodnika, osobno na każdy poziom od 2. Bez powtórek, dopóki nie zagrają wszyscy. Przy mniej niż 2 zawodnikach broni ogólny „RYWAL”.
 4. Baner LEVEL_UP przedstawia rywala: „POZIOM 3 · BRONI #12 MAREK”. HUD pokazuje numery gracza i obrońcy.
 5. Rekord zapisywany osobno dla każdego zawodnika (klucz po numerze) oraz ogólny rekord urządzenia. GAME_OVER pokazuje oba.
-6. Bez grafiki postaci: na razie wystarczą numery na prostokątach gracza i obrońcy. Sprite'y w koszulkach z numerami dojdą w etapie 5.
+6. Bez grafiki postaci: na razie wystarczą numery na prostokątach gracza i obrońcy. Sprite'y w koszulkach z numerami dojdą w etapie 6.
 Postacie różnią się tylko wyglądem. Nie zmieniaj balansu gry.
 ```
 
@@ -370,16 +461,38 @@ Gotowe, gdy:
 - [ ] Ostatni wybór i rekordy zawodników zostają po odświeżeniu strony.
 - [ ] Nowego zawodnika dodajesz, dopisując jedną linię do ROSTER.
 
-### Etap 5 · Pixel art i animacje (ok. 60 min)
+### Etap 5 · Barwy i logo drużyny (ok. 30 min)
 
-Cel: gra wygląda jak gra. Logika się nie zmienia. Przed wysłaniem uzupełnij kolory drużyny w poleceniu.
+Cel: gra w barwach drużyny, z logo w menu i na boisku. Przed wysłaniem wpisz w polecenie kolory HEX i wgraj logo do folderu public/team/.
 
 ```text
-ETAP 5: pixel art. Zastąp prostokąty sprite'ami: tablice znaków + paleta w src/gfx/, zamieniane na tekstury przy starcie (textures.generate), animacje przez system animacji Phasera. Nie zmieniaj logiki gry.
-1. Paleta: maksymalnie 16 kolorów. Gracz w koszulce drużyny: [WPISZ, np. granat i żółty], obrońca w drugim komplecie: [WPISZ, np. biały z granatowym]. Obie postacie biorą z ROSTER numer na koszulkę, kolor skóry, kolor włosów i wzrost (22, 24 albo 26 px).
+ETAP 5: barwy i logo drużyny według sekcji „Barwy i logo drużyny”.
+1. Uzupełnij src/data/team.ts. Nazwa: [WPISZ]. Kolory główny, drugi i akcent: [WPISZ HEX]. Strój domowy i drugi komplet: [WPISZ HEX]. Kolory ciemny i jasny dobierz sam do barw drużyny.
+2. Logo: pliki w public/team/ (logo.png, logo-64.png, logo-24.png). Jeśli jest tylko oryginał, przygotuj wersje 64x64 i 24x24 przez skalowanie metodą najbliższego sąsiada i pokaż mi je do akceptacji.
+3. Logo 64x64 na ekranie tytułowym nad nazwą gry i na ekranie końca gry. Logo 24x24 na środku parkietu (ok. 40% krycia) i na tablicy za koszem.
+4. Kolory z team.ts w przyciskach, HUD, menu, ekranie wyboru zawodnika, banerze poziomu i na boisku (pole trzech sekund, koło środkowe). Przejrzyj cały kod: żadnych kolorów wpisanych na sztywno poza team.ts.
+5. Funkcja dobierająca kolor tekstu (jasny albo ciemny) tak, żeby kontrast z tłem wynosił co najmniej 4,5:1. Test w Vitest.
+6. Favicon i ikona aplikacji z oryginalnego logo.
+Prostokąty postaci przemaluj na kolory strojów. Właściwe sprite'y dojdą w etapie 6.
+```
+
+Gotowe, gdy:
+
+- [ ] Logo widać w menu i na boisku, a na telefonie jest ostre.
+- [ ] Zmiana jednego koloru w team.ts zmienia go w całej grze.
+- [ ] Napisy na przyciskach i w HUD są czytelne także w słońcu.
+- [ ] Gracza i obrońcę od razu rozróżnisz po kolorach strojów.
+
+### Etap 6 · Pixel art i animacje (ok. 60 min)
+
+Cel: gra wygląda jak gra. Logika się nie zmienia. Kolory i logo biorą się z etapu 5.
+
+```text
+ETAP 6: pixel art. Zastąp prostokąty sprite'ami: tablice znaków + paleta w src/gfx/, zamieniane na tekstury przy starcie (textures.generate), animacje przez system animacji Phasera. Nie zmieniaj logiki gry.
+1. Paleta: maksymalnie 16 kolorów, zbudowana z barw w src/data/team.ts. Gracz w stroju domowym, obrońca w drugim komplecie. Obie postacie biorą z ROSTER numer na koszulkę, kolor skóry, kolor włosów i wzrost (22, 24 albo 26 px).
 2. Gracz ok. 16x24 px: kozłowanie (2 klatki), crossover (2), fake (1), rzut (2), lay-up (2).
 3. Obrońca ok. 16x24 px: GOTOWY (2 klatki), przesuwanie (2), skok i blok (2), WYCHYLONY (1), ZACHWIANY i upadek (2).
-4. Piłka 4x4 z cieniem, kosz z tablicą i siatką (siatka drga po trafieniu), parkiet z linią za 3 i polem trzech sekund, prosta publiczność w tle (2 klatki).
+4. Piłka 4x4 z cieniem, kosz z tablicą i siatką (siatka drga po trafieniu), parkiet z linią za 3, polem trzech sekund i logo z etapu 5, prosta publiczność w tle (2 klatki).
 5. Ikony na przyciskach i małe portrety na kartach wyboru zawodnika w tym samym stylu.
 6. Pikselowa czcionka bitmapowa (BitmapText) 5x7 z polskimi znakami dla HUD i napisów.
 7. Efekty: lekkie trzęsienie kamery przy bloku, pikselowe cząsteczki przy SWISH (wbudowane w Phasera).
@@ -393,12 +506,12 @@ Gotowe, gdy:
 - [ ] Gracza i obrońcę łatwo odróżnić po koszulkach, a numery da się przeczytać.
 - [ ] Gra działa płynnie na starszym telefonie.
 
-### Etap 6 · Dźwięk i reakcje (ok. 30 min)
+### Etap 7 · Dźwięk i reakcje (ok. 30 min)
 
 Cel: każda akcja ma swój dźwięk i krótką reakcję na ekranie.
 
 ```text
-ETAP 6: dźwięk i reakcje. Bez plików audio: efekty generowane przez ZzFX, parametry wszystkich dźwięków w src/audio/sfx.ts.
+ETAP 7: dźwięk i reakcje. Bez plików audio: efekty generowane przez ZzFX, parametry wszystkich dźwięków w src/audio/sfx.ts.
 1. Efekty: kozłowanie, crossover (pisk butów), rzut, swish, obręcz, blok, buzzer końca zegara, nowy poziom, koniec gry, „uuu” publiczności przy ANKLE BREAKER.
 2. AudioContext startuje po pierwszym dotknięciu na ekranie MENU.
 3. Przycisk wyciszenia w rogu, stan zapisany w localStorage.
@@ -411,13 +524,13 @@ Gotowe, gdy:
 - [ ] Dźwięk działa na iPhonie po pierwszym dotknięciu.
 - [ ] Wyciszenie działa i zostaje po odświeżeniu strony.
 
-### Etap 7 · Menu, samouczek i udostępnianie (ok. 30 min)
+### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
 
 Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny.
 
 ```text
-ETAP 7: menu, samouczek i udostępnianie.
-1. Ekran tytułowy: napis „TORNADO PUMPFAKE” w pixel arcie, przycisk GRAJ prowadzący do wyboru zawodnika i rekord urządzenia.
+ETAP 8: menu, samouczek i udostępnianie.
+1. Ekran tytułowy: logo drużyny z etapu 5 i napis „TORNADO PUMPFAKE” w pixel arcie, przycisk GRAJ prowadzący do wyboru zawodnika i rekord urządzenia.
 2. Dopracuj ekran wyboru zawodnika z etapu 4: podświetlona zaznaczona karta, większy portret wybranego zawodnika i krótka prezentacja (portret, numer, nazwa) przed startem gry.
 3. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem jest dostępny z menu.
 4. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Bez Web Share tekst kopiuje się do schowka.
@@ -429,15 +542,38 @@ Gotowe, gdy:
 - [ ] Osoba, która nie słyszała o grze, po samouczku gra bez dopytywania.
 - [ ] UDOSTĘPNIJ otwiera systemowe menu na telefonie, a na komputerze kopiuje tekst.
 
-### Etap 8 · Przegląd, balans i publikacja (ok. 30–60 min)
+### Etap 9 · Tryb trenera (ok. 45 min)
+
+Cel: ukryty tryb, w którym broni trener i szybko staje się najtrudniejszym rywalem w grze. Robimy go na końcu, gdy cała reszta działa, więc niczego w zwykłej grze nie zepsuje.
+
+```text
+ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”.
+1. Obiekt COACH w src/data/roster.ts i tabela poziomów trenera w src/config.ts (CONFIG.coach.levels), ze skalowaniem od poziomu 5 i limitami.
+2. Odblokowanie: 5 dotknięć logo na ekranie tytułowym w ciągu 3 s (bez uruchamiania zwykłej gry). Potem przycisk TRENER zostaje w menu, zapis w localStorage. CONFIG.coach.widocznyOdRazu = true pokazuje przycisk od początku.
+3. Przebieg: wybór zawodnika jak zwykle, potem gra od razu z trenerem, bez poziomu 1. Kolejny poziom co 2 trafienia. WYCHYLONY od poziomu 1. Mocniejsza reguła powtórek: fake -35 pkt proc., crossover -40%.
+4. „Rozgryzł cię”: zapamiętuj sposób zdobycia punktów (akcja otwierająca: fake, crossover albo ich kombinacja, plus akcja kończąca: shoot albo drive). Po dwóch trafieniach z rzędu tym samym sposobem przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ!
+5. Logika w src/logic/, bez importów z Phasera. Testy w Vitest dla krzywej trudności trenera i reguły „rozgryzł cię”.
+6. Wynik: mnożnik x2, osobny rekord „z trenerem” dla każdego zawodnika. Poziom 5 trenera = gwiazdka TRENER POKONANY na karcie zawodnika i tekst udostępniania „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
+7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, dres w ciemnym kolorze z team.ts z akcentem, gwizdek. Wejście z banerem TRENER WCHODZI DO GRY i gwizdkiem z ZzFX.
+Nie zmieniaj balansu zwykłej gry.
+```
+
+Gotowe, gdy:
+
+- [ ] Kto nie zna sekretu, nie trafi na ten tryb przypadkiem, a 5 dotknięć logo go uruchamia.
+- [ ] Pierwsze 2–3 posiadania z trenerem da się wygrać, a od poziomu 3 trenera trzeba zmieniać zagrania.
+- [ ] Powtarzanie tego samego sposobu kończy się napisem ROZGRYZŁ CIĘ! i wyraźnie trudniejszą akcją.
+- [ ] Rekord z trenerem i gwiazdka zostają po odświeżeniu strony.
+
+### Etap 10 · Przegląd, balans i publikacja (ok. 30–60 min)
 
 Cel: gra działa pod publicznym adresem na telefonach całej drużyny.
 
 ```text
-ETAP 8: przegląd przed publikacją.
+ETAP 10: przegląd przed publikacją.
 1. Przejrzyj cały kod pod kątem błędów, nasłuchiwaczy dodawanych wielokrotnie i niezgodności z PLAN.md. Popraw je.
 2. Sprawdź iOS Safari i Chrome na Androidzie: bezpieczne marginesy (env(safe-area-inset-*)), pasek adresu, obrót ekranu, bardzo szybkie klikanie.
-3. Dodaj tytuł strony, opis, favicon, og:title, og:description i og:image (zrzut ekranu gry) do podglądu linku oraz manifest aplikacji, żeby grę dało się dodać do ekranu głównego telefonu i uruchamiać na pełnym ekranie.
+3. Dodaj tytuł strony, opis, og:title, og:description i og:image (zrzut ekranu gry) do podglądu linku oraz manifest aplikacji, żeby grę dało się dodać do ekranu głównego telefonu i uruchamiać na pełnym ekranie.
 4. Nie zmieniaj balansu bez mojej zgody. Propozycje zmian w CONFIG wypisz jako listę.
 ```
 

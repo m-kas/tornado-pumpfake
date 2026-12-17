@@ -8,7 +8,7 @@ Stos (obowiązkowy):
 
 Architektura:
 - Czysta logika gry (obrońca, rzut, punktacja, poziomy) w src/logic/, bez importów z Phasera, z testami *.test.ts. Losowość przekazuj jako parametr.
-- Wszystkie liczby balansu tylko w src/config.ts, lista zawodników tylko w src/data/roster.ts.
+- Wszystkie liczby balansu tylko w src/config.ts, lista zawodników tylko w src/data/roster.ts, barwy i logo drużyny tylko w src/data/team.ts i public/team/. Nigdzie indziej nie wpisuj kolorów na sztywno.
 - Sceny Phasera w src/scenes/, interfejs w src/ui/, grafika w src/gfx/, dźwięk w src/audio/.
 - Grafika: sprite'y jako tablice znaków + paleta, zamieniane na tekstury przy starcie. Żadnych zasobów z CDN.
 - Sterowanie: 4 przyciski rysowane w Phaserze, obsługa wielu palców i klawiatury. Na telefonie brak zoomu i przewijania.

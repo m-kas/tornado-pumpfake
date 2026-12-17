@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEAM, hexToNumber } from '../data/team';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -7,13 +8,19 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0f172a);
+    this.add.rectangle(
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2,
+      GAME_WIDTH,
+      GAME_HEIGHT,
+      hexToNumber(TEAM.kolory.ciemny),
+    );
 
     this.add
       .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.32, 'TORNADO\nPUMPFAKE', {
         fontFamily: 'monospace',
         fontSize: '16px',
-        color: '#f8fafc',
+        color: TEAM.kolory.jasny,
         align: 'center',
         lineSpacing: 4,
       })
@@ -23,7 +30,7 @@ export class MenuScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.62, 'Dotknij, aby zagrać', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#94a3b8',
+        color: TEAM.kolory.drugi,
         align: 'center',
       })
       .setOrigin(0.5);

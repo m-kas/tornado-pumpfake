@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
+import { TEAM } from '../data/team';
 import type { InputEventName } from './input';
 
 export function isDebugEnabled(): boolean {
@@ -16,8 +17,8 @@ export class DebugHud {
       .text(2, 2, '', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: '#22c55e',
-        backgroundColor: '#000000aa',
+        color: TEAM.kolory.drugi,
+        backgroundColor: `${TEAM.kolory.ciemny}cc`,
       })
       .setDepth(100)
       .setScrollFactor(0);

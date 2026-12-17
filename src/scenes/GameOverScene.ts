@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEAM, hexToNumber } from '../data/team';
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -7,13 +8,19 @@ export class GameOverScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x111827);
+    this.add.rectangle(
+      GAME_WIDTH / 2,
+      GAME_HEIGHT / 2,
+      GAME_WIDTH,
+      GAME_HEIGHT,
+      hexToNumber(TEAM.kolory.ciemny),
+    );
 
     this.add
       .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.36, 'GAME OVER', {
         fontFamily: 'monospace',
         fontSize: '14px',
-        color: '#f8fafc',
+        color: TEAM.kolory.jasny,
       })
       .setOrigin(0.5);
 
@@ -21,7 +28,7 @@ export class GameOverScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.55, 'Zagraj jeszcze raz', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: '#fbbf24',
+        color: TEAM.kolory.akcent,
       })
       .setOrigin(0.5)
       .setInteractive({ useHandCursor: true });

@@ -1,4 +1,11 @@
 import Phaser from 'phaser';
+import {
+  KEYBOARD_SHOOT_POINTER_ID,
+  beginShoot,
+  createShootHoldState,
+  endShoot,
+  type ShootHoldState,
+} from '../logic/shootHold';
 
 export type InputEventName =
   | 'fake'
@@ -15,14 +22,13 @@ export type ActionButtons = Record<ButtonKey, Phaser.GameObjects.GameObject>;
 
 /**
  * Turns on-screen buttons and keyboard shortcuts into game action events.
- * Shoot is hold-to-charge: down → shootStart, up / slide-off → shootRelease.
+ * Shoot is hold-to-charge: down → shootStart, up / slide-off / leave canvas → shootRelease.
  */
 export class GameInput {
   private readonly scene: Phaser.Scene;
   private readonly onEvent: InputListener;
   private readonly cleanups: Array<() => void> = [];
-  private shootHeld = false;
-  private shootPointerId: number | null = null;
+  private shoot: ShootHoldState = createShootHoldState();
 
   constructor(scene: Phaser.Scene, buttons: ActionButtons, onEvent: InputListener) {
     this.scene = scene;
@@ -36,12 +42,27 @@ export class GameInput {
       cleanup();
     }
     this.cleanups.length = 0;
-    this.shootHeld = false;
-    this.shootPointerId = null;
+    this.shoot = createShootHoldState();
   }
 
   private emit(event: InputEventName): void {
     this.onEvent(event);
+  }
+
+  private tryBeginShoot(pointerId: number): void {
+    const result = beginShoot(this.shoot, pointerId);
+    this.shoot = result.state;
+    if (result.started) {
+      this.emit('shootStart');
+    }
+  }
+
+  private tryEndShoot(pointerId: number): void {
+    const result = endShoot(this.shoot, pointerId);
+    this.shoot = result.state;
+    if (result.released) {
+      this.emit('shootRelease');
+    }
   }
 
   private bindButtons(buttons: ActionButtons): void {
@@ -63,32 +84,38 @@ export class GameInput {
 
   private bindShoot(target: Phaser.GameObjects.GameObject): void {
     const down = (pointer: Phaser.Input.Pointer) => {
-      if (this.shootHeld) {
-        return;
-      }
-      this.shootHeld = true;
-      this.shootPointerId = pointer.id;
-      this.emit('shootStart');
+      this.tryBeginShoot(pointer.id);
     };
 
-    const release = (pointer: Phaser.Input.Pointer) => {
-      if (!this.shootHeld || this.shootPointerId !== pointer.id) {
-        return;
+    // Slide off the button still releases (stage-0 contract).
+    const out = (pointer: Phaser.Input.Pointer) => {
+      this.tryEndShoot(pointer.id);
+    };
+
+    // Global up covers release on the button, elsewhere on the canvas, and outside/letterbox.
+    const globalUp = (pointer: Phaser.Input.Pointer) => {
+      this.tryEndShoot(pointer.id);
+    };
+
+    // Leaving the game canvas without a pointer-up (common with FIT letterboxing) must not stick.
+    const gameOut = () => {
+      if (this.shoot.held && this.shoot.pointerId !== null && this.shoot.pointerId !== KEYBOARD_SHOOT_POINTER_ID) {
+        this.tryEndShoot(this.shoot.pointerId);
       }
-      this.shootHeld = false;
-      this.shootPointerId = null;
-      this.emit('shootRelease');
     };
 
     target.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, down);
-    target.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, release);
-    // Sliding the finger off the button still releases the shot.
-    target.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, release);
+    target.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, out);
+    this.scene.input.on(Phaser.Input.Events.POINTER_UP, globalUp);
+    this.scene.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, globalUp);
+    this.scene.input.on(Phaser.Input.Events.GAME_OUT, gameOut);
 
     this.cleanups.push(() => {
       target.off(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, down);
-      target.off(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, release);
-      target.off(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, release);
+      target.off(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, out);
+      this.scene.input.off(Phaser.Input.Events.POINTER_UP, globalUp);
+      this.scene.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, globalUp);
+      this.scene.input.off(Phaser.Input.Events.GAME_OUT, gameOut);
     });
   }
 
@@ -120,16 +147,17 @@ export class GameInput {
         }
       }
 
-      if (Phaser.Input.Keyboard.JustDown(space) && !this.shootHeld) {
-        this.shootHeld = true;
-        this.shootPointerId = -1;
-        this.emit('shootStart');
+      if (Phaser.Input.Keyboard.JustDown(space)) {
+        this.tryBeginShoot(KEYBOARD_SHOOT_POINTER_ID);
       }
 
-      if (this.shootPointerId === -1 && space && !space.isDown && this.shootHeld) {
-        this.shootHeld = false;
-        this.shootPointerId = null;
-        this.emit('shootRelease');
+      if (
+        this.shoot.held &&
+        this.shoot.pointerId === KEYBOARD_SHOOT_POINTER_ID &&
+        space &&
+        !space.isDown
+      ) {
+        this.tryEndShoot(KEYBOARD_SHOOT_POINTER_ID);
       }
     };
 
