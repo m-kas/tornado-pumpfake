@@ -1,16 +1,42 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import type { RosterPlayer } from '../data/roster';
-import { ballInHand, attackerKey, defenderKey } from '../gfx/actors';
+import { handOf, type HandId, type RosterPlayer } from '../data/roster';
+import { ATK, ballInHand, attackerKey, defenderKey } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SHADOW } from '../gfx/install';
 import type { DefenderStateName, Side } from '../logic/defender';
 import type { RunSnapshot } from '../logic/possession';
 
-type Pose = 'dribble' | 'crossover' | 'fake' | 'gather' | 'release' | 'layup';
+type Pose =
+  | 'dribble'
+  | 'crossover'
+  | 'fake'
+  | 'gather'
+  | 'release'
+  | 'followThrough'
+  | 'land'
+  | 'layup';
 
 function sideX(side: Side): number {
   return side === 'left' ? COURT.sideLeft : COURT.sideRight;
+}
+
+function easeOutQuad(t: number): number {
+  const u = Math.min(1, Math.max(0, t));
+  return 1 - (1 - u) * (1 - u);
+}
+
+function easeInQuad(t: number): number {
+  const u = Math.min(1, Math.max(0, t));
+  return u * u;
+}
+
+function lerp2(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  t: number,
+): { x: number; y: number } {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
 /**
@@ -23,20 +49,36 @@ export class CourtActors {
   private readonly playerShadow: Phaser.GameObjects.Image;
   private readonly defenderShadow: Phaser.GameObjects.Image;
   private readonly ball: Phaser.GameObjects.Image;
+  private readonly ballShadow: Phaser.GameObjects.Image;
   private readonly atkKey: string;
+  private readonly hand: HandId;
   private pose: Pose = 'dribble';
+  private fakeStartedAt = 0;
   private fakeUntil = 0;
+  private fakeHopAt = 0;
+  private fakeHopDone = false;
+  private shotReleaseAt = 0;
+  private shotLandUntil = 0;
+  private wasInFlight = false;
   private side: Side = 'left';
   private blockJump = false;
   private showBall = true;
+  private playerGroundY: number = COURT.playerFeetY;
   private defenderGroundY: number = COURT.defenderFeetY;
   private readonly scene: Phaser.Scene;
+  /** Game-clock sample used for fake / shot easing (matches noteFake / sync). */
+  private syncNow = 0;
 
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
     this.atkKey = attackerKey(player.id);
+    this.hand = handOf(player);
     this.playerShadow = scene.add.image(COURT.sideLeft, COURT.playerFeetY, TEX_SHADOW).setDepth(4);
     this.defenderShadow = scene.add.image(COURT.sideLeft, COURT.defenderFeetY, TEX_SHADOW).setDepth(4);
+    this.ballShadow = scene.add
+      .image(COURT.sideLeft, COURT.playerFeetY, TEX_SHADOW)
+      .setDepth(5)
+      .setScale(0.55, 0.7);
     this.defender = scene.add
       .sprite(COURT.sideLeft, COURT.defenderFeetY, defenderKey(player.id), 0)
       .setOrigin(0.5, 1)
@@ -48,7 +90,14 @@ export class CourtActors {
       .setDepth(14);
     this.ball = scene.add.image(COURT.sideLeft, COURT.playerFeetY, TEX_BALL).setDepth(15);
     if (layer) {
-      layer.add([this.playerShadow, this.defenderShadow, this.defender, this.player, this.ball]);
+      layer.add([
+        this.playerShadow,
+        this.defenderShadow,
+        this.ballShadow,
+        this.defender,
+        this.player,
+        this.ball,
+      ]);
     }
     this.playPlayer('dribble');
   }
@@ -64,7 +113,14 @@ export class CourtActors {
     this.side = side;
     this.pose = 'dribble';
     this.fakeUntil = 0;
+    this.fakeStartedAt = 0;
+    this.fakeHopAt = 0;
+    this.fakeHopDone = false;
+    this.shotReleaseAt = 0;
+    this.shotLandUntil = 0;
+    this.wasInFlight = false;
     this.showBall = true;
+    this.playerGroundY = COURT.playerFeetY;
     this.player.setPosition(sideX(side), COURT.playerFeetY);
     this.playPlayer('dribble', true);
     this.stickBall();
@@ -74,11 +130,18 @@ export class CourtActors {
     this.ball.setTexture(on ? TEX_BALL_MONEY : TEX_BALL);
   }
 
+  /** Same game frame as an accepted FAKE — starts on set immediately. */
   noteFake(now: number): void {
-    this.fakeUntil = now + 280;
+    this.fakeStartedAt = now;
+    this.fakeUntil = now + CONFIG.fakeAnimMs;
+    this.fakeHopAt = now + CONFIG.fakeAnimMs * CONFIG.fakeAnimSetShare + CONFIG.fakeDefenderHopDelayMs;
+    this.fakeHopDone = false;
     this.pose = 'fake';
     this.showBall = true;
+    this.playerGroundY = COURT.playerFeetY;
+    this.player.setY(this.playerGroundY);
     this.playPlayer('fake', true);
+    this.player.setFrame(ATK.fakeSet);
   }
 
   slideTo(side: Side): void {
@@ -107,6 +170,7 @@ export class CourtActors {
       duration,
       yoyo: kind === 'turnover',
       onComplete: () => {
+        this.playerGroundY = COURT.playerFeetY;
         this.player.setPosition(sideX(this.side), COURT.playerFeetY);
       },
     });
@@ -119,10 +183,17 @@ export class CourtActors {
   }
 
   releaseShot(): void {
+    this.shotReleaseAt = this.syncNow || this.scene.time.now;
+    this.shotLandUntil = 0;
+    this.wasInFlight = true;
     this.pose = 'release';
     this.showBall = false;
     this.playPlayer('release', true);
     this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
+    this.playerGroundY = COURT.playerFeetY;
+    this.scene.tweens.killTweensOf(this.player);
+    this.player.setY(this.playerGroundY - CONFIG.releaseJumpPx);
   }
 
   jumpForBlock(): void {
@@ -146,13 +217,22 @@ export class CourtActors {
     return { x: this.player.x, y: this.player.y - this.player.height - 6 };
   }
 
+  /** Ball leaves from the throwing hand on the release frame. */
   shotOrigin(): { x: number; y: number } {
-    return { x: this.player.x, y: this.player.y - 30 };
+    const offset = ballInHand(ATK.release, this.hand) ?? { x: 0, y: -30 };
+    const jump = CONFIG.releaseJumpPx;
+    return {
+      x: this.player.x + offset.x,
+      y: this.playerGroundY - jump + offset.y,
+    };
   }
 
   sync(snap: RunSnapshot, now: number): void {
+    this.syncNow = now;
     this.followPhase(snap, now);
+    this.applyShotJump(snap, now);
     this.syncDefender(snap, now);
+    this.maybeFakeDefenderHop(snap, now);
     this.stickBall();
     this.stickShadows();
   }
@@ -160,16 +240,63 @@ export class CourtActors {
   private followPhase(snap: RunSnapshot, now: number): void {
     this.side = snap.playerSide;
     let next: Pose = this.pose;
-    if (snap.phase === 'charging') next = 'gather';
-    else if (snap.phase === 'flight') next = 'release';
-    else if (snap.phase === 'drive_anim') next = 'layup';
-    else if (snap.phase === 'busy') next = this.pose === 'crossover' ? 'crossover' : 'fake';
-    else if (now < this.fakeUntil) next = 'fake';
-    else next = 'dribble';
+
+    if (snap.phase === 'charging') {
+      next = 'gather';
+      this.wasInFlight = false;
+    } else if (snap.phase === 'flight') {
+      this.wasInFlight = true;
+      const elapsed = Math.max(0, now - this.shotReleaseAt);
+      next = elapsed < CONFIG.releasePoseMs ? 'release' : 'followThrough';
+    } else if (snap.phase === 'drive_anim') {
+      next = 'layup';
+      this.wasInFlight = false;
+    } else if (this.wasInFlight) {
+      // Ball arrived — land, then return to the idle pose.
+      if (this.shotLandUntil <= 0) this.shotLandUntil = now + CONFIG.landPoseMs;
+      if (now < this.shotLandUntil) next = 'land';
+      else {
+        this.wasInFlight = false;
+        this.shotLandUntil = 0;
+        next = 'dribble';
+      }
+    } else if (now < this.shotLandUntil) {
+      next = 'land';
+    } else if (snap.phase === 'busy') {
+      next = this.pose === 'crossover' ? 'crossover' : 'fake';
+    } else if (now < this.fakeUntil) {
+      next = 'fake';
+    } else {
+      next = 'dribble';
+    }
+
     const changed = next !== this.pose;
     this.pose = next;
-    this.showBall = next !== 'release';
-    this.playPlayer(next, changed);
+    this.showBall = next !== 'release' && next !== 'followThrough' && next !== 'land';
+    if (next === 'fake') {
+      if (changed) this.playPlayer('fake', true);
+      this.player.setY(this.playerGroundY);
+    } else {
+      this.playPlayer(next, changed);
+    }
+  }
+
+  private applyShotJump(snap: RunSnapshot, now: number): void {
+    if (this.pose === 'fake' || this.pose === 'dribble' || this.pose === 'crossover') return;
+    if (this.pose === 'gather' || this.pose === 'layup') return;
+    if (this.pose === 'land') {
+      this.player.setY(this.playerGroundY);
+      return;
+    }
+    if (this.pose !== 'release' && this.pose !== 'followThrough') return;
+    const elapsed = Math.max(0, now - this.shotReleaseAt);
+    const jump =
+      elapsed < CONFIG.releasePoseMs
+        ? CONFIG.releaseJumpPx
+        : snap.phase === 'flight' && elapsed < CONFIG.releasePoseMs + CONFIG.followThroughMaxMs
+          ? CONFIG.followThroughJumpPx
+          : CONFIG.followThroughJumpPx;
+    this.player.setY(this.playerGroundY - jump);
   }
 
   private playPlayer(pose: Pose, force = false): void {
@@ -224,6 +351,23 @@ export class CourtActors {
     this.playDefender(this.defenderAnim(snap, now));
   }
 
+  /** Visual-only hop when the pump frame starts — does not change OPEN/state. */
+  private maybeFakeDefenderHop(snap: RunSnapshot, now: number): void {
+    if (this.fakeHopDone || this.fakeHopAt <= 0 || now < this.fakeHopAt) return;
+    this.fakeHopDone = true;
+    if (!this.defender.visible || !snap.defender.active) return;
+    if (snap.defender.state === 'W_POWIETRZU' || snap.defender.state === 'ZACHWIANY') return;
+    if (this.blockJump) return;
+    const base = this.defender.y;
+    this.scene.tweens.add({
+      targets: this.defender,
+      y: base - 4,
+      duration: 90,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+  }
+
   private defenderAnim(snap: RunSnapshot, now: number): string {
     if (this.blockJump) return 'block';
     const state: DefenderStateName = snap.defender.state;
@@ -241,23 +385,58 @@ export class CourtActors {
     this.defender.play(key);
   }
 
+  private fakeBallOffset(now: number): { x: number; y: number } | null {
+    const set = ballInHand(ATK.fakeSet, this.hand);
+    const pump = ballInHand(ATK.fakePump, this.hand);
+    const back = ballInHand(ATK.fakeBack, this.hand);
+    if (!set || !pump || !back) return set;
+    const total = CONFIG.fakeAnimMs;
+    const elapsed = Math.min(total, Math.max(0, now - this.fakeStartedAt));
+    const setEnd = total * CONFIG.fakeAnimSetShare;
+    const pumpEnd = setEnd + total * CONFIG.fakeAnimPumpShare;
+    if (elapsed <= setEnd) return set;
+    if (elapsed <= pumpEnd) {
+      const local = (elapsed - setEnd) / Math.max(1, pumpEnd - setEnd);
+      const rise = easeOutQuad(Math.min(1, local / 0.45));
+      return lerp2(set, pump, rise);
+    }
+    const local = (elapsed - pumpEnd) / Math.max(1, total - pumpEnd);
+    return lerp2(pump, back, easeInQuad(local));
+  }
+
   private stickBall(): void {
-    if (!this.showBall || this.pose === 'release') {
+    if (!this.showBall || this.pose === 'release' || this.pose === 'followThrough' || this.pose === 'land') {
       this.ball.setVisible(false);
+      this.ballShadow.setVisible(false);
       return;
     }
-    const frame = Number(this.player.frame.name);
-    const offset = ballInHand(Number.isFinite(frame) ? frame : 0);
+    let offset: { x: number; y: number } | null = null;
+    if (this.pose === 'fake' && this.fakeStartedAt > 0) {
+      offset = this.fakeBallOffset(this.syncNow || this.fakeStartedAt);
+    } else {
+      const frame = Number(this.player.frame.name);
+      offset = ballInHand(Number.isFinite(frame) ? frame : 0, this.hand);
+    }
     if (!offset) {
       this.ball.setVisible(false);
+      this.ballShadow.setVisible(false);
       return;
     }
     this.ball.setVisible(true);
+    this.ball.setDepth(15);
+    this.player.setDepth(14);
     this.ball.setPosition(this.player.x + offset.x, this.player.y + offset.y);
+    const lift = Math.max(0, this.playerGroundY - (this.player.y + offset.y));
+    this.ballShadow.setVisible(true);
+    this.ballShadow.setPosition(this.player.x + offset.x, this.playerGroundY - 1);
+    this.ballShadow.setScale(Math.max(0.35, 0.7 - lift / 50), 0.65);
   }
 
   private stickShadows(): void {
-    this.playerShadow.setPosition(this.player.x, this.player.y - 1);
+    // Fake keeps feet + shadow planted; shot jumps leave the shadow on the floor.
+    this.playerShadow.setPosition(this.player.x, this.playerGroundY - 1);
+    const playerLift = Math.max(0, this.playerGroundY - this.player.y);
+    this.playerShadow.setScale(Math.max(0.5, 1 - playerLift / 24), 1);
     const lift = this.defender.visible ? Math.max(0, this.defenderGroundY - this.defender.y) : 0;
     this.defenderShadow.setPosition(this.defender.x, this.defenderGroundY - 1);
     this.defenderShadow.setScale(Math.max(0.45, 1 - lift / 28), 1);

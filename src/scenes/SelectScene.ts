@@ -12,12 +12,14 @@ import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../
 import {
   CARD_H,
   CARD_META_BOTTOM,
+  CARD_META_SIZE,
   CARD_NAME_Y,
+  CARD_NUMBER_SIZE,
+  CARD_NUMBER_Y,
   CARD_W,
   SELECT_COLS,
   SELECT_GAP,
   SELECT_PAD,
-  CARD_META_SIZE,
   cardMetaLine,
   cardNameLines,
 } from '../ui/selectLayout';
@@ -112,8 +114,8 @@ export class SelectScene extends Phaser.Scene {
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
     const portrait = this.add.image(x + CARD_W / 2, y + 2, portraitKey(player.id)).setOrigin(0.5, 0);
-    const number = pixelText(this, x + CARD_W / 2, y + 18, String(player.nr), {
-      size: 12,
+    const number = pixelText(this, x + CARD_W / 2, y + CARD_NUMBER_Y, String(player.nr), {
+      size: CARD_NUMBER_SIZE,
       origin: [0.5, 0],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.card.fg),

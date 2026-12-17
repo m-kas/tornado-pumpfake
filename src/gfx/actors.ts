@@ -1,4 +1,4 @@
-import type { HairColor, RosterPlayer, SkinTone } from '../data/roster';
+import type { HairColor, HandId, RosterPlayer, SkinTone } from '../data/roster';
 import { appearanceOf } from '../data/roster';
 import { HEIGHT_PX, type KitId } from './palette';
 import {
@@ -22,11 +22,21 @@ export const ATK = {
   dribbleB: 1,
   crossA: 2,
   crossB: 3,
-  fake: 4,
-  gather: 5,
-  release: 6,
-  layupA: 7,
-  layupB: 8,
+  /** Pump-fake: ball at chest, forearms in, 1 px lower. */
+  fakeSet: 4,
+  /** Pump-fake: elbows bent, ball above the head between the hands. */
+  fakePump: 5,
+  /** Pump-fake: like set, no squat. */
+  fakeBack: 6,
+  gather: 7,
+  /** Shot release: throwing arm up with a hook, guide hand beside the head. */
+  release: 8,
+  /** Same arms as release, lower jump. */
+  followThrough: 9,
+  /** Feet down, arms dropping. */
+  land: 10,
+  layupA: 11,
+  layupB: 12,
 } as const;
 
 export const DEF = {
@@ -42,10 +52,22 @@ export const DEF = {
   fall: 9,
 } as const;
 
-export const ATK_FRAMES = 9;
+export const ATK_FRAMES = 13;
 export const DEF_FRAMES = 10;
 
-type Arms = 'down' | 'guard' | 'up' | 'set' | 'block' | 'one' | 'flail' | 'cross';
+type Arms =
+  | 'down'
+  | 'guard'
+  | 'up'
+  | 'set'
+  | 'chest'
+  | 'pump'
+  | 'shoot'
+  | 'drop'
+  | 'reach'
+  | 'one'
+  | 'flail'
+  | 'cross';
 type Stance = 'stand' | 'knees' | 'air' | 'sit';
 
 type Pose = {
@@ -61,9 +83,17 @@ const ATK_POSES: Pose[] = [
   { arms: 'down', stance: 'stand', lean: 0, bob: 1, step: 1 },
   { arms: 'cross', stance: 'knees', lean: -1, bob: 0, step: -1 },
   { arms: 'cross', stance: 'knees', lean: 1, bob: 0, step: 1 },
-  { arms: 'up', stance: 'stand', lean: 0, bob: 0, step: 0 },
+  // fakeSet: chest gather, silhouette 1 px lower
+  { arms: 'chest', stance: 'stand', lean: 0, bob: 1, step: 0 },
+  // fakePump: ball overhead between hands
+  { arms: 'pump', stance: 'stand', lean: 0, bob: 0, step: 0 },
+  // fakeBack: chest without the squat
+  { arms: 'chest', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'set', stance: 'stand', lean: 0, bob: 0, step: 0 },
-  { arms: 'block', stance: 'stand', lean: 0, bob: 0, step: 0 },
+  // release / followThrough share shoot arms (jump height is visual-only)
+  { arms: 'shoot', stance: 'air', lean: 0, bob: 0, step: 0 },
+  { arms: 'shoot', stance: 'air', lean: 0, bob: 0, step: 0 },
+  { arms: 'drop', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'one', stance: 'knees', lean: 1, bob: 0, step: 1 },
   { arms: 'one', stance: 'air', lean: 1, bob: 0, step: 0 },
 ];
@@ -74,7 +104,8 @@ const DEF_POSES: Pose[] = [
   { arms: 'guard', stance: 'knees', lean: 0, bob: 0, step: -1 },
   { arms: 'guard', stance: 'knees', lean: 0, bob: 0, step: 1 },
   { arms: 'up', stance: 'air', lean: 0, bob: 0, step: 0 },
-  { arms: 'block', stance: 'air', lean: 0, bob: 0, step: 0 },
+  // Block: two separate arms up with open palms (no horizontal bar).
+  { arms: 'reach', stance: 'air', lean: 0, bob: 0, step: 0 },
   { arms: 'guard', stance: 'knees', lean: -2, bob: 0, step: 0 },
   { arms: 'guard', stance: 'knees', lean: 2, bob: 0, step: 0 },
   { arms: 'flail', stance: 'knees', lean: -2, bob: 0, step: 1 },
@@ -98,16 +129,49 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     vLine(grid, 12 + lean, y - 6, 6, 's');
     plot(grid, 3 + lean, y - 7, 's');
     plot(grid, 12 + lean, y - 7, 's');
+  } else if (arms === 'chest') {
+    // Pump-fake set/back: forearms tuck in, ball at the chest (see ballInHand).
+    vLine(grid, 3 + lean, y, 3, 's');
+    vLine(grid, 12 + lean, y, 3, 's');
+    plot(grid, 5 + lean, y + 2, 's');
+    plot(grid, 10 + lean, y + 2, 's');
+    plot(grid, 6 + lean, y + 3, 's');
+    plot(grid, 9 + lean, y + 3, 's');
+  } else if (arms === 'pump') {
+    // Pump-fake peak: elbows bent, hands above the head — ball between them.
+    vLine(grid, 4 + lean, y - 1, 3, 's');
+    vLine(grid, 11 + lean, y - 1, 3, 's');
+    vLine(grid, 3 + lean, y - 6, 4, 's');
+    vLine(grid, 12 + lean, y - 6, 4, 's');
+    plot(grid, 4 + lean, y - 7, 's');
+    plot(grid, 11 + lean, y - 7, 's');
   } else if (arms === 'set') {
     // Shot gather: hands beside the head, ball sits above (see ballInHand).
     vLine(grid, 2 + lean, y - 5, 5, 's');
     vLine(grid, 13 + lean, y - 5, 5, 's');
     plot(grid, 2 + lean, y - 6, 's');
     plot(grid, 13 + lean, y - 6, 's');
-  } else if (arms === 'block') {
-    hLine(grid, 1 + lean, y - 7, 14, 's');
-    vLine(grid, 1 + lean, y - 6, 6, 's');
-    vLine(grid, 14 + lean, y - 6, 6, 's');
+  } else if (arms === 'shoot') {
+    // Release / follow-through (right-handed base): throwing arm up with a 2 px hook,
+    // guide hand bent beside the head — hands never meet above the scalp.
+    vLine(grid, 12 + lean, y - 8, 9, 's');
+    plot(grid, 13 + lean, y - 8, 's');
+    plot(grid, 14 + lean, y - 8, 's');
+    vLine(grid, 2 + lean, y - 4, 4, 's');
+    plot(grid, 2 + lean, y - 5, 's');
+  } else if (arms === 'drop') {
+    // Land: arms falling after the release.
+    vLine(grid, 3 + lean, y - 1, 4, 's');
+    vLine(grid, 12 + lean, y - 3, 5, 's');
+    plot(grid, 13 + lean, y - 3, 's');
+  } else if (arms === 'reach') {
+    // Defender block: two separate arms straight up, open palms, no bar.
+    vLine(grid, 2 + lean, y - 8, 8, 's');
+    vLine(grid, 13 + lean, y - 8, 8, 's');
+    plot(grid, 1 + lean, y - 8, 's');
+    plot(grid, 3 + lean, y - 8, 's');
+    plot(grid, 12 + lean, y - 8, 's');
+    plot(grid, 14 + lean, y - 8, 's');
   } else if (arms === 'one') {
     vLine(grid, 13 + lean, y - 8, 8, 's');
     plot(grid, 14 + lean, y - 8, 's');
@@ -209,8 +273,19 @@ export function torsoRows(grid: readonly string[]): string[] {
   return grid.slice(top, bottom);
 }
 
-export function attackerFrames(height: number, nr: number): string[][] {
-  return ATK_POSES.map((pose) => drawPose(pose, height, nr));
+/** Flip a sprite grid horizontally (left-handed attacker). */
+export function mirrorGrid(grid: readonly string[]): string[] {
+  return grid.map((row) => [...row].reverse().join(''));
+}
+
+export function attackerFrames(
+  height: number,
+  nr: number,
+  hand: HandId = 'prawa',
+): string[][] {
+  const frames = ATK_POSES.map((pose) => drawPose(pose, height, nr));
+  if (hand === 'lewa') return frames.map(mirrorGrid);
+  return frames;
 }
 
 export function defenderFrames(height: number, nr: number): string[][] {
@@ -244,29 +319,105 @@ export function portraitKey(id: string): string {
 }
 
 /** Ball in the attacker's hand, relative to a feet-anchored sprite. Null = ball has left the hand. */
-export function ballInHand(frame: number): { x: number; y: number } | null {
+export function ballInHand(
+  frame: number,
+  hand: HandId = 'prawa',
+): { x: number; y: number } | null {
+  let offset: { x: number; y: number } | null;
   switch (frame) {
     case ATK.dribbleA:
-      return { x: 6, y: -9 };
+      offset = { x: 6, y: -9 };
+      break;
     case ATK.dribbleB:
-      return { x: 6, y: -14 };
+      offset = { x: 6, y: -14 };
+      break;
     case ATK.crossA:
-      return { x: 1, y: -12 };
+      offset = { x: 1, y: -12 };
+      break;
     case ATK.crossB:
-      return { x: -2, y: -12 };
-    case ATK.fake:
-      return { x: 0, y: -20 };
+      offset = { x: -2, y: -12 };
+      break;
+    case ATK.fakeSet:
+      offset = { x: 0, y: -14 };
+      break;
+    case ATK.fakePump:
+      // Fully above the head, centred between the raised hands.
+      offset = { x: 0, y: -32 };
+      break;
+    case ATK.fakeBack:
+      offset = { x: 0, y: -15 };
+      break;
     case ATK.gather:
-      return { x: 0, y: -34 };
+      offset = { x: 0, y: -34 };
+      break;
     case ATK.release:
-      return null;
+      // Leaves from the throwing hand (right-handed base: +x / up).
+      offset = { x: 5, y: -30 };
+      break;
+    case ATK.followThrough:
+    case ATK.land:
+      offset = null;
+      break;
     case ATK.layupA:
-      return { x: 6, y: -24 };
+      offset = { x: 6, y: -24 };
+      break;
     case ATK.layupB:
-      return { x: 4, y: -30 };
+      offset = { x: 4, y: -30 };
+      break;
     default:
-      return { x: 6, y: -10 };
+      offset = { x: 6, y: -10 };
   }
+  if (!offset || hand === 'prawa') return offset;
+  return { x: -offset.x, y: offset.y };
+}
+
+/** Longest horizontal run of skin pixels in rows above the scalp. */
+export function maxSkinRunAboveHead(grid: readonly string[]): number {
+  const scalp = headTopRow(grid);
+  let longest = 0;
+  for (let y = 0; y < scalp; y += 1) {
+    const row = grid[y] ?? '';
+    let run = 0;
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] === 's') {
+        run += 1;
+        longest = Math.max(longest, run);
+      } else {
+        run = 0;
+      }
+    }
+  }
+  return longest;
+}
+
+/** Scalp row in a drawn attacker frame (first hair pixel). */
+export function headTopRow(grid: readonly string[]): number {
+  for (let y = 0; y < Math.min(8, grid.length); y += 1) {
+    if ((grid[y] ?? '').includes('h')) return y;
+  }
+  return 0;
+}
+
+/**
+ * Hand skin column bounds for the pump peak — raised hands sit beside / above
+ * the scalp (side columns), not the face.
+ */
+export function handColumnsAboveHead(grid: readonly string[]): { minX: number; maxX: number } | null {
+  const scalp = headTopRow(grid);
+  let minX = ACTOR_W;
+  let maxX = -1;
+  for (let y = 0; y <= scalp + 1; y += 1) {
+    const row = grid[y] ?? '';
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] !== 's') continue;
+      // Ignore face skin in the head band; hands are outboard.
+      if (x >= 5 && x <= 10) continue;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+    }
+  }
+  if (maxX < 0) return null;
+  return { minX, maxX };
 }
 
 export const KITS = {

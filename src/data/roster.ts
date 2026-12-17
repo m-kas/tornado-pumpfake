@@ -3,6 +3,8 @@
 export type SkinTone = 0 | 1 | 2 | 3;
 export type HairColor = 0 | 1 | 2 | 3 | 4;
 export type HeightId = 'niski' | 'sredni' | 'wysoki';
+/** Shooting hand. Default right; left mirrors attacker frames. */
+export type HandId = 'prawa' | 'lewa';
 
 export type RosterPlayer = {
   id: string;
@@ -12,11 +14,13 @@ export type RosterPlayer = {
   skora?: SkinTone;
   wlosy?: HairColor;
   wzrost?: HeightId;
+  reka?: HandId;
 };
 
 export const DEFAULT_SKIN: SkinTone = 1;
 export const DEFAULT_HAIR: HairColor = 0;
 export const DEFAULT_HEIGHT: HeightId = 'sredni';
+export const DEFAULT_HAND: HandId = 'prawa';
 
 /** Shown when the roster has fewer than two players. */
 export const GENERIC_RIVAL_ID = 'rywal';
@@ -55,6 +59,10 @@ export function appearanceOf(player: RosterPlayer): {
     wlosy: player.wlosy ?? DEFAULT_HAIR,
     wzrost: player.wzrost ?? DEFAULT_HEIGHT,
   };
+}
+
+export function handOf(player: Pick<RosterPlayer, 'reka'> | null | undefined): HandId {
+  return player?.reka ?? DEFAULT_HAND;
 }
 
 export function playerById(

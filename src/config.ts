@@ -129,6 +129,24 @@ export const CONFIG = {
   /** Keep slightly under L5 reaction (300 ms) so a post-anim drive can still be free. */
   crossoverAnimMs: 250,
   driveAnimMs: 400,
+  /** Full pump-fake visual: set → pump → back (shares below). */
+  fakeAnimMs: 280,
+  /** Fraction of fakeAnimMs spent on each pose (must sum to 1). */
+  fakeAnimSetShare: 0.2,
+  fakeAnimPumpShare: 0.5,
+  fakeAnimBackShare: 0.3,
+  /** Visual-only defender hop when the pump frame starts (does not touch OPEN/state). */
+  fakeDefenderHopDelayMs: 40,
+  /** Shot release pose duration before follow-through. */
+  releasePoseMs: 100,
+  /** Cap on follow-through while the ball is in flight. */
+  followThroughMaxMs: 350,
+  /** Landing pose after the ball arrives / follow-through ends. */
+  landPoseMs: 100,
+  /** Jump height during release (px); shadow stays on the floor. */
+  releaseJumpPx: 4,
+  /** Jump height during follow-through (px). */
+  followThroughJumpPx: 2,
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
   levelBannerMs: 1500,

@@ -28,7 +28,8 @@ function low(bits: number[]): number[] {
   return [0, 0, 0, 0, ...bits, 0, 0];
 }
 
-const ACUTE = [0b00100, 0b00010];
+/** Acute: top pixel right, bottom left — stroke rises to the right. */
+const ACUTE = [0b00010, 0b00100];
 const DOT = [0b00000, 0b00100];
 
 /** Overlay a 2-row mark above the base letter body (rows 0–1 for caps, 2–3 for lowercase). */
@@ -100,12 +101,12 @@ const RAW: Record<string, number[]> = {
   '(': cap([0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010]),
   ')': cap([0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000]),
   '+': cap([0, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0]),
-  ',': [0, 0, 0, 0, 0, 0, 0, 0, 0b00100, 0b00100, 0b01000],
+  ',': [0, 0, 0, 0, 0, 0, 0, 0, 0b10000, 0b10000, 0b01000],
   '-': cap([0, 0, 0, 0b11111, 0, 0, 0]),
-  '.': [0, 0, 0, 0, 0, 0, 0, 0, 0b00100, 0, 0],
+  '.': [0, 0, 0, 0, 0, 0, 0, 0, 0b10000, 0, 0],
   '/': cap([0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000]),
   '0': cap([0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110]),
-  '1': cap([0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
+  '1': cap([0b10000, 0b11000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11100]),
   '2': cap([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111]),
   '3': cap([0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110]),
   '4': cap([0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010]),
@@ -114,8 +115,8 @@ const RAW: Record<string, number[]> = {
   '7': cap([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000]),
   '8': cap([0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110]),
   '9': cap([0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]),
-  ':': cap([0, 0b00100, 0b00100, 0, 0b00100, 0b00100, 0]),
-  ';': [0, 0, 0, 0b00100, 0b00100, 0, 0b00100, 0b00100, 0b01000, 0, 0],
+  ':': cap([0, 0b10000, 0b10000, 0, 0b10000, 0b10000, 0]),
+  ';': [0, 0, 0, 0b10000, 0b10000, 0, 0b10000, 0b10000, 0b01000, 0, 0],
   '?': cap([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0, 0b00100]),
   A,
   B: cap([0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110]),
@@ -125,7 +126,7 @@ const RAW: Record<string, number[]> = {
   F: cap([0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000]),
   G: cap([0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111]),
   H: cap([0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001]),
-  I: cap([0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110]),
+  I: cap([0b11100, 0b01000, 0b01000, 0b01000, 0b01000, 0b01000, 0b11100]),
   J: cap([0b00111, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100]),
   K: cap([0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001]),
   L,
@@ -286,18 +287,25 @@ export function glyphInkBounds(ch: string): { minX: number; maxX: number } | nul
 }
 
 /**
- * Drawn width from the left of the cell through the last ink column.
- * Leading empty columns stay (drawings are unchanged); trailing empties are trimmed by advance.
+ * Ink span width (maxX − minX + 1). Used with xOffset so leading empties
+ * do not consume cursor space.
  */
 export function glyphDrawnWidth(ch: string): number {
   const bounds = glyphInkBounds(ch);
   if (!bounds) return 0;
-  return bounds.maxX + 1;
+  return bounds.maxX - bounds.minX + 1;
+}
+
+/** BitmapText xOffset: shift left by the first ink column. */
+export function glyphXOffset(ch: string): number {
+  const bounds = glyphInkBounds(ch);
+  if (!bounds || bounds.minX === 0) return 0;
+  return -bounds.minX;
 }
 
 /**
- * Cursor advance for BitmapText: drawn width + 1 px gap, space = 3 px.
- * Atlas cells stay full 5×11 — nothing is clipped from the glyph art.
+ * Cursor advance for BitmapText: ink width + 1 px gap, space = 3 px.
+ * Atlas cells stay full 5×11 — xOffset skips empty leading columns.
  */
 export function glyphAdvance(ch: string): number {
   if (ch === ' ' || ch === '\u00A0') return SPACE_ADVANCE;

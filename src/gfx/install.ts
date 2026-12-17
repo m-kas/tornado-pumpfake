@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { GENERIC_RIVAL, ROSTER, type RosterPlayer } from '../data/roster';
+import { GENERIC_RIVAL, ROSTER, handOf, type RosterPlayer } from '../data/roster';
 import { TEAM } from '../data/team';
 import {
   ATK,
@@ -22,6 +22,7 @@ import {
   GLYPH_W,
   glyphAdvance,
   glyphRows,
+  glyphXOffset,
 } from './fontGlyphs';
 import { actorPalette } from './palette';
 import { canvasFromImage, hexRgb, installCanvas, installSheet, paintGrid, scaleNearest } from './pixels';
@@ -109,14 +110,16 @@ function installFont(scene: Phaser.Scene, key: string, color: string): void {
     charsPerRow: FONT_COLS,
     spacing: { x: 0, y: 0 },
   }) as unknown as {
-    data: { chars: Record<number, { xAdvance: number }> };
+    data: { chars: Record<number, { xAdvance: number; xOffset: number }> };
     frame: null;
     texture: string;
   };
-  // Proportional advance: full 5×11 art stays in the cell; cursor skips empty trailing columns.
+  // Proportional metrics: xOffset skips leading empties; xAdvance = ink width + gap.
   for (const ch of chars) {
     const entry = parsed.data.chars[ch.charCodeAt(0)];
-    if (entry) entry.xAdvance = glyphAdvance(ch);
+    if (!entry) continue;
+    entry.xOffset = glyphXOffset(ch);
+    entry.xAdvance = glyphAdvance(ch);
   }
   scene.cache.bitmapFont.add(key, parsed);
 }
@@ -222,9 +225,26 @@ function addAnims(scene: Phaser.Scene, texture: string, kind: 'atk' | 'def'): vo
   if (kind === 'atk') {
     make('dribble', [ATK.dribbleA, ATK.dribbleB], 6, -1);
     make('crossover', [ATK.crossA, ATK.crossB], 1000 / (CONFIG.crossoverAnimMs / 2), 0);
-    make('fake', [ATK.fake], 1, -1);
+    // Pump-fake durations come from CONFIG shares (set / pump / back).
+    {
+      const key = `${texture}:fake`;
+      if (!scene.anims.exists(key)) {
+        const total = CONFIG.fakeAnimMs;
+        scene.anims.create({
+          key,
+          frames: [
+            { key: texture, frame: ATK.fakeSet, duration: total * CONFIG.fakeAnimSetShare },
+            { key: texture, frame: ATK.fakePump, duration: total * CONFIG.fakeAnimPumpShare },
+            { key: texture, frame: ATK.fakeBack, duration: total * CONFIG.fakeAnimBackShare },
+          ],
+          repeat: 0,
+        });
+      }
+    }
     make('gather', [ATK.gather], 1, -1);
     make('release', [ATK.release], 1, -1);
+    make('followThrough', [ATK.followThrough], 1, -1);
+    make('land', [ATK.land], 1, -1);
     make('layup', [ATK.layupA, ATK.layupB], 1000 / (CONFIG.driveAnimMs / 2), 0);
     return;
   }
@@ -242,7 +262,7 @@ function installPeople(scene: Phaser.Scene): void {
   for (const player of people) {
     const look = lookOf(player);
     const height = heightOf(player);
-    const atk = attackerFrames(height, player.nr);
+    const atk = attackerFrames(height, player.nr, handOf(player));
     const def = defenderFrames(height, player.nr);
     const atkKey = attackerKey(player.id);
     const defKey = defenderKey(player.id);

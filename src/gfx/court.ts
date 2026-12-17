@@ -30,9 +30,10 @@ export const COURT = {
   hoopX: 90,
   paintTop: 42,
   paintBottom: 96,
-  paintTopW: 52,
-  paintBottomW: 60,
-  /** Lane width steps every ~9 px of depth. */
+  /** Straight lane sides (equal width top/bottom). */
+  paintTopW: 56,
+  paintBottomW: 56,
+  /** Lane width steps every ~9 px when top/bottom widths differ. */
   paintStep: 9,
   /** Free-throw semicircle under the FT line (half-ellipse). */
   ftRx: 30,
@@ -153,8 +154,9 @@ export function midpointEllipse(
 }
 
 /**
- * Lower half-ellipse via midpoint. One pixel per side per scanline (outer edge),
- * so stairs stay 1 px thick — no horizontal runs from flat ellipse segments.
+ * Lower half-ellipse via midpoint — every algorithm pixel (flat + steep).
+ * Horizontal runs in the flat part stay. Stair elbows that sit in an L with a
+ * filled diagonal are dropped so corners stay 1 px (8-connected).
  */
 function strokeHalfEllipse(
   cx: number,
@@ -164,35 +166,29 @@ function strokeHalfEllipse(
   add: (x: number, y: number) => void,
   clampX?: (x: number) => number,
 ): void {
-  const byRow = new Map<number, { min: number; max: number }>();
+  const raw = new Set<string>();
+  const key = (x: number, y: number) => `${x},${y}`;
   midpointEllipse(cx, cy, rx, ry, (_x, y) => y > cy, (x, y) => {
     const xx = clampX ? clampX(x) : x;
-    const row = byRow.get(y);
-    if (!row) byRow.set(y, { min: xx, max: xx });
-    else {
-      row.min = Math.min(row.min, xx);
-      row.max = Math.max(row.max, xx);
-    }
+    if (xx < 0 || xx >= COURT.width || y < 0 || y >= COURT.height) return;
+    raw.add(key(xx, y));
   });
-  for (let y = cy + 1; y <= cy + ry; y += 1) {
-    if (y === cy + ry) {
-      add(cx, y);
-      continue;
-    }
-    let row = byRow.get(y);
-    if (!row) {
-      const t = (y - cy) / ry;
-      const dx = rx * Math.sqrt(Math.max(0, 1 - t * t));
-      let left = Math.round(cx - dx);
-      let right = Math.round(cx + dx);
-      if (clampX) {
-        left = clampX(left);
-        right = clampX(right);
-      }
-      row = { min: left, max: right };
-    }
-    add(row.min, y);
-    if (row.max !== row.min) add(row.max, y);
+  const poleX = clampX ? clampX(cx) : cx;
+  raw.add(key(poleX, cy + ry));
+
+  const has = (x: number, y: number) => raw.has(key(x, y));
+  for (const k of raw) {
+    const [xs, ys] = k.split(',');
+    const x = Number(xs);
+    const y = Number(ys);
+    // Orthogonal elbow when the diagonal already connects the turn (8-connected).
+    const isElbow =
+      (has(x - 1, y) && has(x, y + 1) && has(x - 1, y + 1)) ||
+      (has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1)) ||
+      (has(x - 1, y) && has(x, y - 1) && has(x - 1, y - 1)) ||
+      (has(x + 1, y) && has(x, y - 1) && has(x + 1, y - 1));
+    if (isElbow) continue;
+    add(x, y);
   }
 }
 

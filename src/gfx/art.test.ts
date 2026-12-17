@@ -4,11 +4,16 @@ import { TEAM } from '../data/team';
 import { listTeamColors, relativeLuminance } from '../data/contrast';
 import {
   ATK,
+  ATK_FRAMES,
   ACTOR_W,
   DEF,
   attackerFrames,
+  ballInHand,
   defenderFrames,
+  handColumnsAboveHead,
+  headTopRow,
   heightOf,
+  maxSkinRunAboveHead,
   torsoRows,
 } from './actors';
 import { COURT, courtPixel, insideThree, isCourtLine, paintSpan } from './court';
@@ -180,6 +185,32 @@ describe('pixel font', () => {
       expect(glyphRows(marked)).not.toEqual(glyphRows(plain));
     }
   });
+
+  it('draws acute marks with the top pixel to the right of the bottom', () => {
+    const pairs: Array<{ marked: string; plain: string }> = [
+      { marked: 'Ó', plain: 'O' },
+      { marked: 'Ć', plain: 'C' },
+      { marked: 'Ń', plain: 'N' },
+      { marked: 'Ś', plain: 'S' },
+      { marked: 'Ź', plain: 'Z' },
+      { marked: 'ó', plain: 'o' },
+      { marked: 'ć', plain: 'c' },
+      { marked: 'ń', plain: 'n' },
+      { marked: 'ś', plain: 's' },
+      { marked: 'ź', plain: 'z' },
+    ];
+    for (const { marked, plain } of pairs) {
+      const rows = glyphRows(marked);
+      expect(rows, marked).toBeDefined();
+      const top = glyphBodyTop(plain);
+      const markRow = top >= 4 ? 2 : 0;
+      const topX = (rows![markRow] ?? '').indexOf('#');
+      const botX = (rows![markRow + 1] ?? '').indexOf('#');
+      expect(topX, `${marked} top`).toBeGreaterThanOrEqual(0);
+      expect(botX, `${marked} bot`).toBeGreaterThanOrEqual(0);
+      expect(topX, `${marked} acute`).toBeGreaterThan(botX);
+    }
+  });
 });
 
 describe('actors', () => {
@@ -197,8 +228,46 @@ describe('actors', () => {
         expect(frame[0]).toHaveLength(ACTOR_W);
       }
     }
-    expect(atk).toHaveLength(9);
+    expect(atk).toHaveLength(ATK_FRAMES);
     expect(def).toHaveLength(10);
+  });
+
+  it('places the pump-fake ball for set, pump and back', () => {
+    const height = 24;
+    const frames = attackerFrames(height, 23);
+    for (const frame of [ATK.fakeSet, ATK.fakePump, ATK.fakeBack]) {
+      const offset = ballInHand(frame);
+      expect(offset, `frame ${frame}`).not.toBeNull();
+      expect(frames[frame], `grid ${frame}`).toBeDefined();
+    }
+    const pumpGrid = frames[ATK.fakePump] ?? [];
+    const pump = ballInHand(ATK.fakePump)!;
+    const headTop = headTopRow(pumpGrid);
+    // Feet-anchored: row 0 is at y = −height. Ball must sit above the scalp.
+    expect(pump.y).toBeLessThan(-(height - headTop));
+    const hands = handColumnsAboveHead(pumpGrid);
+    expect(hands).not.toBeNull();
+    const center = (ACTOR_W - 1) / 2;
+    const ballCol = center + pump.x;
+    expect(ballCol).toBeGreaterThan(hands!.minX);
+    expect(ballCol).toBeLessThan(hands!.maxX);
+  });
+
+  it('keeps release, follow-through and block free of a long overhead skin bar', () => {
+    const height = 24;
+    const atk = attackerFrames(height, 23);
+    const def = defenderFrames(height, 12);
+    for (const [label, grid] of [
+      ['release', atk[ATK.release]],
+      ['followThrough', atk[ATK.followThrough]],
+      ['block', def[DEF.block]],
+    ] as const) {
+      expect(grid, label).toBeDefined();
+      expect(maxSkinRunAboveHead(grid!), label).toBeLessThanOrEqual(3);
+    }
+    expect(ballInHand(ATK.release)).not.toBeNull();
+    expect(ballInHand(ATK.followThrough)).toBeNull();
+    expect(ballInHand(ATK.land)).toBeNull();
   });
 
   it('puts a readable number on the jersey and stripes on the shirt', () => {
@@ -337,6 +406,60 @@ describe('court', () => {
     }
   });
 
+  it('keeps the three-point arc continuous across columns 11–169', () => {
+    const onThreePoint = (x: number, y: number) => {
+      if (!isCourtLine(x, y)) return false;
+      if (y < COURT.arcCy || y > COURT.arcCy + COURT.arcRy) return false;
+      if (x <= COURT.arcLeft || x >= COURT.arcRight) return false;
+      // Ignore the free-throw semicircle (same mask, smaller ellipse under the FT line).
+      const nx = (x - COURT.arcCx) / COURT.arcRx;
+      const ny = (y - COURT.arcCy) / COURT.arcRy;
+      return Math.abs(nx * nx + ny * ny - 1) < 0.12;
+    };
+    const pts: Array<{ x: number; y: number }> = [];
+    for (let y = COURT.arcCy; y <= COURT.arcCy + COURT.arcRy; y += 1) {
+      for (let x = COURT.arcLeft + 1; x <= COURT.arcRight - 1; x += 1) {
+        if (onThreePoint(x, y)) pts.push({ x, y });
+      }
+    }
+    const byX = new Set(pts.map((p) => p.x));
+    for (let x = 11; x <= 169; x += 1) {
+      expect(byX.has(x), `arc column ${x}`).toBe(true);
+    }
+    const key = (x: number, y: number) => `${x},${y}`;
+    const set = new Set(pts.map((p) => key(p.x, p.y)));
+    const has = (x: number, y: number) => set.has(key(x, y));
+    // No thick L-elbow corners (diagonal already connects the stair).
+    for (const { x, y } of pts) {
+      const isElbow =
+        (has(x - 1, y) && has(x, y + 1) && has(x - 1, y + 1)) ||
+        (has(x + 1, y) && has(x, y + 1) && has(x + 1, y + 1)) ||
+        (has(x - 1, y) && has(x, y - 1) && has(x - 1, y - 1)) ||
+        (has(x + 1, y) && has(x, y - 1) && has(x + 1, y - 1));
+      expect(isElbow, `elbow ${x},${y}`).toBe(false);
+    }
+    // Every pixel touches another (8-connected); the arc is one component.
+    expect(pts.length).toBeGreaterThan(100);
+    const start = pts[0]!;
+    const seen = new Set<string>([key(start.x, start.y)]);
+    const queue = [start];
+    while (queue.length > 0) {
+      const cur = queue.pop()!;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = cur.x + dx;
+          const ny = cur.y + dy;
+          const k = key(nx, ny);
+          if (!has(nx, ny) || seen.has(k)) continue;
+          seen.add(k);
+          queue.push({ x: nx, y: ny });
+        }
+      }
+    }
+    expect(seen.size).toBe(pts.length);
+  });
+
   it('puts the rim and its shadow on the floor, under the baseline', () => {
     expect(COURT.rimY).toBeGreaterThan(COURT.baselineY);
     expect(COURT.rimShadowY - COURT.netY).toBeGreaterThanOrEqual(6);
@@ -356,10 +479,13 @@ describe('court', () => {
     expect(BACKBOARD.some((row) => row.includes('k'))).toBe(true);
   });
 
-  it('narrows the lane in steps and uses one full-width baseline', () => {
+  it('keeps paint sides straight or equal steps and one full-width baseline', () => {
     const top = paintSpan(COURT.paintTop);
     const bottom = paintSpan(COURT.paintBottom);
-    expect(top && bottom && bottom.x1 - bottom.x0).toBeGreaterThan(top ? top.x1 - top.x0 : 0);
+    expect(top).not.toBeNull();
+    expect(bottom).not.toBeNull();
+    expect(COURT.paintTopW).toBe(COURT.paintBottomW);
+    expect(top!.x1 - top!.x0).toBe(bottom!.x1 - bottom!.x0);
     const midA = paintSpan(COURT.paintTop + 1);
     const midB = paintSpan(COURT.paintTop + COURT.paintStep - 1);
     expect(midA).toEqual(midB);
