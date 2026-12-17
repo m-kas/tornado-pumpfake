@@ -35,7 +35,8 @@ export const TEAM = {
     strefaZielona: '#3DDC6E',
     krawedzZielonej: '#FFFFFF',
     strefaZolta: '#F4C430',
-    strefaSlaba: '#7A2E2A',
+    // Jasna czerwień pudła. Nie barwa drużyny: na ciemnym tle ma kontrast powyżej 4,5:1.
+    strefaSlaba: '#EF4444',
     open: '#3DDC6E',
   },
   logo: {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { contrastRatio, relativeLuminance } from './contrast';
 import { LOGO_BARWY, TEAM, hexToNumber } from './team';
 import { webManifest } from './webManifest';
 
@@ -32,9 +33,39 @@ describe('TEAM', () => {
     expect(manifest.background_color).toBe(TEAM.kolory.ciemny);
     expect(manifest.short_name).toBe(TEAM.skrot);
     expect(manifest.icons.map((icon) => icon.src)).toContain(TEAM.logo.pelne);
-    const icon192 = manifest.icons.find((icon) => icon.sizes === '192x192');
-    const icon512 = manifest.icons.find((icon) => icon.sizes === '512x512');
-    expect(icon192).toMatchObject({ src: 'team/icon-192.png', purpose: 'any maskable' });
-    expect(icon512).toMatchObject({ src: 'team/icon-512.png', purpose: 'any maskable' });
+    expect(manifest.icons.filter((icon) => icon.src === 'team/icon-192.png')).toEqual([
+      expect.objectContaining({ sizes: '192x192', purpose: 'any' }),
+    ]);
+    expect(manifest.icons.filter((icon) => icon.src === 'team/icon-512.png')).toEqual([
+      expect.objectContaining({ sizes: '512x512', purpose: 'any' }),
+    ]);
+    expect(manifest.icons.filter((icon) => icon.purpose === 'maskable').map((icon) => icon.src)).toEqual([
+      'team/maskable-192.png',
+      'team/maskable-512.png',
+    ]);
+    expect(manifest.icons.some((icon) => icon.purpose.includes('any') && icon.purpose.includes('maskable'))).toBe(
+      false,
+    );
+  });
+
+  it('keeps the miss zone a bright signal red, apart from the kit', () => {
+    const miss = TEAM.gra.strefaSlaba;
+    const channels = hexToNumber(miss);
+    const red = (channels >> 16) & 255;
+    const green = (channels >> 8) & 255;
+    const blue = channels & 255;
+    expect(red).toBeGreaterThanOrEqual(230);
+    expect(green).toBeLessThan(90);
+    expect(blue).toBeLessThan(90);
+    expect(Math.abs(green - blue)).toBeLessThanOrEqual(8);
+    expect(relativeLuminance(miss)).toBeGreaterThan(relativeLuminance(TEAM.kolory.akcent));
+    expect(contrastRatio(miss, TEAM.kolory.ciemny)).toBeGreaterThanOrEqual(4.5);
+    const brandReds = [
+      TEAM.kolory.akcent,
+      TEAM.paleta.czerwony.cien,
+      TEAM.paleta.czerwony.baza,
+      TEAM.paleta.czerwony.swiatlo,
+    ];
+    expect(brandReds.map((hex) => hex.toUpperCase())).not.toContain(miss.toUpperCase());
   });
 });

@@ -22,8 +22,10 @@ export function webManifest(): {
     background_color: TEAM.kolory.ciemny,
     theme_color: THEME_COLOR,
     icons: [
-      { src: 'team/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
-      { src: 'team/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+      { src: 'team/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: 'team/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: 'team/maskable-192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+      { src: 'team/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       { src: 'team/apple-touch-icon.png', sizes: '180x180', type: 'image/png', purpose: 'any' },
       { src: 'team/znak-32.png', sizes: '32x32', type: 'image/png', purpose: 'any' },
       { src: 'team/znak-16.png', sizes: '16x16', type: 'image/png', purpose: 'any' },
