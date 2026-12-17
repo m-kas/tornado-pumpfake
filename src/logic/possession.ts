@@ -68,6 +68,14 @@ export type RunPhase =
   | 'restart'
   | 'game_over';
 
+export type PossessionEndReason =
+  | 'make'
+  | 'miss'
+  | 'block'
+  | 'turnover'
+  | 'clock'
+  | 'game_over';
+
 export type RunEvent =
   | { type: 'possession_start'; side: Side; level: number; moneyBall: boolean }
   | { type: 'defender_changed'; state: string; side: Side }
@@ -78,6 +86,15 @@ export type RunEvent =
   | { type: 'result'; text: string }
   | { type: 'shot_start' }
   | { type: 'shot_flight'; kind: ShotKind; moneyBall: boolean; durationMs: number }
+  | {
+      type: 'shot_resolved';
+      kind: ShotKind | 'block';
+      made: boolean;
+      points: number;
+      blocked: boolean;
+    }
+  | { type: 'possession_end'; reason: PossessionEndReason }
+  | { type: 'shot_clock_low' }
   | { type: 'blocked' }
   | { type: 'ankle_breaker' }
   | { type: 'turnover' }
@@ -211,8 +228,12 @@ export function createRun(opts: CreateRunOptions): Run {
     if (changed) emitDefender();
   };
 
+  let clockLowEmitted = false;
+
   const maybeLean = (now: number) => {
     if (!defender.active || !profile?.leanEnabled) return;
+    // Leaning is a crossover guess — never start it while the player is shooting.
+    if (charging || phase === 'charging') return;
     if (defender.state !== 'GOTOWY') return;
     if (now < defender.nextLeanAt) return;
     const lean = tryLean(defender, profile, now, log, actionRng);
@@ -228,6 +249,7 @@ export function createRun(opts: CreateRunOptions): Run {
     buffered = null;
     pendingShot = null;
     pendingDrive = null;
+    clockLowEmitted = false;
     clockMs = tuning().actionClockMs;
     profile = tuning().defender;
     log = createPossessionLog();
@@ -243,7 +265,8 @@ export function createRun(opts: CreateRunOptions): Run {
     lives = Math.max(0, lives - 1);
   };
 
-  const armRestart = (now: number) => {
+  const armRestart = (now: number, reason: PossessionEndReason) => {
+    push({ type: 'possession_end', reason });
     phase = 'restart';
     charging = false;
     fullAt = null;
@@ -327,7 +350,7 @@ export function createRun(opts: CreateRunOptions): Run {
     fullAt = null;
 
     advanceDefender(now);
-    maybeLean(now);
+    // Do not lean on release — contested/open is frozen at the charge state.
     logAction(log, now, 'shoot');
 
     const open = isOpen(defender, playerSide);
@@ -351,11 +374,18 @@ export function createRun(opts: CreateRunOptions): Run {
 
     if (result.blocked) {
       push({ type: 'blocked' });
+      push({
+        type: 'shot_resolved',
+        kind: 'block',
+        made: false,
+        points: 0,
+        blocked: true,
+      });
       push({ type: 'result', text: 'BLOCKED!' });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
       applyLifeLoss();
-      armRestart(now);
+      armRestart(now, 'block');
       return;
     }
 
@@ -387,6 +417,13 @@ export function createRun(opts: CreateRunOptions): Run {
         buzzerBeater: isBuzzerBeater(clockAtRelease),
         kind: result.kind,
       });
+      push({
+        type: 'shot_resolved',
+        kind: result.kind,
+        made: true,
+        points: gained,
+        blocked: false,
+      });
       const head = result.ankleBreaker
         ? `ANKLE BREAKER!\n${KIND_LABEL[result.kind]}`
         : KIND_LABEL[result.kind];
@@ -396,13 +433,21 @@ export function createRun(opts: CreateRunOptions): Run {
         showLevelBanner(now);
         return;
       }
-    } else {
-      streak = 0;
-      recordShot(stats, { made: false, kind: result.kind, streak: 0 });
-      push({ type: 'result', text: KIND_LABEL[result.kind] });
-      applyLifeLoss();
+      armRestart(now, 'make');
+      return;
     }
-    armRestart(now);
+    streak = 0;
+    recordShot(stats, { made: false, kind: result.kind, streak: 0 });
+    push({
+      type: 'shot_resolved',
+      kind: result.kind,
+      made: false,
+      points: 0,
+      blocked: false,
+    });
+    push({ type: 'result', text: KIND_LABEL[result.kind] });
+    applyLifeLoss();
+    armRestart(now, 'miss');
   };
 
   const resolvePendingDrive = (now: number) => {
@@ -416,7 +461,7 @@ export function createRun(opts: CreateRunOptions): Run {
       streak = 0;
       recordTurnover(stats);
       applyLifeLoss();
-      armRestart(now);
+      armRestart(now, 'turnover');
       return;
     }
 
@@ -441,13 +486,14 @@ export function createRun(opts: CreateRunOptions): Run {
         showLevelBanner(now);
         return;
       }
-    } else {
-      streak = 0;
-      recordShot(stats, { made: false, streak: 0 });
-      push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
-      applyLifeLoss();
+      armRestart(now, 'make');
+      return;
     }
-    armRestart(now);
+    streak = 0;
+    recordShot(stats, { made: false, streak: 0 });
+    push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
+    applyLifeLoss();
+    armRestart(now, 'miss');
   };
 
   const beginShoot = (now: number) => {
@@ -675,7 +721,8 @@ export function createRun(opts: CreateRunOptions): Run {
       }
 
       if (phase === 'banner' && now >= phaseEndsAt) {
-        armRestart(now);
+        // Banner only follows a make that leveled up.
+        armRestart(now, 'make');
       }
 
       if (phase === 'restart' && now >= phaseEndsAt) {
@@ -692,6 +739,10 @@ export function createRun(opts: CreateRunOptions): Run {
           clockMs = Math.max(0, clockMs - dt);
           addPlayTime(stats, dt);
         }
+        if (!clockLowEmitted && clockMs > 0 && clockMs <= CONFIG.clockLowMs) {
+          clockLowEmitted = true;
+          push({ type: 'shot_clock_low' });
+        }
         if (clockMs <= 0) {
           if (phase === 'charging') {
             finishShotAt(meterFillAt(now), now);
@@ -700,7 +751,7 @@ export function createRun(opts: CreateRunOptions): Run {
             streak = 0;
             recordClockExpiry(stats);
             applyLifeLoss();
-            armRestart(now);
+            armRestart(now, 'clock');
           }
         }
       }

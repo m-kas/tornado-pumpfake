@@ -22,8 +22,9 @@ describe('GameEvent', () => {
         GameEvent.MoneyBall,
         GameEvent.RecordBroken,
         GameEvent.LifeRestored,
+        GameEvent.MethodRead,
       ]),
     );
-    expect(GAME_EVENT_NAMES).toHaveLength(17);
+    expect(GAME_EVENT_NAMES).toHaveLength(18);
   });
 });

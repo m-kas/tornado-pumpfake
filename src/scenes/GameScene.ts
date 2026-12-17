@@ -66,6 +66,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    // Phaser reuses this scene instance on "Zagraj jeszcze raz" — reset run-local fields here.
+    this.flight?.cancel();
+    this.flight = undefined;
+    this.slowMoUntilReal = 0;
+    this.blockJumpActive = false;
+    this.frozenVisual = false;
+    this.ended = false;
+    this.bannerText?.destroy();
+    this.bannerText = undefined;
+    this.tweens.timeScale = 1;
+
     const seed = seedFromUrl();
     const dual = createDualRng(seed);
     this.gameClock = createGameClock();
@@ -107,8 +118,9 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(45);
 
+    // Below the backboard/rim so the label does not cover the hoop.
     this.moneyBallMark = this.add
-      .text(GAME_WIDTH / 2, 16, 'MONEY BALL', {
+      .text(GAME_WIDTH / 2, 48, 'MONEY BALL', {
         fontFamily: 'monospace',
         fontSize: '7px',
         color: TEAM.kolory.drugi,
@@ -304,6 +316,16 @@ export class GameScene extends Phaser.Scene {
         }
         case 'method_read':
           this.showSignal(ev.text);
+          this.game.events.emit(GameEvent.MethodRead, ev);
+          break;
+        case 'shot_resolved':
+          this.game.events.emit(GameEvent.ShotResolved, ev);
+          break;
+        case 'possession_end':
+          this.game.events.emit(GameEvent.PossessionEnd, ev);
+          break;
+        case 'shot_clock_low':
+          this.game.events.emit(GameEvent.ShotClockLow, {});
           break;
         case 'drive_start': {
           const snap = this.run.snapshot();

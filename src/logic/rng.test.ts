@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createRng, seedFromUrl } from './rng';
+import { createRng, formatSeedCode, parseSeedCode, seedFromUrl } from './rng';
 
 describe('createRng', () => {
   it('is deterministic for the same seed', () => {
@@ -17,9 +17,24 @@ describe('createRng', () => {
   });
 });
 
+describe('seed codes', () => {
+  it('round-trips alphanumeric codes used on the card and in ?seed=', () => {
+    expect(formatSeedCode(11)).toBe('B');
+    expect(parseSeedCode('B')).toBe(11);
+    expect(formatSeedCode(1_000_000)).toBe('LFLS');
+    expect(parseSeedCode('LFLS')).toBe(1_000_000);
+  });
+
+  it('keeps pure-decimal ?seed= links as decimal', () => {
+    expect(parseSeedCode('11')).toBe(11);
+    expect(seedFromUrl('?seed=11')).toBe(11);
+  });
+});
+
 describe('seedFromUrl', () => {
   it('reads ?seed=', () => {
     expect(seedFromUrl('?seed=42')).toBe(42);
     expect(seedFromUrl('?debug=1&seed=7')).toBe(7);
+    expect(seedFromUrl('?seed=B')).toBe(11);
   });
 });

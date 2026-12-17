@@ -1,8 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG } from '../config';
+import { CONFIG, levelConfig } from '../config';
 import { createDualRng } from './dualRng';
-import { DEFAULT_MODE } from './modes';
-import { createRun, holdMsForZone } from './possession';
+import { DEFAULT_MODE, type GameMode } from './modes';
+import { createRun, holdMsForZone, type RunEvent } from './possession';
+
+function drain(run: ReturnType<typeof createRun>, t0: number, steps = 400): { t: number; events: RunEvent[] } {
+  let t = t0;
+  const events: RunEvent[] = [];
+  for (let i = 0; i < steps; i += 1) {
+    t += 16;
+    events.push(...run.advance(t));
+  }
+  return { t, events };
+}
+
+function waitIdle(run: ReturnType<typeof createRun>, t0: number): number {
+  let t = t0;
+  for (let i = 0; i < 500; i += 1) {
+    t += 16;
+    run.advance(t);
+    if (run.snapshot().phase === 'idle') return t;
+    if (run.snapshot().gameOver) return t;
+  }
+  return t;
+}
+
+function shootGreen(run: ReturnType<typeof createRun>, actionRng: { next(): number; int(a: number, b: number): number; chance(p: number): boolean; seed: number }, t0: number): { t: number; events: RunEvent[] } {
+  const hold = holdMsForZone('green', run.snapshot().greenWidth, actionRng);
+  const events: RunEvent[] = [...run.input('shootStart', t0)];
+  let t = t0;
+  while (t < t0 + hold) {
+    t += 16;
+    events.push(...run.advance(t));
+  }
+  events.push(...run.input('shootRelease', t0 + hold));
+  const drained = drain(run, t0 + hold, 120);
+  events.push(...drained.events);
+  t = waitIdle(run, drained.t);
+  return { t, events };
+}
 
 describe('possession run', () => {
   it('runs a tutor possession: shoot green → score, no life loss on miss path setup', () => {
@@ -24,7 +60,6 @@ describe('possession run', () => {
     }
     run.input('shootRelease', 100 + hold);
 
-    // Drain flight + restart.
     for (let i = 0; i < 200; i += 1) {
       t += 16;
       run.advance(t);
@@ -33,6 +68,134 @@ describe('possession run', () => {
 
     expect(run.snapshot().score).toBeGreaterThan(0);
     expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
+  });
+
+  it('emits shot_resolved and possession_end after a made shot', () => {
+    const dual = createDualRng(11);
+    const run = createRun({
+      mode: DEFAULT_MODE,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 11,
+    });
+    const collected: RunEvent[] = [...run.advance(0)];
+    const shot = shootGreen(run, dual.actionRng, 100);
+    collected.push(...shot.events);
+
+    expect(collected.some((e) => e.type === 'shot_start')).toBe(true);
+    expect(collected.some((e) => e.type === 'quality')).toBe(true);
+    expect(collected.find((e) => e.type === 'shot_resolved')).toMatchObject({
+      type: 'shot_resolved',
+      made: true,
+      blocked: false,
+    });
+    expect(collected.some((e) => e.type === 'possession_end' && e.reason === 'make')).toBe(true);
+  });
+
+  it('emits shot_clock_low then possession_end(clock) when the clock expires idle', () => {
+    const dual = createDualRng(21);
+    const run = createRun({
+      mode: DEFAULT_MODE,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 21,
+    });
+    const collected: RunEvent[] = [...run.advance(0)];
+    const clockMs = run.snapshot().clockMs;
+    const { events } = drain(run, 0, Math.ceil(clockMs / 16) + 40);
+    collected.push(...events);
+
+    const lowIdx = collected.findIndex((e) => e.type === 'shot_clock_low');
+    const endIdx = collected.findIndex((e) => e.type === 'possession_end' && e.reason === 'clock');
+    expect(lowIdx).toBeGreaterThanOrEqual(0);
+    expect(endIdx).toBeGreaterThan(lowIdx);
+  });
+
+  it('does not start a lean while the player is charging a shot', () => {
+    const leanMode: GameMode = {
+      ...DEFAULT_MODE,
+      hasTutorLevel: false,
+      makesToLevelUp: 99,
+      levelTuning: () => levelConfig(5),
+    };
+    const dual = createDualRng(5);
+    const run = createRun({
+      mode: leanMode,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 5,
+    });
+    run.advance(0);
+    expect(run.snapshot().profile?.leanEnabled).toBe(true);
+
+    // Advance past the first lean window so a lean would otherwise be eligible.
+    let t = 0;
+    for (let i = 0; i < 200; i += 1) {
+      t += 16;
+      run.advance(t);
+      if (run.snapshot().defender.state === 'WYCHYLONY') {
+        // Wait lean out so we can charge against GOTOWY.
+        while (run.snapshot().defender.state === 'WYCHYLONY') {
+          t += 16;
+          run.advance(t);
+        }
+        break;
+      }
+    }
+
+    const chargeAt = t + 20;
+    run.input('shootStart', chargeAt);
+    for (let i = 0; i < 30; i += 1) {
+      const now = chargeAt + 16 * (i + 1);
+      const ev = run.advance(now);
+      expect(run.snapshot().charging).toBe(true);
+      expect(run.snapshot().defender.state).not.toBe('WYCHYLONY');
+      expect(ev.some((e) => e.type === 'defender_changed' && e.state === 'WYCHYLONY')).toBe(false);
+    }
+  });
+
+  it('emits method_read when the defender has the scoring method armed', () => {
+    const base = levelConfig(3);
+    const memMode: GameMode = {
+      ...DEFAULT_MODE,
+      hasTutorLevel: false,
+      makesToLevelUp: 99,
+      startingLives: 99,
+      levelTuning: () => ({
+        ...base,
+        // Slow / no-block defender so crossover+shoot can score for memory.
+        defender: {
+          ...base.defender!,
+          reactionMs: 10_000,
+          blockChance: 0,
+          biteChance: 0,
+        },
+      }),
+    };
+    const dual = createDualRng(303);
+    const run = createRun({
+      mode: memMode,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 303,
+    });
+    run.advance(0);
+
+    let t = 50;
+    let identicalMakes = 0;
+    for (let attempt = 0; attempt < 40 && identicalMakes < 2; attempt += 1) {
+      run.input('crossover', t);
+      t = waitIdle(run, t);
+      const before = run.snapshot().score;
+      const shot = shootGreen(run, dual.actionRng, t + 20);
+      t = shot.t + 50;
+      if (run.snapshot().score > before) identicalMakes += 1;
+    }
+    expect(identicalMakes).toBeGreaterThanOrEqual(2);
+
+    // Next possession: same opening should announce PRZEJRZAŁ CIĘ!
+    const readEvents = run.input('crossover', t);
+    expect(readEvents.some((e) => e.type === 'method_read' && e.text === 'PRZEJRZAŁ CIĘ!')).toBe(true);
   });
 
   it('holdMsForZone lands in the requested band', () => {

@@ -18,6 +18,7 @@ export const GameEvent = {
   MoneyBall: 'moneyBall',
   RecordBroken: 'recordBroken',
   LifeRestored: 'lifeRestored',
+  MethodRead: 'methodRead',
 } as const;
 
 export type GameEventName = (typeof GameEvent)[keyof typeof GameEvent];

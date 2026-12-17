@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
+import { formatSeedCode } from '../logic/rng';
 import type { RunStats } from '../logic/runStats';
 import { favouritePlay, shotAccuracy } from '../logic/runStats';
 
@@ -90,7 +91,7 @@ export class GameOverScene extends Phaser.Scene {
       `Najdłuższa seria ${payload.stats.longestStreak}`,
       fav ? `Ulubione: ${fav}` : null,
       `Rekord ${payload.highScore}`,
-      `${dateLabel} · #${payload.seed.toString(16).toUpperCase()}`,
+      `${dateLabel} · #${formatSeedCode(payload.seed)}`,
     ].filter(Boolean) as string[];
 
     this.add

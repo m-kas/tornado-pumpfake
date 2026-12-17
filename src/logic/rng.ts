@@ -31,15 +31,33 @@ export function createRng(seed: number): Rng {
   };
 }
 
+/**
+ * Short shareable seed code (base36 digits + letters).
+ * Same string is used in `?seed=` and on the game-over card.
+ */
+export function formatSeedCode(seed: number): string {
+  return (seed >>> 0).toString(36).toUpperCase();
+}
+
+/** Parse a seed code from `formatSeedCode` (or plain decimal for older links). */
+export function parseSeedCode(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Pure decimal stays decimal so old `?seed=11` links keep working.
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number.parseInt(trimmed, 10);
+    return Number.isFinite(n) ? n >>> 0 : null;
+  }
+  if (!/^[0-9a-z]+$/i.test(trimmed)) return null;
+  const n = Number.parseInt(trimmed, 36);
+  return Number.isFinite(n) ? n >>> 0 : null;
+}
+
 /** Parse ?seed= from the URL; missing/invalid → random 32-bit seed. */
 export function seedFromUrl(search = window.location.search): number {
   const raw = new URLSearchParams(search).get('seed');
   if (raw === null || raw === '') {
     return (Math.random() * 0xffffffff) >>> 0;
   }
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed)) {
-    return (Math.random() * 0xffffffff) >>> 0;
-  }
-  return parsed >>> 0;
+  return parseSeedCode(raw) ?? ((Math.random() * 0xffffffff) >>> 0);
 }
