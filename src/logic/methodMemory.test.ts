@@ -41,7 +41,8 @@ describe('methodMemory', () => {
     const first = readModifiers(state, memCfg, mid);
     expect(first.modifiers.active).toBe(true);
     expect(first.modifiers.announce).toBe(true);
-    expect(first.modifiers.reactionFactor).toBe(0.7);
+    expect(first.modifiers.reactionFactor).toBe(0.5);
+    expect(first.modifiers.bitePenalty).toBe(0.3);
     state = first.nextState;
 
     const second = readModifiers(state, memCfg, mid);

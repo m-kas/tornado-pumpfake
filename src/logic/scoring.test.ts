@@ -7,7 +7,9 @@ describe('levelConfig', () => {
     expect(levelConfig(1).hasDefender).toBe(false);
     expect(levelConfig(1).greenWidth).toBe(0.25);
     expect(levelConfig(2).defender?.reactionMs).toBe(700);
-    expect(levelConfig(3).defender?.reactionMs).toBe(450);
+    expect(levelConfig(2).defender?.blockChance).toBe(0.35);
+    expect(levelConfig(3).defender?.reactionMs).toBe(550);
+    expect(levelConfig(3).defender?.blockChance).toBe(0.5);
     expect(levelConfig(4).actionClockMs).toBe(5000);
     expect(levelConfig(5).defender?.leanEnabled).toBe(true);
     expect(levelConfig(5).greenWidth).toBe(0.12);

@@ -2,7 +2,7 @@
  * Balance simulation driven by the same possession/run engine as GameScene.
  */
 
-import { levelConfig, type LevelTuning } from '../config';
+import { levelConfig } from '../config';
 import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
 import { DEFAULT_MODE, type GameMode } from './modes';
@@ -16,38 +16,13 @@ import {
 import type { Rng } from './rng';
 import type { MeterZone } from './shot';
 
-/** Compare CONFIG as-shipped vs candidate L2/L3 tuning (does not mutate CONFIG). */
-export type BalanceVariant = 'current' | 'tuned';
-
-export function levelTuningForVariant(level: number, variant: BalanceVariant): LevelTuning {
-  const base = levelConfig(level);
-  if (variant === 'current') return base;
-  if (level === 2 && base.defender) {
-    return { ...base, defender: { ...base.defender, blockChance: 0.35 } };
-  }
-  if (level === 3 && base.defender) {
-    return {
-      ...base,
-      defender: { ...base.defender, reactionMs: 550, blockChance: 0.5 },
-    };
-  }
-  return base;
-}
-
-function modeForVariant(variant: BalanceVariant): GameMode {
-  return {
-    ...DEFAULT_MODE,
-    levelTuning: (n: number) => levelTuningForVariant(n, variant),
-  };
-}
-
-function possessionMode(level: number, variant: BalanceVariant): GameMode {
+function possessionMode(level: number): GameMode {
   return {
     ...DEFAULT_MODE,
     hasTutorLevel: false,
     startingLives: 99,
     makesToLevelUp: 999,
-    levelTuning: () => levelTuningForVariant(level, variant),
+    levelTuning: () => levelConfig(level),
     isGameOver: () => false,
   };
 }
@@ -64,12 +39,55 @@ export type StrategyName =
 
 export type ZoneMix = { green: number; yellow: number; red: number };
 
+export type BotTimings = {
+  /** Think time before the first action of a possession. */
+  firstDecisionMinMs: number;
+  firstDecisionMaxMs: number;
+  /** Gap before the finishing action of a planned combo. */
+  comboLinkMinMs: number;
+  comboLinkMaxMs: number;
+};
+
 const STRATEGY_ZONE_MIX: ZoneMix = { green: 0.6, yellow: 0.3, red: 0.1 };
 const AVG_ZONE_MIX: ZoneMix = { green: 0.4, yellow: 0.4, red: 0.2 };
 const GOOD_ZONE_MIX: ZoneMix = { green: 0.7, yellow: 0.2, red: 0.1 };
 
-const DECISION_MIN_MS = 400;
-const DECISION_MAX_MS = 800;
+/** Strategy-battery links stay short so the table measures the play, not think time. */
+const STRATEGY_LINK_MIN_MS = 40;
+const STRATEGY_LINK_MAX_MS = 80;
+const STRATEGY_FIRST_MIN_MS = 400;
+const STRATEGY_FIRST_MAX_MS = 800;
+
+export const AVG_BOT_TIMINGS: BotTimings = {
+  firstDecisionMinMs: 400,
+  firstDecisionMaxMs: 800,
+  comboLinkMinMs: 150,
+  comboLinkMaxMs: 350,
+};
+
+export const GOOD_BOT_TIMINGS: BotTimings = {
+  firstDecisionMinMs: 300,
+  firstDecisionMaxMs: 500,
+  comboLinkMinMs: 100,
+  comboLinkMaxMs: 250,
+};
+
+const AVG_FAVORITES: StrategyName[] = [
+  'immediate_shot',
+  'cross_shot',
+  'cross_drive',
+  'fake_drive',
+  'fake_cross_shot',
+];
+
+const GOOD_FAVORITES: StrategyName[] = [
+  'cross_shot',
+  'cross_drive',
+  'fake_drive',
+  'fake_cross_shot',
+  'double_cross_shot',
+];
+
 const STEP_MS = 16;
 
 function pickZone(rng: Rng, mix: ZoneMix): MeterZone {
@@ -79,8 +97,12 @@ function pickZone(rng: Rng, mix: ZoneMix): MeterZone {
   return 'red';
 }
 
-function decisionDelay(rng: Rng): number {
-  return rng.int(DECISION_MIN_MS, DECISION_MAX_MS);
+function firstDecisionDelay(rng: Rng, timings: BotTimings): number {
+  return rng.int(timings.firstDecisionMinMs, timings.firstDecisionMaxMs);
+}
+
+function comboLinkDelay(rng: Rng, timings: BotTimings): number {
+  return rng.int(timings.comboLinkMinMs, timings.comboLinkMaxMs);
 }
 
 export type PossessionOutcome = {
@@ -101,16 +123,11 @@ function buildScript(
   strategy: StrategyName,
   rng: Rng,
   zoneMix: ZoneMix,
+  timings: BotTimings,
 ): ScriptStep[] {
   const zone = pickZone(rng, zoneMix);
-  /** First decision of the possession. */
-  const think = (): ScriptStep => ({ kind: 'wait', ms: decisionDelay(rng) });
-  /**
-   * Gap inside a scripted combo after an anim ends.
-   * Short on purpose: measures the play itself, not a slow second decision.
-   * Full-round bots still use 400–800 ms between decisions.
-   */
-  const link = (): ScriptStep => ({ kind: 'wait', ms: rng.int(40, 80) });
+  const think = (): ScriptStep => ({ kind: 'wait', ms: firstDecisionDelay(rng, timings) });
+  const link = (): ScriptStep => ({ kind: 'wait', ms: comboLinkDelay(rng, timings) });
 
   const pick = (): StrategyName => {
     if (strategy !== 'random') return strategy;
@@ -186,40 +203,14 @@ function waitUntilIdle(run: Run, t: number, onEvent?: (e: RunEvent) => void): nu
   return t;
 }
 
-/**
- * One possession on a fixed level using the shared run engine.
- * Locks the run at that level by restarting stats externally each call.
- */
-export function simulatePossession(
-  level: number,
-  strategy: StrategyName,
-  seed: number,
-  zoneMix: ZoneMix = STRATEGY_ZONE_MIX,
-  variant: BalanceVariant = 'current',
-): PossessionOutcome {
-  const dual = createDualRng(seed);
-  const run = createRun({
-    mode: possessionMode(level, variant),
-    planRng: dual.planRng,
-    actionRng: dual.actionRng,
-    seed,
-  });
-
-  let t = 0;
-  for (const e of run.advance(0)) void e;
-
-  const script = buildScript(strategy, dual.actionRng, zoneMix);
+function playScript(
+  run: Run,
+  script: ScriptStep[],
+  rng: Rng,
+  t: number,
+  onEvent?: (e: RunEvent) => void,
+): { t: number; shotWasOpen: boolean | null } {
   let shotWasOpen: boolean | null = null;
-  let scored = false;
-  let points = 0;
-  let turnover = false;
-  let blocked = false;
-  const startScore = run.snapshot().score;
-
-  const onEvent = (e: RunEvent) => {
-    if (e.type === 'blocked') blocked = true;
-    if (e.type === 'turnover') turnover = true;
-  };
 
   for (const step of script) {
     t = waitUntilIdle(run, t, onEvent);
@@ -232,21 +223,65 @@ export function simulatePossession(
     }
 
     if (step.kind === 'tap') {
-      for (const e of run.input(step.input, t)) onEvent(e);
+      for (const e of run.input(step.input, t)) onEvent?.(e);
       t = waitUntilIdle(run, t, onEvent);
       continue;
     }
 
-    // shoot
     const greenWidth = snap.greenWidth;
-    const hold = holdMsForZone(step.zone, greenWidth, dual.actionRng);
-    for (const e of run.input('shootStart', t)) onEvent(e);
+    const hold = holdMsForZone(step.zone, greenWidth, rng);
+    for (const e of run.input('shootStart', t)) onEvent?.(e);
     const releaseAt = t + hold;
     t = pump(run, t, releaseAt, onEvent);
     shotWasOpen = isOpen(run.snapshot().defender, run.snapshot().playerSide);
-    for (const e of run.input('shootRelease', releaseAt)) onEvent(e);
+    for (const e of run.input('shootRelease', releaseAt)) onEvent?.(e);
     t = waitUntilIdle(run, t, onEvent);
   }
+
+  return { t, shotWasOpen };
+}
+
+/**
+ * One possession on a fixed level using the shared run engine.
+ * Locks the run at that level by restarting stats externally each call.
+ */
+export function simulatePossession(
+  level: number,
+  strategy: StrategyName,
+  seed: number,
+  zoneMix: ZoneMix = STRATEGY_ZONE_MIX,
+): PossessionOutcome {
+  const dual = createDualRng(seed);
+  const run = createRun({
+    mode: possessionMode(level),
+    planRng: dual.planRng,
+    actionRng: dual.actionRng,
+    seed,
+  });
+
+  let t = 0;
+  for (const e of run.advance(0)) void e;
+
+  const timings: BotTimings = {
+    firstDecisionMinMs: STRATEGY_FIRST_MIN_MS,
+    firstDecisionMaxMs: STRATEGY_FIRST_MAX_MS,
+    comboLinkMinMs: STRATEGY_LINK_MIN_MS,
+    comboLinkMaxMs: STRATEGY_LINK_MAX_MS,
+  };
+  const script = buildScript(strategy, dual.actionRng, zoneMix, timings);
+  let scored = false;
+  let points = 0;
+  let turnover = false;
+  let blocked = false;
+  const startScore = run.snapshot().score;
+
+  const onEvent = (e: RunEvent) => {
+    if (e.type === 'blocked') blocked = true;
+    if (e.type === 'turnover') turnover = true;
+  };
+
+  const played = playScript(run, script, dual.actionRng, t, onEvent);
+  t = played.t;
 
   // Finish possession (flight / drive / restart)
   t = waitUntilIdle(run, t, onEvent);
@@ -260,7 +295,7 @@ export function simulatePossession(
   points = endScore - startScore;
   scored = points > 0;
 
-  return { scored, points, turnover, blocked, shotWasOpen };
+  return { scored, points, turnover, blocked, shotWasOpen: played.shotWasOpen };
 }
 
 export type StrategyStats = {
@@ -277,7 +312,6 @@ export function runStrategyBattery(
   strategies: StrategyName[],
   possessionsPerCell: number,
   seedBase = 1000,
-  variant: BalanceVariant = 'current',
 ): StrategyStats[] {
   const out: StrategyStats[] = [];
   for (const level of levels) {
@@ -292,7 +326,6 @@ export function runStrategyBattery(
           strategy,
           seedBase + level * 10_000 + i * 17 + strategy.length * 3,
           STRATEGY_ZONE_MIX,
-          variant,
         );
         if (result.scored) scored += 1;
         points += result.points;
@@ -320,132 +353,50 @@ export type RoundResult = {
   level: number;
   score: number;
   playTimeMs: number;
+  /** How many times PRZEJRZAŁ CIĘ! fired during the round. */
+  methodReads: number;
+  favorite: StrategyName;
 };
 
-function linkDelay(rng: Rng): number {
-  return rng.int(40, 80);
+function pickFavorite(bot: RoundBot, rng: Rng): StrategyName {
+  const pool = bot === 'good' ? GOOD_FAVORITES : AVG_FAVORITES;
+  return pool[rng.int(0, pool.length - 1)]!;
 }
 
-function finishWhileOpen(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-): { t: number; done: boolean } {
-  t = pump(run, t, t + linkDelay(rng));
-  const s = run.snapshot();
-  if (!isOpen(s.defender, s.playerSide)) {
-    return shootNow(run, rng, zoneMix, t);
+export function botDescription(bot: RoundBot): string {
+  if (bot === 'good') {
+    return [
+      'good bot:',
+      '  zones: green 70% / yellow 20% / red 10%',
+      '  first decision: 300–500 ms; combo finish: 100–250 ms',
+      '  favorite pool: cross_shot, cross_drive, fake_drive, fake_cross_shot, double_cross_shot',
+      '  repeats the favorite until PRZEJRZAŁ CIĘ!, then switches to a different favorite',
+    ].join('\n');
   }
-  // Prefer drive into the slide / lean window — matches the strong cross+drive line.
-  if (s.defender.state === 'PRZESUWA_SIE' || s.defender.state === 'WYCHYLONY' || s.defender.state === 'W_POWIETRZU') {
-    for (const e of run.input('drive', t)) void e;
-    return { t, done: true };
-  }
-  return shootNow(run, rng, zoneMix, t);
+  return [
+    'average bot:',
+    '  zones: green 40% / yellow 40% / red 20%',
+    '  first decision: 400–800 ms; combo finish: 150–350 ms',
+    '  favorite pool: immediate_shot, cross_shot, cross_drive, fake_drive, fake_cross_shot',
+    '  stubborn: keeps the same favorite even after PRZEJRZAŁ CIĘ!',
+  ].join('\n');
 }
 
-function goodBotStep(run: Run, rng: Rng, zoneMix: ZoneMix, t: number): { t: number; done: boolean } {
-  const snap = run.snapshot();
-  if (snap.phase !== 'idle') return { t, done: false };
-
-  t = pump(run, t, t + decisionDelay(rng));
-
-  const s = run.snapshot();
-  const open = isOpen(s.defender, s.playerSide);
-  const state = s.defender.state;
-
-  if (!s.profile) {
-    return shootNow(run, rng, zoneMix, t);
-  }
-
-  if (state === 'WYCHYLONY' || state === 'ZACHWIANY' || state === 'W_POWIETRZU') {
-    for (const e of run.input('drive', t)) void e;
-    return { t, done: true };
-  }
-
-  if (!open) {
-    if (rng.chance(0.55)) {
-      for (const e of run.input('fake', t)) void e;
-      t = waitUntilIdle(run, t);
-      if (run.snapshot().defender.state === 'W_POWIETRZU') {
-        t = pump(run, t, t + linkDelay(rng));
-        for (const e of run.input('crossover', t)) void e;
-        t = waitUntilIdle(run, t);
-        return finishWhileOpen(run, rng, zoneMix, t);
-      }
-      t = pump(run, t, t + linkDelay(rng));
-      for (const e of run.input('crossover', t)) void e;
-      t = waitUntilIdle(run, t);
-      return finishWhileOpen(run, rng, zoneMix, t);
-    }
-    for (const e of run.input('crossover', t)) void e;
-    t = waitUntilIdle(run, t);
-    return finishWhileOpen(run, rng, zoneMix, t);
-  }
-
-  return shootNow(run, rng, zoneMix, t);
+function nextFavorite(bot: RoundBot, rng: Rng, current: StrategyName): StrategyName {
+  const pool = bot === 'good' ? GOOD_FAVORITES : AVG_FAVORITES;
+  const others = pool.filter((s) => s !== current);
+  if (others.length === 0) return current;
+  return others[rng.int(0, others.length - 1)]!;
 }
 
-function shootNow(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-): { t: number; done: boolean } {
-  const zone = pickZone(rng, zoneMix);
-  const hold = holdMsForZone(zone, run.snapshot().greenWidth, rng);
-  for (const e of run.input('shootStart', t)) void e;
-  const releaseAt = t + hold;
-  t = pump(run, t, releaseAt);
-  for (const e of run.input('shootRelease', releaseAt)) void e;
-  return { t, done: true };
-}
-
-function averageBotStep(run: Run, rng: Rng, zoneMix: ZoneMix, t: number): { t: number; done: boolean } {
-  if (run.snapshot().phase !== 'idle') return { t, done: false };
-  t = pump(run, t, t + decisionDelay(rng));
-  const roll = rng.next();
-  if (roll < 0.3) return shootNow(run, rng, zoneMix, t);
-  if (roll < 0.55) {
-    for (const e of run.input('crossover', t)) void e;
-    t = waitUntilIdle(run, t);
-    t = pump(run, t, t + decisionDelay(rng));
-    return shootNow(run, rng, zoneMix, t);
-  }
-  if (roll < 0.7) {
-    for (const e of run.input('crossover', t)) void e;
-    t = waitUntilIdle(run, t);
-    t = pump(run, t, t + decisionDelay(rng));
-    for (const e of run.input('drive', t)) void e;
-    return { t, done: true };
-  }
-  if (roll < 0.85) {
-    for (const e of run.input('fake', t)) void e;
-    t = waitUntilIdle(run, t);
-    t = pump(run, t, t + decisionDelay(rng));
-    for (const e of run.input('drive', t)) void e;
-    return { t, done: true };
-  }
-  for (const e of run.input('fake', t)) void e;
-  t = waitUntilIdle(run, t);
-  t = pump(run, t, t + decisionDelay(rng));
-  for (const e of run.input('crossover', t)) void e;
-  t = waitUntilIdle(run, t);
-  t = pump(run, t, t + decisionDelay(rng));
-  return shootNow(run, rng, zoneMix, t);
-}
-
-export function simulateRound(
-  bot: RoundBot,
-  seed: number,
-  maxPossessions = 120,
-  variant: BalanceVariant = 'current',
-): RoundResult {
+export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120): RoundResult {
   const dual = createDualRng(seed);
   const zoneMix = bot === 'good' ? GOOD_ZONE_MIX : AVG_ZONE_MIX;
+  const timings = bot === 'good' ? GOOD_BOT_TIMINGS : AVG_BOT_TIMINGS;
+  let favorite = pickFavorite(bot, dual.actionRng);
+  const startingFavorite = favorite;
   const run = createRun({
-    mode: modeForVariant(variant),
+    mode: DEFAULT_MODE,
     planRng: dual.planRng,
     actionRng: dual.actionRng,
     seed,
@@ -454,36 +405,35 @@ export function simulateRound(
   let t = 0;
   for (const e of run.advance(0)) void e;
   let possessions = 0;
-  let lastLevel = 1;
+  let methodReads = 0;
+
+  const onEvent = (e: RunEvent) => {
+    if (e.type === 'method_read') {
+      methodReads += 1;
+      // Good bot adapts after the read; average stays stubborn.
+      if (bot === 'good') {
+        favorite = nextFavorite(bot, dual.actionRng, favorite);
+      }
+    }
+  };
 
   while (!run.snapshot().gameOver && possessions < maxPossessions) {
     const before = run.snapshot();
-    // Wait for idle tip-off of a new possession.
-    t = waitUntilIdle(run, t);
+    t = waitUntilIdle(run, t, onEvent);
     if (run.snapshot().gameOver) break;
 
     possessions += 1;
-    if (bot === 'good') {
-      const step = goodBotStep(run, dual.actionRng, zoneMix, t);
-      t = step.t;
-    } else {
-      const step = averageBotStep(run, dual.actionRng, zoneMix, t);
-      t = step.t;
-    }
+    const script = buildScript(favorite, dual.actionRng, zoneMix, timings);
+    const played = playScript(run, script, dual.actionRng, t, onEvent);
+    t = played.t;
 
     // Drain until next idle or game over (flight, restart, banner).
     let guard = 0;
-    while (
-      !run.snapshot().gameOver &&
-      run.snapshot().phase !== 'idle' &&
-      guard < 60_000
-    ) {
-      t = pump(run, t, t + STEP_MS);
+    while (!run.snapshot().gameOver && run.snapshot().phase !== 'idle' && guard < 60_000) {
+      t = pump(run, t, t + STEP_MS, onEvent);
       guard += STEP_MS;
     }
 
-    lastLevel = run.snapshot().level;
-    // Detect stuck
     if (run.snapshot().phase === before.phase && guard >= 60_000) break;
   }
 
@@ -492,8 +442,9 @@ export function simulateRound(
     level: snap.level,
     score: snap.score,
     playTimeMs: snap.stats.playTimeMs,
+    methodReads,
+    favorite: startingFavorite,
   };
-  void lastLevel;
 }
 
 export function median(values: number[]): number {

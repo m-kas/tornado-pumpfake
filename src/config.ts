@@ -70,15 +70,15 @@ const LEAN_MS = 600;
 const METHOD_MEMORY_OFF: MethodMemoryConfig = {
   enabled: false,
   triggerAfterMakes: 2,
-  reactionFactor: 0.7,
-  bitePenalty: 0.2,
+  reactionFactor: 0.5,
+  bitePenalty: 0.3,
 };
 
 const METHOD_MEMORY_ON: MethodMemoryConfig = {
   enabled: true,
   triggerAfterMakes: 2,
-  reactionFactor: 0.7,
-  bitePenalty: 0.2,
+  reactionFactor: 0.5,
+  bitePenalty: 0.3,
 };
 
 function profile(partial: {
@@ -183,7 +183,7 @@ export const CONFIG = {
       defender: profile({
         reactionMs: 700,
         biteChance: 0.8,
-        blockChance: 0.5,
+        blockChance: 0.35,
         leanEnabled: false,
         methodMemoryEnabled: false,
       }),
@@ -194,9 +194,9 @@ export const CONFIG = {
       actionClockMs: 8000,
       hasDefender: true,
       defender: profile({
-        reactionMs: 450,
+        reactionMs: 550,
         biteChance: 0.65,
-        blockChance: 0.65,
+        blockChance: 0.5,
         leanEnabled: false,
         methodMemoryEnabled: true,
       }),

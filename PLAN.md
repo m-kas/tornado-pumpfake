@@ -94,7 +94,7 @@ Każda ścieżka wraca do stanu GOTOWY. Gracz ma rzucić albo wejść pod kosz, 
 
 **Akcje w trakcie animacji.** Crossover i inne ruchy trwają ułamek sekundy. Akcja naciśnięta najwyżej 150 ms przed końcem animacji wykona się zaraz po niej, a starsza przepada, więc sterowanie na telefonie nie gubi szybkich kliknięć. Podczas ładowania rzutu pozostałe przyciski nie działają: zaczęty rzut to podjęta decyzja.
 
-**Obrońca uczy się (od poziomu 3).** Jeśli gracz zdobędzie punkty dwa razy z rzędu tym samym sposobem (akcja otwierająca + kończąca), przy kolejnej próbie tego sposobu obrońca reaguje szybciej (×0,7) i trudniej się nabiera (−20 pkt proc.). Przy pierwszym takim razie pojawia się napis PRZEJRZAŁ CIĘ!. Pamięć sposobów obejmuje kolejne posiadania, a zeruje się po zdobyciu punktów innym sposobem. Parametry są w profilu obrońcy, a tryb trenera używa tego samego mechanizmu z mocniejszymi wartościami. Dzięki temu żadna jedna sztuczka nie wystarcza na całą rundę.
+**Obrońca uczy się (od poziomu 3).** Jeśli gracz zdobędzie punkty dwa razy z rzędu tym samym sposobem (akcja otwierająca + kończąca), przy kolejnej próbie tego sposobu obrońca reaguje szybciej (×0,5) i trudniej się nabiera (−30 pkt proc.). Przy pierwszym takim razie pojawia się napis PRZEJRZAŁ CIĘ!. Pamięć sposobów obejmuje kolejne posiadania, a zeruje się po zdobyciu punktów innym sposobem. Parametry są w profilu obrońcy, a tryb trenera używa tego samego mechanizmu z mocniejszymi wartościami. Dzięki temu żadna jedna sztuczka nie wystarcza na całą rundę.
 
 **Sygnały dla gracza.** Krótkie napisy w stylu arcade: OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH (idealny rzut), FAUL W ATAKU, CZAS! Nad graczem świeci znacznik OPEN zawsze wtedy, gdy rzut nie byłby kontestowany.
 
@@ -213,8 +213,8 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | Poziom | Obrońca | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
-| 2 | wolny | 700 ms | 80% | 50% | 8 s | 20% |
-| 3 | szybszy | 450 ms | 65% | 65% | 8 s | 18% |
+| 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
+| 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
 | 4 | szybszy, mniej czasu | 450 ms | 65% | 65% | 5 s | 18% |
 | 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
 | 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
@@ -249,13 +249,13 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 - Zawodnika wybierasz jak zwykle, z tej samej listy. Trener broni od pierwszego posiadania, bez poziomu nauki.
 - Kolejny poziom co 2 trafienia zamiast co 3.
 - Trener czyta grę od początku: stan WYCHYLONY działa od poziomu 1, a reguła powtórek jest mocniejsza (fake −35 pkt proc., crossover −40%).
-- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od poziomu 1 i mocniej (×0,5).
+- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od pierwszego posiadania.
 
 **Poziomy trenera: wartości startowe do strojenia**
 
 | Poziom trenera | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
 | --- | --- | --- | --- | --- | --- |
-| 1 (jak poziom 3 zwykłej gry) | 450 ms | 65% | 65% | 6 s | 16% |
+| 1 (nieco trudniejszy niż poziom 3 zwykłej gry) | 450 ms | 65% | 65% | 6 s | 16% |
 | 2 | 330 ms | 50% | 75% | 5 s | 13% |
 | 3 | 240 ms | 40% | 85% | 4 s | 10% |
 | 4 (maksimum zwykłej gry) | 180 ms | 30% | 90% | 4 s | 8% |
