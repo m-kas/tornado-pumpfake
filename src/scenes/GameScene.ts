@@ -239,7 +239,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.phase === 'busy' && now >= this.busyUntil) {
       this.phase = 'idle';
-      this.flushBuffer(now, realNow);
+      this.flushBuffer(now);
     }
 
     if (this.phase === 'charging' && this.charging) {
@@ -416,7 +416,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.phase !== 'idle') return;
-    this.handleAction(event, now, realNow);
+    this.handleAction(event, now);
   }
 
   private bufferDuringBusy(event: InputEventName, now: number, realNow: number): void {
@@ -440,7 +440,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private flushBuffer(now: number, realNow: number): void {
+  private flushBuffer(now: number): void {
     const buf = this.buffered;
     if (!buf) return;
     if (now - buf.at > CONFIG.inputBufferMs + 50) {
@@ -451,7 +451,7 @@ export class GameScene extends Phaser.Scene {
     if (this.phase !== 'idle') return;
 
     if (buf.kind === 'tap') {
-      this.handleAction(buf.event, now, realNow);
+      this.handleAction(buf.event, now);
       return;
     }
 
@@ -468,7 +468,7 @@ export class GameScene extends Phaser.Scene {
     this.beginShoot(this.gameClock.now(buf.startRealMs));
   }
 
-  private handleAction(event: InputEventName, now: number, realNow: number): void {
+  private handleAction(event: InputEventName, now: number): void {
     if (event === 'fake') {
       this.doFake(now);
       return;
