@@ -42,7 +42,7 @@ export const ROSTER: readonly RosterPlayer[] = [
   { id: 'kacper-p69', nr: 69, nazwa: 'KACPER P.' },
   { id: 'jakub-k77', nr: 77, nazwa: 'JAKUB K.' },
   { id: 'petro-k87', nr: 87, nazwa: 'PETRO K.' },
-  { id: 'maksymilian-c99', nr: 99, nazwa: 'MAKSYMILIAN C.' },
+  { id: 'maks-c99', nr: 99, nazwa: 'MAKS C.' },
 ];
 
 export function appearanceOf(player: RosterPlayer): {
