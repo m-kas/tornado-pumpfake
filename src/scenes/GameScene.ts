@@ -47,7 +47,8 @@ export class GameScene extends Phaser.Scene {
   private playerRect?: Phaser.GameObjects.Rectangle;
   private defenderRect?: Phaser.GameObjects.Rectangle;
   private tipText?: Phaser.GameObjects.Text;
-  private floatText?: Phaser.GameObjects.Text;
+  private qualityText?: Phaser.GameObjects.Text;
+  private resultText?: Phaser.GameObjects.Text;
 
   private phase: Phase = 'idle';
   private score = 0;
@@ -93,11 +94,23 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(45);
 
-    this.floatText = this.add
-      .text(GAME_WIDTH / 2, 120, '', {
+    this.qualityText = this.add
+      .text(GAME_WIDTH / 2, 122, '', {
         fontFamily: 'monospace',
-        fontSize: '9px',
+        fontSize: '8px',
         color: TEAM.kolory.jasny,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setDepth(55)
+      .setAlpha(0);
+
+    this.resultText = this.add
+      .text(GAME_WIDTH / 2, 42, '', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: TEAM.kolory.jasny,
+        align: 'center',
       })
       .setOrigin(0.5)
       .setDepth(55)
@@ -106,15 +119,15 @@ export class GameScene extends Phaser.Scene {
     if (isDebugEnabled()) {
       this.debugHud = new DebugHud(this);
       this.debugHud.setSeed(this.rng.seed);
+      this.add
+        .text(GAME_WIDTH - 4, COURT_HEIGHT - 10, 'ESC: koniec', {
+          fontFamily: 'monospace',
+          fontSize: '7px',
+          color: TEAM.kolory.drugi,
+        })
+        .setOrigin(1, 1)
+        .setDepth(101);
     }
-
-    this.add
-      .text(4, COURT_HEIGHT - 12, 'ESC: koniec', {
-        fontFamily: 'monospace',
-        fontSize: '7px',
-        color: TEAM.kolory.drugi,
-      })
-      .setDepth(20);
 
     const onEsc = () => this.scene.start('GameOver');
     this.input.keyboard?.once('keydown-ESC', onEsc);
@@ -258,7 +271,7 @@ export class GameScene extends Phaser.Scene {
       this.finishShot(this.currentFill());
       return;
     }
-    this.showFloat('CZAS!');
+    this.showResult('CZAS!');
     // Level 1: mistakes do not cost lives.
     this.streak = 0;
     this.armRestart('clock');
@@ -315,7 +328,7 @@ export class GameScene extends Phaser.Scene {
     this.game.events.emit(GameEvent.ShotReleased, { meter, quality: result.quality });
     this.game.events.emit(GameEvent.ShotResolved, result);
 
-    this.showFloat(`${QUALITY_LABEL[result.quality]}\n${KIND_LABEL[result.kind]}`);
+    this.showQuality(QUALITY_LABEL[result.quality]);
 
     const afterFreeze = () => {
       const token = this.possessionToken;
@@ -361,7 +374,7 @@ export class GameScene extends Phaser.Scene {
       this.makes += 1;
       this.firstMakeDone = true;
       this.tipText?.setVisible(false);
-      this.showFloat(`+${gained}`);
+      this.showResult(`${KIND_LABEL[result.kind]}\n+${gained}`);
 
       if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
         this.showLevelBanner();
@@ -369,6 +382,7 @@ export class GameScene extends Phaser.Scene {
       }
     } else {
       this.streak = 0;
+      this.showResult(KIND_LABEL[result.kind]);
       // Level 1: no life loss.
     }
 
@@ -388,7 +402,7 @@ export class GameScene extends Phaser.Scene {
       this.makes += 1;
       this.firstMakeDone = true;
       this.tipText?.setVisible(false);
-      this.showFloat(`LAYUP +${gained}`);
+      this.showResult(`LAYUP\n+${gained}`);
 
       if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
         this.showLevelBanner();
@@ -396,7 +410,7 @@ export class GameScene extends Phaser.Scene {
       }
     } else {
       this.streak = 0;
-      this.showFloat('PUDŁO');
+      this.showResult('PUDŁO');
     }
 
     this.armRestart(result.made ? 'layup' : 'layup_miss');
@@ -423,18 +437,34 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private showFloat(message: string): void {
-    if (!this.floatText) return;
-    this.floatText.setText(message);
-    this.floatText.setAlpha(1);
-    this.tweens.killTweensOf(this.floatText);
+  /** Quality feedback sits above the meter on release. */
+  private showQuality(message: string): void {
+    this.flashLabel(this.qualityText, message, 122, 112);
+  }
+
+  /** Kind + points appear near the hoop when the ball arrives. */
+  private showResult(message: string): void {
+    this.flashLabel(this.resultText, message, 42, 34);
+  }
+
+  private flashLabel(
+    label: Phaser.GameObjects.Text | undefined,
+    message: string,
+    startY: number,
+    endY: number,
+  ): void {
+    if (!label) return;
+    this.tweens.killTweensOf(label);
+    label.setText(message);
+    label.setY(startY);
+    label.setAlpha(1);
     this.tweens.add({
-      targets: this.floatText,
-      y: 110,
+      targets: label,
+      y: endY,
       alpha: 0,
       duration: 700,
       onComplete: () => {
-        this.floatText?.setY(120);
+        label.setY(startY);
       },
     });
   }
