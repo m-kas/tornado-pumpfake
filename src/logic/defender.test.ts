@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import { LEVEL_2_DEFENDER } from '../config';
+import {
+  applyCrossover,
+  applyFake,
+  createDefender,
+  isOpen,
+  resolveDriveVsDefender,
+  tickDefender,
+} from './defender';
+import { createPossessionLog, logAction } from './possessionLog';
+import { createRng, type Rng } from './rng';
+
+const profile = LEVEL_2_DEFENDER;
+
+function stubChance(hit: boolean): Rng {
+  return {
+    seed: 1,
+    next: () => 0,
+    int: () => 0,
+    chance: () => hit,
+  };
+}
+
+describe('isOpen', () => {
+  it('is always open without an active defender', () => {
+    const log = createPossessionLog();
+    const snap = createDefender(null, 'left', 0, log);
+    expect(isOpen(snap, 'left')).toBe(true);
+  });
+
+  it('is contested only when GOTOWY on the player side', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    expect(isOpen(snap, 'left')).toBe(false);
+    expect(isOpen(snap, 'right')).toBe(true);
+
+    const cross = applyCrossover(snap, profile, 10, log, 'right');
+    snap = cross.snapshot;
+    logAction(log, 10, 'crossover');
+    expect(snap.state).toBe('PRZESUWA_SIE');
+    expect(isOpen(snap, 'right')).toBe(true);
+  });
+});
+
+describe('decision matrix', () => {
+  it('fake from GOTOWY can bite into W_POWIETRZU', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    const bitten = applyFake(snap, profile, 100, log, stubChance(true));
+    expect(bitten.bitten).toBe(true);
+    expect(bitten.biteChance).toBe(0.8);
+    expect(bitten.snapshot.state).toBe('W_POWIETRZU');
+    expect(bitten.snapshot.stateEndsAt).toBe(100 + profile.airMs);
+  });
+
+  it('fake from GOTOWY can miss with no state change', () => {
+    const log = createPossessionLog();
+    const snap = createDefender(profile, 'left', 0, log);
+    const miss = applyFake(snap, profile, 100, log, stubChance(false));
+    expect(miss.bitten).toBe(false);
+    expect(miss.snapshot.state).toBe('GOTOWY');
+  });
+
+  it('fake has no effect while W_POWIETRZU or ZACHWIANY', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
+    logAction(log, 0, 'fake');
+    const again = applyFake(snap, profile, 50, log, stubChance(true));
+    expect(again.bitten).toBe(false);
+    expect(again.snapshot.state).toBe('W_POWIETRZU');
+  });
+
+  it('crossover from GOTOWY enters PRZESUWA_SIE then returns GOTOWY on the new side', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    const cross = applyCrossover(snap, profile, 0, log, 'right');
+    snap = cross.snapshot;
+    expect(cross.reactionMs).toBe(profile.reactionMs);
+    expect(snap.state).toBe('PRZESUWA_SIE');
+    expect(snap.side).toBe('left');
+    expect(snap.targetSide).toBe('right');
+    expect(snap.slideStartsAt).toBe(profile.reactionMs);
+    expect(snap.stateEndsAt).toBe(profile.reactionMs + profile.slideMs);
+
+    // Still on old side during reaction delay.
+    let ticked = tickDefender(snap, profile, profile.reactionMs - 1, log);
+    expect(ticked.snapshot.side).toBe('left');
+    expect(isOpen(ticked.snapshot, 'right')).toBe(true);
+
+    // Slide starts: side flips, still PRZESUWA_SIE → still OPEN.
+    ticked = tickDefender(ticked.snapshot, profile, profile.reactionMs, log);
+    expect(ticked.snapshot.side).toBe('right');
+    expect(ticked.snapshot.state).toBe('PRZESUWA_SIE');
+    expect(isOpen(ticked.snapshot, 'right')).toBe(true);
+
+    // Arrival → GOTOWY, contested.
+    ticked = tickDefender(ticked.snapshot, profile, profile.reactionMs + profile.slideMs, log);
+    expect(ticked.changed).toBe(true);
+    expect(ticked.snapshot.state).toBe('GOTOWY');
+    expect(ticked.snapshot.side).toBe('right');
+    expect(isOpen(ticked.snapshot, 'right')).toBe(false);
+  });
+
+  it('crossover during W_POWIETRZU arms ZACHWIANY on landing', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
+    logAction(log, 0, 'fake');
+    const cross = applyCrossover(snap, profile, 100, log, 'right');
+    expect(cross.ankleCombo).toBe(true);
+    expect(cross.snapshot.pendingStunned).toBe(true);
+    expect(cross.snapshot.state).toBe('W_POWIETRZU');
+
+    const landed = tickDefender(cross.snapshot, profile, profile.airMs, log);
+    expect(landed.snapshot.state).toBe('ZACHWIANY');
+    expect(landed.snapshot.stateEndsAt).toBe(profile.airMs + profile.stunnedMs);
+    expect(isOpen(landed.snapshot, 'right')).toBe(true);
+  });
+
+  it('drive into GOTOWY facing is a turnover; otherwise layup (ankle on ZACHWIANY)', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'turnover' });
+
+    snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: false });
+
+    snap = { ...snap, state: 'ZACHWIANY', stateEndsAt: 9999, pendingStunned: false };
+    expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: true });
+  });
+});
+
+describe('repeat rule', () => {
+  it('drops bite chance by 25pp per consecutive prior fake', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+
+    const first = applyFake(snap, profile, 0, log, stubChance(false));
+    expect(first.biteChance).toBe(0.8);
+    logAction(log, 0, 'fake');
+
+    const second = applyFake(first.snapshot, profile, 10, log, stubChance(false));
+    expect(second.biteChance).toBeCloseTo(0.55);
+    logAction(log, 10, 'fake');
+
+    const third = applyFake(second.snapshot, profile, 20, log, stubChance(false));
+    expect(third.biteChance).toBeCloseTo(0.3);
+  });
+
+  it('shortens crossover reaction by 30% per consecutive prior crossover', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+
+    const first = applyCrossover(snap, profile, 0, log, 'right');
+    expect(first.reactionMs).toBe(700);
+    snap = first.snapshot;
+    logAction(log, 0, 'crossover');
+
+    // Finish the slide so we can cross again from GOTOWY.
+    snap = tickDefender(snap, profile, snap.stateEndsAt, log).snapshot;
+    const second = applyCrossover(snap, profile, snap.stateEndsAt, log, 'left');
+    expect(second.reactionMs).toBe(Math.round(700 * 0.7));
+    snap = second.snapshot;
+    logAction(log, snap.stateEndsAt, 'crossover');
+
+    snap = tickDefender(snap, profile, snap.stateEndsAt, log).snapshot;
+    const third = applyCrossover(snap, profile, snap.stateEndsAt, log, 'right');
+    expect(third.reactionMs).toBe(Math.round(700 * 0.7 * 0.7));
+  });
+
+  it('resets repeat counters after the other action', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    applyFake(snap, profile, 0, log, stubChance(false));
+    logAction(log, 0, 'fake');
+    const cross = applyCrossover(snap, profile, 10, log, 'right');
+    expect(cross.reactionMs).toBe(700);
+    logAction(log, 10, 'crossover');
+    snap = tickDefender(cross.snapshot, profile, cross.snapshot.stateEndsAt, log).snapshot;
+    const fakeAgain = applyFake(snap, profile, snap.stateEndsAt, log, stubChance(false));
+    expect(fakeAgain.biteChance).toBe(0.8);
+  });
+});
+
+describe('determinism across simulated FPS', () => {
+  it('same seed + action times yield the same outcome at 30 and 120 FPS', () => {
+    const run = (frameMs: number) => {
+      const log = createPossessionLog();
+      const rng = createRng(42);
+      let snap = createDefender(profile, 'left', 0, log);
+      let playerSide: 'left' | 'right' = 'left';
+      const events: string[] = [];
+
+      const stepTo = (target: number, from: number) => {
+        for (let t = from + frameMs; t <= target; t += frameMs) {
+          const tick = tickDefender(snap, profile, t, log);
+          snap = tick.snapshot;
+        }
+        // Land exactly on target.
+        snap = tickDefender(snap, profile, target, log).snapshot;
+      };
+
+      // t=0 fake (bite)
+      const fake = applyFake(snap, profile, 0, log, rng);
+      snap = fake.snapshot;
+      logAction(log, 0, 'fake');
+      events.push(`fake:${fake.bitten}`);
+
+      // t=200 crossover while airborne
+      stepTo(200, 0);
+      playerSide = 'right';
+      const cross = applyCrossover(snap, profile, 200, log, playerSide);
+      snap = cross.snapshot;
+      logAction(log, 200, 'crossover');
+      events.push(`combo:${cross.ankleCombo}`);
+
+      // land into ZACHWIANY
+      stepTo(profile.airMs, 200);
+      events.push(`state:${snap.state}`);
+
+      // shoot while open
+      events.push(`open:${isOpen(snap, playerSide)}`);
+      return events.join('|');
+    };
+
+    expect(run(1000 / 30)).toBe(run(1000 / 120));
+    expect(run(1000 / 30)).toContain('fake:true');
+    expect(run(1000 / 30)).toContain('combo:true');
+    expect(run(1000 / 30)).toContain('state:ZACHWIANY');
+    expect(run(1000 / 30)).toContain('open:true');
+  });
+});

@@ -1,7 +1,29 @@
 import Phaser from 'phaser';
-import { CONFIG, COURT_HEIGHT, GAME_WIDTH, levelConfig } from '../config';
+import {
+  CONFIG,
+  COURT_HEIGHT,
+  GAME_WIDTH,
+  defenderProfileForLevel,
+  levelConfig,
+  type DefenderProfile,
+} from '../config';
 import { TEAM, hexToNumber } from '../data/team';
+import {
+  applyCrossover,
+  applyFake,
+  createDefender,
+  isOpen,
+  resolveDriveVsDefender,
+  tickDefender,
+  type DefenderSnapshot,
+  type Side,
+} from '../logic/defender';
 import { GameEvent } from '../logic/events';
+import {
+  createPossessionLog,
+  logAction,
+  type PossessionLog,
+} from '../logic/possessionLog';
 import { createRng, seedFromUrl, type Rng } from '../logic/rng';
 import {
   meterFromTimestamps,
@@ -19,8 +41,7 @@ import { Hud } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
 import { ShotMeter } from '../ui/shotMeter';
 
-type Side = 'left' | 'right';
-type Phase = 'idle' | 'charging' | 'resolving' | 'banner';
+type Phase = 'idle' | 'charging' | 'busy' | 'resolving' | 'banner';
 
 const QUALITY_LABEL: Record<ReleaseQuality, string> = {
   early: 'ZA WCZEŚNIE',
@@ -36,16 +57,21 @@ const KIND_LABEL: Record<ShotKind, string> = {
   bounce_out: 'ODBITY',
 };
 
+const BUFFERABLE: ReadonlySet<InputEventName> = new Set(['fake', 'crossover', 'drive', 'shootStart']);
+
 export class GameScene extends Phaser.Scene {
   private inputController?: GameInput;
   private debugHud?: DebugHud;
   private hud?: Hud;
   private meter?: ShotMeter;
   private rng!: Rng;
+  /** Cosmetic rolls only — never used for gameplay decisions. */
+  private fxRng!: Rng;
 
   private playerSide: Side = 'left';
   private playerRect?: Phaser.GameObjects.Rectangle;
   private defenderRect?: Phaser.GameObjects.Rectangle;
+  private openMarker?: Phaser.GameObjects.Text;
   private tipText?: Phaser.GameObjects.Text;
   private qualityText?: Phaser.GameObjects.Text;
   private resultText?: Phaser.GameObjects.Text;
@@ -68,12 +94,25 @@ export class GameScene extends Phaser.Scene {
   private flight?: { cancel: () => void };
   private possessionToken = 0;
 
+  private profile: DefenderProfile | null = null;
+  private defender: DefenderSnapshot = createDefender(null, 'left', 0, createPossessionLog());
+  private log: PossessionLog = createPossessionLog();
+
+  private busyUntil = 0;
+  private buffered: InputEventName | null = null;
+  private bufferAt = 0;
+  private slowMoUntil = 0;
+
   constructor() {
     super('Game');
   }
 
   create(): void {
-    this.rng = createRng(seedFromUrl());
+    const seed = seedFromUrl();
+    this.rng = createRng(seed);
+    this.fxRng = createRng((seed ^ 0xa5a5a5a5) >>> 0);
+    void this.fxRng;
+
     this.drawCourt();
     this.drawActors();
 
@@ -82,6 +121,17 @@ export class GameScene extends Phaser.Scene {
 
     const buttons = createActionButtons(this);
     this.inputController = new GameInput(this, buttons, (event) => this.onInput(event));
+
+    this.openMarker = this.add
+      .text(GAME_WIDTH / 2, 148, 'OPEN', {
+        fontFamily: 'monospace',
+        fontSize: '8px',
+        color: TEAM.gra.open,
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setDepth(50)
+      .setVisible(false);
 
     this.tipText = this.add
       .text(GAME_WIDTH / 2, 48, 'Przytrzymaj SHOOT i puść w zielonym', {
@@ -138,31 +188,53 @@ export class GameScene extends Phaser.Scene {
       this.meter?.destroy();
       this.restartTimer?.remove(false);
       this.flight?.cancel();
+      this.time.timeScale = 1;
     });
 
     this.startPossession();
   }
 
   update(_time: number, delta: number): void {
+    const now = this.time.now;
+    this.advanceDefender(now);
+    this.syncDefenderVisuals();
+    this.syncOpenMarker();
+    this.debugHud?.setDefender(
+      this.profile
+        ? { snapshot: this.defender, now, blockChance: this.profile.blockChance }
+        : null,
+    );
     this.debugHud?.update(this);
+
+    if (this.slowMoUntil > 0 && now >= this.slowMoUntil) {
+      this.time.timeScale = 1;
+      this.slowMoUntil = 0;
+    }
+
     if (this.frozen) {
       this.refreshHud();
       return;
+    }
+
+    if (this.phase === 'busy' && now >= this.busyUntil) {
+      this.phase = 'idle';
+      this.flushBuffer(now);
     }
 
     if (this.phase === 'charging' && this.charging) {
       const fill = this.currentFill();
       this.meter?.setFill(fill);
       if (fill >= 1) {
-        if (this.fullAt === null) this.fullAt = this.time.now;
-        if (this.time.now - this.fullAt >= CONFIG.fullMeterHoldMs) {
+        if (this.fullAt === null) this.fullAt = now;
+        if (now - this.fullAt >= CONFIG.fullMeterHoldMs) {
           this.finishShot(1);
           return;
         }
       }
     }
 
-    if (!this.awaitingRestart && (this.phase === 'idle' || this.phase === 'charging')) {
+    if (!this.awaitingRestart && (this.phase === 'idle' || this.phase === 'charging' || this.phase === 'busy')) {
+      // delta is already scaled by timeScale when slow-mo is on.
       this.clockMs = Math.max(0, this.clockMs - delta);
       if (!this.clockLowEmitted && this.clockMs <= CONFIG.clockLowMs) {
         this.clockLowEmitted = true;
@@ -210,7 +282,6 @@ export class GameScene extends Phaser.Scene {
     const away = hexToNumber(TEAM.stroje.drugi.koszulka);
     const trim = hexToNumber(TEAM.kolory.drugi);
 
-    // Level 1: no defender — keep a faint ghost so the court still reads.
     this.defenderRect = this.add
       .rectangle(this.sideX(this.playerSide), 90, 18, 28, away)
       .setAlpha(0.15)
@@ -234,15 +305,27 @@ export class GameScene extends Phaser.Scene {
     this.restartTimer = undefined;
     this.phase = 'idle';
     this.charging = false;
+    this.busyUntil = 0;
+    this.buffered = null;
+    this.time.timeScale = 1;
+    this.slowMoUntil = 0;
     this.clockMs = levelConfig(this.level).actionClockMs;
     this.clockLowEmitted = false;
     this.fullAt = null;
     this.meter?.hide();
+
+    this.profile = defenderProfileForLevel(this.level);
+    this.log = createPossessionLog();
     this.playerSide = this.rng.chance(0.5) ? 'left' : 'right';
+    this.defender = createDefender(this.profile, this.playerSide, this.time.now, this.log);
+
     this.playerRect?.setPosition(this.sideX(this.playerSide), 160);
-    this.defenderRect?.setPosition(this.sideX(this.playerSide), 90);
+    this.syncDefenderVisuals();
     this.meter?.setPosition(this.sideX(this.playerSide), 138);
-    this.tipText?.setVisible(!this.firstMakeDone);
+    this.openMarker?.setX(this.sideX(this.playerSide));
+    this.tipText?.setVisible(!this.firstMakeDone && this.level === 1);
+    this.syncOpenMarker();
+
     this.game.events.emit(GameEvent.PossessionStart, {
       side: this.playerSide,
       level: this.level,
@@ -256,8 +339,10 @@ export class GameScene extends Phaser.Scene {
     this.awaitingRestart = true;
     this.charging = false;
     this.fullAt = null;
+    this.buffered = null;
     this.phase = 'resolving';
     this.meter?.hide();
+    this.openMarker?.setVisible(false);
     this.game.events.emit(GameEvent.PossessionEnd, { reason });
     this.restartTimer = this.time.delayedCall(200, () => {
       this.restartTimer = undefined;
@@ -272,47 +357,198 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.showResult('CZAS!');
-    // Level 1: mistakes do not cost lives.
     this.streak = 0;
+    // Stage 3: life loss off level 1. Stage 2 keeps L1 tutor rules; L2+ also no life yet.
     this.armRestart('clock');
   }
 
   private onInput(event: InputEventName): void {
     this.debugHud?.noteInput(event);
-
     if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
 
-    if (event === 'crossover' && this.phase === 'idle') {
-      this.playerSide = this.playerSide === 'left' ? 'right' : 'left';
-      const x = this.sideX(this.playerSide);
-      this.playerRect?.setX(x);
-      this.defenderRect?.setPosition(x, 90);
-      this.meter?.setPosition(x, 138);
+    const now = this.time.now;
+
+    // While charging, only shootRelease counts — other buttons are ignored.
+    if (this.phase === 'charging') {
+      if (event === 'shootRelease' && this.charging) {
+        this.finishShot(this.currentFill());
+      }
       return;
     }
 
+    if (this.phase === 'busy') {
+      if (BUFFERABLE.has(event) && now >= this.busyUntil - CONFIG.inputBufferMs) {
+        this.buffered = event;
+        this.bufferAt = now;
+      }
+      return;
+    }
+
+    if (this.phase !== 'idle') return;
+    this.handleAction(event, now);
+  }
+
+  private flushBuffer(now: number): void {
+    if (!this.buffered) return;
+    if (now - this.bufferAt > CONFIG.inputBufferMs + 50) {
+      this.buffered = null;
+      return;
+    }
+    const event = this.buffered;
+    this.buffered = null;
+    if (this.phase === 'idle') {
+      this.handleAction(event, now);
+    }
+  }
+
+  private handleAction(event: InputEventName, now: number): void {
     if (event === 'fake') {
+      this.doFake(now);
+      return;
+    }
+    if (event === 'crossover') {
+      this.doCrossover(now);
+      return;
+    }
+    if (event === 'drive') {
+      this.doDrive(now);
+      return;
+    }
+    if (event === 'shootStart') {
+      this.beginShoot(now);
+    }
+  }
+
+  private beginShoot(now: number): void {
+    this.phase = 'charging';
+    this.charging = true;
+    this.shootStartedAt = now;
+    this.fullAt = null;
+    this.buffered = null;
+    this.meter?.setPosition(this.sideX(this.playerSide), 138);
+    this.meter?.start(levelConfig(this.level).greenWidth);
+    this.game.events.emit(GameEvent.ShotStart, {});
+  }
+
+  private doFake(now: number): void {
+    this.advanceDefender(now);
+    const result = applyFake(this.defender, this.profile, now, this.log, this.rng);
+    this.defender = result.snapshot;
+    logAction(this.log, now, 'fake');
+
+    if (result.bitten) {
+      this.showResult('NABRAŁ SIĘ!');
+      this.game.events.emit(GameEvent.FakeBitten, { biteChance: result.biteChance });
+      this.emitDefenderState();
+    }
+
+    // Brief busy so rapid taps use the input buffer instead of stacking instantly.
+    this.enterBusy(now, 120);
+    this.syncDefenderVisuals();
+    this.syncOpenMarker();
+  }
+
+  private doCrossover(now: number): void {
+    this.advanceDefender(now);
+    this.playerSide = this.playerSide === 'left' ? 'right' : 'left';
+    const result = applyCrossover(this.defender, this.profile, now, this.log, this.playerSide);
+    this.defender = result.snapshot;
+    logAction(this.log, now, 'crossover');
+    this.game.events.emit(GameEvent.Crossover, {
+      side: this.playerSide,
+      reactionMs: result.reactionMs,
+      ankleCombo: result.ankleCombo,
+    });
+    if (result.ankleCombo) {
+      this.emitDefenderState();
+    } else if (this.defender.active) {
+      this.emitDefenderState();
+    }
+
+    const x = this.sideX(this.playerSide);
+    this.tweens.add({
+      targets: this.playerRect,
+      x,
+      duration: CONFIG.crossoverAnimMs,
+      ease: 'Linear',
+    });
+    this.meter?.setPosition(x, 138);
+    this.openMarker?.setX(x);
+
+    this.enterBusy(now, CONFIG.crossoverAnimMs);
+    this.syncDefenderVisuals();
+    this.syncOpenMarker();
+  }
+
+  private doDrive(now: number): void {
+    this.advanceDefender(now);
+    logAction(this.log, now, 'drive');
+    const verdict = resolveDriveVsDefender(this.defender, this.playerSide);
+
+    // Drive ends the possession — lock input until the anim resolves.
+    this.phase = 'resolving';
+    this.buffered = null;
+
+    const startX = this.sideX(this.playerSide);
+    const hoopX = GAME_WIDTH / 2;
+
+    if (verdict.kind === 'turnover') {
+      this.tweens.add({
+        targets: this.playerRect,
+        x: (startX + this.sideX(this.defender.side)) / 2,
+        y: 120,
+        duration: CONFIG.driveAnimMs,
+        yoyo: true,
+        onComplete: () => {
+          this.playerRect?.setPosition(startX, 160);
+          this.game.events.emit(GameEvent.Turnover, { reason: 'charge' });
+          this.showResult('FAUL W ATAKU');
+          this.streak = 0;
+          this.armRestart('turnover');
+        },
+      });
       return;
     }
 
-    if (event === 'drive' && this.phase === 'idle') {
-      this.doDrive();
-      return;
+    this.tweens.add({
+      targets: this.playerRect,
+      x: hoopX,
+      y: 70,
+      duration: CONFIG.driveAnimMs,
+      onComplete: () => {
+        this.playerRect?.setPosition(startX, 160);
+        const layup = resolveLayup(this.rng, CONFIG.layupMakeChance, verdict.ankleBreaker);
+        this.game.events.emit(GameEvent.ShotResolved, { kind: 'layup', ...layup });
+        this.applyLayupResult(layup);
+      },
+    });
+  }
+
+  private applyLayupResult(layup: { made: boolean; points: number; ankleBreaker: boolean }): void {
+    if (layup.made) {
+      if (layup.ankleBreaker) {
+        this.triggerAnkleBreaker();
+      }
+      const mult = streakMultiplier(this.streak + 1);
+      const gained = layup.points * mult;
+      this.score += gained;
+      this.streak += 1;
+      this.makes += 1;
+      this.firstMakeDone = true;
+      this.tipText?.setVisible(false);
+      const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `LAYUP\n+${gained}`;
+      this.showResult(label);
+
+      if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
+        this.showLevelBanner();
+        return;
+      }
+    } else {
+      this.streak = 0;
+      this.showResult('PUDŁO');
     }
 
-    if (event === 'shootStart' && this.phase === 'idle') {
-      this.phase = 'charging';
-      this.charging = true;
-      this.shootStartedAt = this.time.now;
-      this.fullAt = null;
-      this.meter?.start(levelConfig(this.level).greenWidth);
-      this.game.events.emit(GameEvent.ShotStart, {});
-      return;
-    }
-
-    if (event === 'shootRelease' && this.charging) {
-      this.finishShot(this.currentFill());
-    }
+    this.armRestart(layup.made ? 'layup' : 'layup_miss');
   }
 
   private currentFill(): number {
@@ -324,11 +560,52 @@ export class GameScene extends Phaser.Scene {
     this.charging = false;
     this.fullAt = null;
     this.phase = 'resolving';
-    const result = resolveShot({ meter, greenWidth: levelConfig(this.level).greenWidth }, this.rng);
-    this.game.events.emit(GameEvent.ShotReleased, { meter, quality: result.quality });
+
+    const now = this.time.now;
+    this.advanceDefender(now);
+    logAction(this.log, now, 'shoot');
+
+    const open = isOpen(this.defender, this.playerSide);
+    const contested = !open;
+    const ankleBreaker = this.defender.active && this.defender.state === 'ZACHWIANY';
+
+    const result = resolveShot(
+      {
+        meter,
+        greenWidth: levelConfig(this.level).greenWidth,
+        contested,
+        blockChance: this.profile?.blockChance ?? 0,
+        ankleBreaker,
+      },
+      this.rng,
+    );
+
+    this.game.events.emit(GameEvent.ShotReleased, {
+      meter,
+      quality: result.quality,
+      contested,
+      open,
+    });
     this.game.events.emit(GameEvent.ShotResolved, result);
 
     this.showQuality(QUALITY_LABEL[result.quality]);
+    if (open && this.defender.active) {
+      this.showSignal('OPEN!');
+    }
+
+    if (result.blocked) {
+      this.game.events.emit(GameEvent.Blocked, {});
+      this.jumpDefenderForBlock();
+      this.showResult('BLOCKED!');
+      this.streak = 0;
+      this.meter?.hide();
+      this.armRestart('blocked');
+      return;
+    }
+
+    if (contested && this.defender.active) {
+      this.jumpDefenderForBlock();
+    }
 
     const afterFreeze = () => {
       const token = this.possessionToken;
@@ -367,6 +644,9 @@ export class GameScene extends Phaser.Scene {
     this.meter?.hide();
 
     if (result.made) {
+      if (result.ankleBreaker) {
+        this.triggerAnkleBreaker();
+      }
       const mult = streakMultiplier(this.streak + 1);
       const gained = result.points * mult;
       this.score += gained;
@@ -374,7 +654,10 @@ export class GameScene extends Phaser.Scene {
       this.makes += 1;
       this.firstMakeDone = true;
       this.tipText?.setVisible(false);
-      this.showResult(`${KIND_LABEL[result.kind]}\n+${gained}`);
+      const head = result.ankleBreaker
+        ? `ANKLE BREAKER!\n${KIND_LABEL[result.kind]}`
+        : KIND_LABEL[result.kind];
+      this.showResult(`${head}\n+${gained}`);
 
       if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
         this.showLevelBanner();
@@ -383,37 +666,26 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.streak = 0;
       this.showResult(KIND_LABEL[result.kind]);
-      // Level 1: no life loss.
     }
 
     this.armRestart(result.made ? 'make' : 'miss');
   }
 
-  private doDrive(): void {
-    this.phase = 'resolving';
-    const result = resolveLayup(this.rng);
-    this.game.events.emit(GameEvent.ShotResolved, { kind: 'layup', ...result });
+  private triggerAnkleBreaker(): void {
+    this.game.events.emit(GameEvent.AnkleBreaker, {});
+    this.time.timeScale = CONFIG.ankleBreakerTimeScale;
+    this.slowMoUntil = this.time.now + CONFIG.ankleBreakerSlowMoMs;
+  }
 
-    if (result.made) {
-      const mult = streakMultiplier(this.streak + 1);
-      const gained = result.points * mult;
-      this.score += gained;
-      this.streak += 1;
-      this.makes += 1;
-      this.firstMakeDone = true;
-      this.tipText?.setVisible(false);
-      this.showResult(`LAYUP\n+${gained}`);
-
-      if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
-        this.showLevelBanner();
-        return;
-      }
-    } else {
-      this.streak = 0;
-      this.showResult('PUDŁO');
-    }
-
-    this.armRestart(result.made ? 'layup' : 'layup_miss');
+  private jumpDefenderForBlock(): void {
+    if (!this.defenderRect || !this.defender.active) return;
+    const baseY = this.defenderBaseY();
+    this.tweens.add({
+      targets: this.defenderRect,
+      y: baseY - 18,
+      duration: 180,
+      yoyo: true,
+    });
   }
 
   private showLevelBanner(): void {
@@ -437,6 +709,104 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private enterBusy(now: number, durationMs: number): void {
+    this.phase = 'busy';
+    this.busyUntil = now + durationMs;
+  }
+
+  private advanceDefender(now: number): void {
+    if (!this.defender.active) return;
+    const { snapshot, changed } = tickDefender(this.defender, this.profile, now, this.log);
+    this.defender = snapshot;
+    if (changed) {
+      this.emitDefenderState();
+    }
+  }
+
+  private emitDefenderState(): void {
+    this.game.events.emit(GameEvent.DefenderStateChanged, {
+      state: this.defender.state,
+      side: this.defender.side,
+      endsAt: this.defender.stateEndsAt,
+    });
+  }
+
+  private defenderBaseY(): number {
+    switch (this.defender.state) {
+      case 'W_POWIETRZU':
+        return 72;
+      case 'ZACHWIANY':
+        return 108;
+      default:
+        return 90;
+    }
+  }
+
+  private syncDefenderVisuals(): void {
+    const rect = this.defenderRect;
+    if (!rect) return;
+
+    if (!this.defender.active) {
+      rect.setAlpha(0.15);
+      rect.setPosition(this.sideX(this.playerSide), 90);
+      rect.setSize(18, 28);
+      rect.setFillStyle(hexToNumber(TEAM.stroje.drugi.koszulka));
+      return;
+    }
+
+    rect.setAlpha(1);
+    const y = this.defenderBaseY();
+    let x = this.sideX(this.defender.side);
+
+    if (this.defender.state === 'PRZESUWA_SIE') {
+      const now = this.time.now;
+      if (now >= this.defender.slideStartsAt && now < this.defender.stateEndsAt) {
+        const startX = this.sideX(this.opposite(this.defender.targetSide));
+        const endX = this.sideX(this.defender.targetSide);
+        const t =
+          (now - this.defender.slideStartsAt) /
+          Math.max(1, this.defender.stateEndsAt - this.defender.slideStartsAt);
+        x = startX + (endX - startX) * Math.min(1, Math.max(0, t));
+      }
+    }
+
+    rect.setPosition(x, y);
+
+    switch (this.defender.state) {
+      case 'GOTOWY':
+        rect.setSize(18, 30);
+        rect.setFillStyle(hexToNumber(TEAM.stroje.drugi.koszulka));
+        break;
+      case 'PRZESUWA_SIE':
+        rect.setSize(22, 24);
+        rect.setFillStyle(hexToNumber(TEAM.kolory.drugi));
+        break;
+      case 'W_POWIETRZU':
+        rect.setSize(16, 32);
+        rect.setFillStyle(hexToNumber(TEAM.kolory.akcent));
+        break;
+      case 'ZACHWIANY':
+        rect.setSize(26, 16);
+        rect.setFillStyle(hexToNumber(TEAM.kolory.ciemny));
+        break;
+    }
+  }
+
+  private opposite(side: Side): Side {
+    return side === 'left' ? 'right' : 'left';
+  }
+
+  private syncOpenMarker(): void {
+    if (!this.openMarker) return;
+    const show =
+      this.defender.active &&
+      !this.awaitingRestart &&
+      (this.phase === 'idle' || this.phase === 'charging' || this.phase === 'busy') &&
+      isOpen(this.defender, this.playerSide);
+    this.openMarker.setVisible(show);
+    this.openMarker.setX(this.sideX(this.playerSide));
+  }
+
   /** Quality feedback sits above the meter on release. */
   private showQuality(message: string): void {
     this.flashLabel(this.qualityText, message, 122, 112);
@@ -444,6 +814,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Kind + points appear near the hoop when the ball arrives. */
   private showResult(message: string): void {
+    this.flashLabel(this.resultText, message, 42, 34);
+  }
+
+  private showSignal(message: string): void {
     this.flashLabel(this.resultText, message, 42, 34);
   }
 
