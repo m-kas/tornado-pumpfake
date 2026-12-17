@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { LOGO_BARWY, TEAM, hexToNumber } from '../data/team';
 import { TEXT_PAIRS, contrastRatio, listTeamColors, textOn } from '../data/contrast';
+import { ROSTER } from '../data/roster';
+import { attackerKey, defenderKey } from '../gfx/actors';
+import { TEX_BALL } from '../gfx/install';
 import { TEX_ZNAK } from './BootScene';
-import { ATTACKER_KIT, DEFENDER_KIT, paintStripes } from '../ui/stripes';
 import { ShotMeter } from '../ui/shotMeter';
 
 const HEADER = 26;
@@ -103,13 +105,13 @@ export class PaletteScene extends Phaser.Scene {
       }),
     );
     y += 12;
-    const attacker = this.add.graphics();
-    paintStripes(attacker, 18, 28, ATTACKER_KIT);
-    attacker.setPosition(36, y + 16);
-    const defender = this.add.graphics();
-    paintStripes(defender, 18, 28, DEFENDER_KIT);
-    defender.setPosition(70, y + 16);
-    this.content.add([attacker, defender]);
+    const sample = ROSTER[0];
+    const atk = this.add.sprite(28, y + 28, sample ? attackerKey(sample.id) : '', 0).setOrigin(0.5, 1);
+    const def = this.add.sprite(56, y + 28, sample ? defenderKey(sample.id) : '', 0).setOrigin(0.5, 1);
+    const jump = this.add.sprite(84, y + 28, sample ? defenderKey(sample.id) : '', 4).setOrigin(0.5, 1);
+    const block = this.add.sprite(112, y + 28, sample ? defenderKey(sample.id) : '', 5).setOrigin(0.5, 1);
+    const fall = this.add.sprite(148, y + 28, sample ? defenderKey(sample.id) : '', 9).setOrigin(0.5, 1);
+    this.content.add([atk, def, jump, block, fall]);
     this.content.add(
       this.add
         .text(28, y + 30, 'ATK', {
@@ -121,7 +123,7 @@ export class PaletteScene extends Phaser.Scene {
     );
     this.content.add(
       this.add
-        .text(70, y + 30, 'OBR', {
+        .text(56, y + 30, 'OBR', {
           fontFamily: 'monospace',
           fontSize: '6px',
           color: TEXT_PAIRS.defenderNumber.fg,
@@ -145,10 +147,9 @@ export class PaletteScene extends Phaser.Scene {
     meter.reparent(this.content);
     meter.setPosition(GAME_WIDTH / 2, y + 8);
     meter.start(0.18);
-    const outline = this.add.circle(28, y + 22, 4, hexToNumber(TEAM.paleta.czarny.obrys));
-    const ball = this.add.circle(28, y + 22, 3, hexToNumber(TEAM.paleta.pilka.baza));
-    const znak = this.add.image(56, y + 20, TEX_ZNAK).setDisplaySize(24, 24).setAlpha(0.4);
-    this.content.add([outline, ball, znak]);
+    const ball = this.add.image(28, y + 22, TEX_BALL);
+    const znak = this.add.image(56, y + 20, TEX_ZNAK).setAlpha(0.4);
+    this.content.add([ball, znak]);
     y += 44;
 
     this.content.add(

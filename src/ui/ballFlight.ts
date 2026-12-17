@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TEAM, hexToNumber } from '../data/team';
+import { TEX_SHADOW } from '../gfx/install';
 import { ballArcPoint } from '../logic/ballArc';
 import type { ShotKind } from '../logic/shot';
 
@@ -8,28 +8,30 @@ export type FlightEndpoints = {
   fromY: number;
   hoopX: number;
   hoopY: number;
+  /** Floor under the shooter's feet. */
+  groundFromY: number;
+  /** Floor under the rim. The shadow travels here while the ball is in the air. */
+  groundToY: number;
   floorY: number;
 };
 
 export type FlightHandle = {
-  /** Drop the ball without delivering the result callback. */
   cancel: () => void;
 };
 
-/** Tween the ball along one arc. The floor shadow only moves in x. */
+/**
+ * Pixel ball along one arc. The shadow stays on the floor and shrinks as the ball rises.
+ */
 export function playBallFlight(
   scene: Phaser.Scene,
   kind: ShotKind,
   ends: FlightEndpoints,
   onDone: () => void,
-  ballColor: number = hexToNumber(TEAM.paleta.pilka.baza),
+  textureKey: string,
+  onReachHoop?: () => void,
 ): FlightHandle {
-  const ball = scene.add.container(ends.fromX, ends.fromY).setDepth(30);
-  ball.add(scene.add.circle(0, 0, 4, hexToNumber(TEAM.paleta.czarny.obrys)));
-  ball.add(scene.add.circle(0, 0, 3, ballColor));
-  const shadow = scene.add
-    .ellipse(ends.fromX, ends.floorY, 8, 3, hexToNumber(TEAM.paleta.czarny.obrys), 0.45)
-    .setDepth(4);
+  const ball = scene.add.image(ends.fromX, ends.fromY, textureKey).setDepth(30);
+  const shadow = scene.add.image(ends.fromX, ends.groundFromY, TEX_SHADOW).setDepth(4).setAlpha(0.9);
 
   const tweens: Phaser.Tweens.Tween[] = [];
   let done = false;
@@ -38,27 +40,25 @@ export function playBallFlight(
     tweens.push(scene.tweens.add(config));
   };
 
-  const stopTweens = () => {
-    for (const tween of tweens) tween.stop();
-  };
-
-  const destroyActors = () => {
-    ball.destroy();
-    shadow.destroy();
-  };
-
   const finish = (deliver: boolean) => {
     if (done) return;
     done = true;
-    stopTweens();
-    destroyActors();
+    for (const tween of tweens) tween.stop();
+    ball.destroy();
+    shadow.destroy();
     if (deliver) onDone();
+  };
+
+  const placeShadow = (x: number, t: number, ballY: number) => {
+    const groundY = ends.groundFromY + (ends.groundToY - ends.groundFromY) * t;
+    shadow.setPosition(x, groundY);
+    const lift = Math.max(0, groundY - ballY);
+    shadow.setScale(Math.max(0.35, 1 - lift / 70), 1);
   };
 
   const arcToHoop = (duration: number, next: () => void) => {
     const fromX = ball.x;
     const fromY = ball.y;
-    const lift = 36;
     const progress = { t: 0 };
     add({
       targets: progress,
@@ -66,33 +66,15 @@ export function playBallFlight(
       duration,
       ease: 'Linear',
       onUpdate: () => {
-        const point = ballArcPoint(progress.t, fromX, fromY, ends.hoopX, ends.hoopY, lift);
+        const point = ballArcPoint(progress.t, fromX, fromY, ends.hoopX, ends.hoopY, 36);
         ball.setPosition(point.x, point.y);
+        placeShadow(point.x, progress.t, point.y);
       },
       onComplete: () => {
         if (done) return;
+        onReachHoop?.();
         next();
       },
-    });
-    add({
-      targets: shadow,
-      x: ends.hoopX,
-      scaleX: 0.5,
-      scaleY: 0.5,
-      alpha: 0.2,
-      duration,
-      ease: 'Sine.easeInOut',
-    });
-  };
-
-  const dropShadowTo = (x: number, duration: number) => {
-    add({
-      targets: shadow,
-      x,
-      scaleX: 1,
-      scaleY: 1,
-      alpha: 0.45,
-      duration,
     });
   };
 
@@ -104,6 +86,7 @@ export function playBallFlight(
           y: ends.hoopY + 14,
           alpha: 0.2,
           duration: 180,
+          onUpdate: () => placeShadow(ball.x, 1, ball.y),
           onComplete: () => finish(true),
         });
       });
@@ -116,12 +99,14 @@ export function playBallFlight(
           y: ends.hoopY - 2,
           duration: 80,
           yoyo: true,
+          onUpdate: () => placeShadow(ball.x, 1, ball.y),
           onComplete: () => {
             if (done) return;
             add({
               targets: ball,
               y: ends.hoopY + 12,
               duration: 160,
+              onUpdate: () => placeShadow(ball.x, 1, ball.y),
               onComplete: () => finish(true),
             });
           },
@@ -137,6 +122,7 @@ export function playBallFlight(
           duration: 120,
           yoyo: true,
           repeat: 1,
+          onUpdate: () => placeShadow(ball.x, 1, ball.y),
           onComplete: () => {
             if (done) return;
             add({
@@ -144,9 +130,9 @@ export function playBallFlight(
               x: ends.hoopX + 22,
               y: ends.floorY - 20,
               duration: 220,
+              onUpdate: () => placeShadow(ball.x, 1, ball.y),
               onComplete: () => finish(true),
             });
-            dropShadowTo(ends.hoopX + 22, 220);
           },
         });
       });
@@ -154,28 +140,36 @@ export function playBallFlight(
     case 'airball': {
       const midX = (ends.fromX + ends.hoopX) / 2;
       const peakY = Math.min(ends.fromY, ends.hoopY) - 26;
+      const progress = { t: 0 };
       add({
-        targets: ball,
-        x: midX,
-        y: peakY,
+        targets: progress,
+        t: 1,
         duration: 280,
         ease: 'Quad.easeOut',
+        onUpdate: () => {
+          ball.setPosition(
+            ends.fromX + (midX - ends.fromX) * progress.t,
+            ends.fromY + (peakY - ends.fromY) * progress.t,
+          );
+          placeShadow(ball.x, progress.t * 0.45, ball.y);
+        },
         onComplete: () => {
           if (done) return;
+          const drop = { t: 0 };
+          const startX = ball.x;
+          const startY = ball.y;
           add({
-            targets: ball,
-            x: midX + 8,
-            y: ends.floorY - 8,
+            targets: drop,
+            t: 1,
             duration: 260,
             ease: 'Quad.easeIn',
+            onUpdate: () => {
+              ball.setPosition(startX + 8 * drop.t, startY + (ends.floorY - 8 - startY) * drop.t);
+              placeShadow(ball.x, 0.45 + drop.t * 0.2, ball.y);
+            },
             onComplete: () => finish(true),
           });
         },
-      });
-      add({
-        targets: shadow,
-        x: midX + 8,
-        duration: 540,
       });
       break;
     }
@@ -186,6 +180,7 @@ export function playBallFlight(
           x: ends.hoopX - 18,
           y: ends.hoopY - 8,
           duration: 100,
+          onUpdate: () => placeShadow(ball.x, 1, ball.y),
           onComplete: () => {
             if (done) return;
             add({
@@ -193,16 +188,14 @@ export function playBallFlight(
               x: ends.hoopX - 28,
               y: ends.floorY - 12,
               duration: 240,
+              onUpdate: () => placeShadow(ball.x, 1, ball.y),
               onComplete: () => finish(true),
             });
-            dropShadowTo(ends.hoopX - 28, 240);
           },
         });
       });
       break;
   }
 
-  return {
-    cancel: () => finish(false),
-  };
+  return { cancel: () => finish(false) };
 }

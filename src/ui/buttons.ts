@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BUTTON_AREA_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { iconKey } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import type { ActionButtons } from './input';
 
 type ButtonDef = {
@@ -52,15 +54,12 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
       .setInteractive({ useHandCursor: true })
       .setDepth(11);
 
-    scene.add
-      .text(x, y, def.label, {
-        fontFamily: 'monospace',
-        fontSize: '10px',
-        color: pair.fg,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(12);
+    scene.add.image(x, y - 8, iconKey(def.key)).setDepth(12);
+    pixelText(scene, x, y + 8, def.label, {
+      origin: [0.5, 0.5],
+      tint: tintFor(pair.fg),
+      depth: 12,
+    });
 
     result[def.key] = bg;
   }

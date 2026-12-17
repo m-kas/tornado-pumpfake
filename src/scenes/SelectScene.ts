@@ -3,6 +3,9 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { portraitKey } from '../gfx/actors';
+import { FONT_DARK } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
 
@@ -100,31 +103,25 @@ export class SelectScene extends Phaser.Scene {
       .rectangle(x + CARD_W / 2, y + CARD_H / 2, CARD_W, CARD_H, hexToNumber(TEXT_PAIRS.card.bg))
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
-    const number = this.add
-      .text(x + CARD_W / 2, y + 6, String(player.nr), {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: TEXT_PAIRS.card.fg,
-      })
-      .setOrigin(0.5, 0);
-    const name = this.add
-      .text(x + CARD_W / 2, y + 26, player.nazwa, {
-        fontFamily: 'monospace',
-        fontSize: '6px',
-        color: TEXT_PAIRS.card.fg,
-        align: 'center',
-        wordWrap: { width: CARD_W - 6 },
-      })
-      .setOrigin(0.5, 0);
-    const meta = this.add
-      .text(x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
-        fontFamily: 'monospace',
-        fontSize: '6px',
-        color: TEXT_PAIRS.cardMeta.fg,
-        align: 'center',
-      })
-      .setOrigin(0.5, 0);
-    this.grid?.add([rect, number, name, meta]);
+    const portrait = this.add.image(x + CARD_W / 2, y + 2, portraitKey(player.id)).setOrigin(0.5, 0);
+    const number = pixelText(this, x + CARD_W / 2, y + 18, String(player.nr), {
+      size: 12,
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.card.fg),
+    });
+    const name = pixelText(this, x + CARD_W / 2, y + 36, player.nazwa, {
+      origin: [0.5, 0],
+      align: 'center',
+      maxWidth: CARD_W - 4,
+      tint: tintFor(TEXT_PAIRS.card.fg),
+    });
+    const meta = pixelText(this, x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.cardMeta.fg),
+    });
+    this.grid?.add([rect, portrait, number, name, meta]);
     this.cards.push({ id: player.id, rect });
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
       if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
@@ -150,14 +147,12 @@ export class SelectScene extends Phaser.Scene {
     this.add
       .rectangle(GAME_WIDTH / 2, GRID_TOP / 2, GAME_WIDTH, GRID_TOP, bg)
       .setDepth(10);
-    this.add
-      .text(GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.hud.fg,
-      })
-      .setOrigin(0.5)
-      .setDepth(11);
+    pixelText(this, GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
+      origin: [0.5, 0.5],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 11,
+    });
     this.add
       .rectangle(GAME_WIDTH / 2, GRID_BOTTOM + bottomH / 2, GAME_WIDTH, bottomH, bg)
       .setDepth(10);
@@ -201,14 +196,14 @@ export class SelectScene extends Phaser.Scene {
       .rectangle(x, y, width, height, hexToNumber(fill))
       .setDepth(11)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(x, y, label, {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: ink,
-      })
-      .setOrigin(0.5)
-      .setDepth(12);
+    const onLight = ink === TEXT_PAIRS.lightButton.fg;
+    pixelText(this, x, y, label, {
+      origin: [0.5, 0.5],
+      align: 'center',
+      font: onLight ? FONT_DARK : undefined,
+      tint: onLight ? undefined : tintFor(ink),
+      depth: 12,
+    });
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
   }
 
