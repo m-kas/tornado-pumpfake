@@ -1,43 +1,63 @@
 /**
- * Team colors and logo paths. Placeholder values for stage 0 —
- * real brand colors arrive in stage 5. Do not hardcode colors elsewhere.
+ * Barwy i logo Tornado Rzeszów. Jedyny plik, w którym wolno wpisać kolor.
+ * Czerwień z pliku logo (#DA251D) nie wchodzi do palety powierzchni.
  */
 export const TEAM = {
-  nazwa: 'TORNADO',
+  nazwa: 'Tornado Rzeszów',
+  skrot: 'TOR',
+  paleta: {
+    czerwony: { cien: '#7E1A1C', baza: '#C42420', swiatlo: '#E8503A' },
+    czarny: { obrys: '#0B0B0D', baza: '#1C1D22', swiatlo: '#3A3C45' },
+    bialy: { cien: '#C9C6BF', baza: '#F2F0EB', swiatlo: '#FFFFFF' },
+    parkiet: { cien: '#9A6A3C', baza: '#B9844F', swiatlo: '#D3A06A' },
+    pole: '#8E2A25',
+    pilka: { baza: '#E87C18', cien: '#C84F1B', szwy: '#1F1A17' },
+    obrecz: '#E46613',
+    srebrny: '#C2C1C1',
+    skora: ['#F3D2B5', '#E0AC85', '#B97A55', '#7A4A32'],
+    wlosy: ['#1A1714', '#3B2618', '#6B4426', '#D9B05C', '#A9502C'],
+  },
   kolory: {
-    glowny: '#1B2A6B',
-    drugi: '#F5C400',
-    akcent: '#E63946',
-    ciemny: '#0D1333',
-    jasny: '#F4F1E8',
+    ciemny: '#141519',
+    glowny: '#24262D',
+    linia: '#3A3D47',
+    jasny: '#F2F0EB',
+    przygaszony: '#9A9BA3',
+    akcent: '#C42420',
+    drugi: '#F2F0EB',
   },
   stroje: {
-    domowy: {
-      koszulka: '#1B2A6B',
-      spodenki: '#1B2A6B',
-      wykonczenie: '#F5C400',
-    },
-    drugi: {
-      koszulka: '#F4F1E8',
-      spodenki: '#F4F1E8',
-      wykonczenie: '#1B2A6B',
-    },
+    domowy: { koszulka: '#1C1D22', paski: '#C42420', spodenki: '#1C1D22', swiatlo: '#3A3C45' },
+    drugi: { koszulka: '#F2F0EB', paski: '#C42420', spodenki: '#F2F0EB', cien: '#C9C6BF' },
+    trener: { dres: '#1C1D22', lampasy: '#C42420', gwizdek: '#C2C1C1' },
+  },
+  gra: {
+    strefaZielona: '#3DDC6E',
+    krawedzZielonej: '#FFFFFF',
+    strefaZolta: '#F4C430',
+    // Jasna czerwień pudła. Nie barwa drużyny: na ciemnym tle ma kontrast powyżej 4,5:1.
+    strefaSlaba: '#EF4444',
+    open: '#3DDC6E',
   },
   logo: {
     pelne: 'team/logo.png',
     menu: 'team/logo-64.png',
-    male: 'team/logo-24.png',
+    znak: 'team/znak-24.png',
   },
-  /**
-   * Stałe kolory sygnałów gry (strefy paska, znacznik OPEN).
-   * Etap 5 zmienia barwy drużyny, ale tej grupy nie rusza.
-   */
-  gra: {
-    zielona: '#22C55E',
-    zolta: '#EAB308',
-    czerwona: '#EF4444',
-    open: '#4ADE80',
-  },
+} as const;
+
+/**
+ * Kolory samego pliku logo.png. Nie malować nimi boiska, przycisków ani napisów.
+ * Czerwień znaku klubu zostaje tylko w logo.
+ */
+export const LOGO_BARWY = {
+  czarny: '#111214',
+  bialy: '#FFFFFF',
+  czerwien: '#DA251D',
+  pilka: '#E87C18',
+  pilka2: '#E46613',
+  cienPilki: '#C84F1B',
+  szary: '#C2C1C1',
 } as const;
 
 /** Phaser fill colors are numbers; convert #RRGGBB once at the call site. */

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
@@ -96,21 +97,21 @@ export class SelectScene extends Phaser.Scene {
   private addCard(player: RosterPlayer, x: number, y: number): void {
     const record = getPlayerRecord(DEFAULT_MODE.id, player.id);
     const rect = this.add
-      .rectangle(x + CARD_W / 2, y + CARD_H / 2, CARD_W, CARD_H, hexToNumber(TEAM.kolory.glowny))
-      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(x + CARD_W / 2, y + CARD_H / 2, CARD_W, CARD_H, hexToNumber(TEXT_PAIRS.card.bg))
+      .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
     const number = this.add
       .text(x + CARD_W / 2, y + 6, String(player.nr), {
         fontFamily: 'monospace',
         fontSize: '14px',
-        color: TEAM.kolory.drugi,
+        color: TEXT_PAIRS.card.fg,
       })
       .setOrigin(0.5, 0);
     const name = this.add
       .text(x + CARD_W / 2, y + 26, player.nazwa, {
         fontFamily: 'monospace',
         fontSize: '6px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.card.fg,
         align: 'center',
         wordWrap: { width: CARD_W - 6 },
       })
@@ -119,7 +120,7 @@ export class SelectScene extends Phaser.Scene {
       .text(x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
         fontFamily: 'monospace',
         fontSize: '6px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.cardMeta.fg,
         align: 'center',
       })
       .setOrigin(0.5, 0);
@@ -136,7 +137,7 @@ export class SelectScene extends Phaser.Scene {
 
   private paintSelection(): void {
     const accent = hexToNumber(TEAM.kolory.akcent);
-    const idle = hexToNumber(TEAM.kolory.jasny);
+    const idle = hexToNumber(TEAM.kolory.linia);
     for (const card of this.cards) {
       const on = card.id === this.selectedId;
       card.rect.setStrokeStyle(on ? 2 : 1, on ? accent : idle);
@@ -153,7 +154,7 @@ export class SelectScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hud.fg,
       })
       .setOrigin(0.5)
       .setDepth(11);
@@ -170,12 +171,19 @@ export class SelectScene extends Phaser.Scene {
       btnW,
       btnH,
       'LOSUJ',
-      TEAM.kolory.drugi,
-      TEAM.kolory.ciemny,
+      TEXT_PAIRS.lightButton.bg,
+      TEXT_PAIRS.lightButton.fg,
       () => this.pickRandom(),
     );
-    this.makeBarButton(GAME_WIDTH - 8 - btnW / 2, btnY, btnW, btnH, 'GRAJ', TEAM.kolory.akcent, TEAM.kolory.jasny, () =>
-      this.startGame(),
+    this.makeBarButton(
+      GAME_WIDTH - 8 - btnW / 2,
+      btnY,
+      btnW,
+      btnH,
+      'GRAJ',
+      TEXT_PAIRS.accentButton.bg,
+      TEXT_PAIRS.accentButton.fg,
+      () => this.startGame(),
     );
   }
 

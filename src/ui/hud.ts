@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG, GAME_WIDTH } from '../config';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 
 export type HudState = {
@@ -27,16 +28,16 @@ export class Hud {
     const style = {
       fontFamily: 'monospace',
       fontSize: '8px',
-      color: TEAM.kolory.jasny,
+      color: TEXT_PAIRS.hud.fg,
     } as const;
 
     this.scoreText = scene.add.text(4, 2, '', style).setDepth(50);
     this.hearts = scene.add.graphics().setDepth(50);
     this.levelText = scene.add.text(84, 2, '', style).setDepth(50);
     this.clockText = scene.add.text(GAME_WIDTH - 4, 2, '', style).setOrigin(1, 0).setDepth(50);
-    this.streakText = scene.add.text(4, 12, '', { ...style, color: TEAM.kolory.drugi }).setDepth(50);
+    this.streakText = scene.add.text(4, 12, '', style).setDepth(50);
     this.matchupText = scene.add
-      .text(GAME_WIDTH - 4, 12, '', { ...style, color: TEAM.kolory.jasny })
+      .text(GAME_WIDTH - 4, 12, '', style)
       .setOrigin(1, 0)
       .setDepth(50);
   }
@@ -50,7 +51,8 @@ export class Hud {
 
     const secs = Math.max(0, state.clockMs / 1000);
     this.clockText.setText(secs.toFixed(1));
-    this.clockText.setColor(state.clockLow ? TEAM.gra.czerwona : TEAM.kolory.jasny);
+    this.clockText.setColor(state.clockLow ? TEXT_PAIRS.accentButton.fg : TEXT_PAIRS.hud.fg);
+    this.clockText.setBackgroundColor(state.clockLow ? TEXT_PAIRS.accentButton.bg : '');
 
     if (state.clockLow && !this.pulsing) {
       this.pulsing = true;
@@ -71,11 +73,11 @@ export class Hud {
   private drawHearts(lives: number): void {
     const g = this.hearts;
     g.clear();
-    const filled = hexToNumber(TEAM.gra.czerwona);
-    const empty = hexToNumber(TEAM.kolory.jasny);
+    const filled = hexToNumber(TEAM.kolory.akcent);
+    const empty = hexToNumber(TEAM.kolory.przygaszony);
     for (let i = 0; i < CONFIG.lives; i += 1) {
       const on = i < lives;
-      g.fillStyle(on ? filled : empty, on ? 1 : 0.35);
+      g.fillStyle(on ? filled : empty, on ? 1 : 0.45);
       paintHeart(g, 52 + i * 9, 6);
     }
   }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BUTTON_AREA_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import type { ActionButtons } from './input';
 
@@ -36,18 +37,18 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
     .setDepth(10);
 
   const result = {} as ActionButtons;
-  const labelColor = TEAM.kolory.jasny;
+  const border = hexToNumber(TEAM.kolory.linia);
 
   for (const def of BUTTONS) {
     const w = def.wide ? cellW : cellW * 0.92;
     const h = def.wide ? cellH * 1.05 : cellH * 0.92;
     const x = pad + def.col * (cellW + pad) + cellW / 2;
     const y = areaTop + pad + def.row * (cellH + pad) + cellH / 2;
-    const color = def.key === 'shoot' ? hexToNumber(TEAM.kolory.akcent) : hexToNumber(TEAM.kolory.glowny);
+    const pair = def.key === 'shoot' ? TEXT_PAIRS.accentButton : TEXT_PAIRS.actionButton;
 
     const bg = scene.add
-      .rectangle(x, y, w, h, color)
-      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(x, y, w, h, hexToNumber(pair.bg))
+      .setStrokeStyle(1, border)
       .setInteractive({ useHandCursor: true })
       .setDepth(11);
 
@@ -55,7 +56,7 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
       .text(x, y, def.label, {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: labelColor,
+        color: pair.fg,
         align: 'center',
       })
       .setOrigin(0.5)

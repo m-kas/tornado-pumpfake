@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { CONFIG, COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { jerseyNumber, playerById, playerTag, ROSTER } from '../data/roster';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { TEX_ZNAK } from './BootScene';
+import { ATTACKER_KIT, DEFENDER_KIT, paintStripes } from '../ui/stripes';
 import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
@@ -15,7 +18,7 @@ import {
   type RunSnapshot,
 } from '../logic/possession';
 import { seedFromUrl } from '../logic/rng';
-import { rivalryFact } from '../logic/runStats';
+import { rivalryCardLine } from '../logic/runStats';
 import { appVersion } from '../version';
 import {
   getDeviceHighScore,
@@ -57,14 +60,16 @@ export class GameScene extends Phaser.Scene {
   private gameClock!: GameClock;
   private run!: Run;
 
-  private playerRect?: Phaser.GameObjects.Rectangle;
-  private defenderRect?: Phaser.GameObjects.Rectangle;
+  private playerBody?: Phaser.GameObjects.Graphics;
+  private defenderBody?: Phaser.GameObjects.Graphics;
+  private defenderW = 0;
+  private defenderH = 0;
   private openMarker?: Phaser.GameObjects.Text;
   private tipText?: Phaser.GameObjects.Text;
   private qualityText?: Phaser.GameObjects.Text;
   private resultText?: Phaser.GameObjects.Text;
   private moneyBallMark?: Phaser.GameObjects.Text;
-  private bannerText?: Phaser.GameObjects.Text;
+  private bannerRoot?: Phaser.GameObjects.Container;
   /** DOM time origin, same clock as pointer.downTime. 0 = no banner. */
   private bannerShownAt = 0;
   private bannerDismissHint?: Phaser.GameObjects.Text;
@@ -91,8 +96,10 @@ export class GameScene extends Phaser.Scene {
     this.frozenVisual = false;
     this.ended = false;
     this.clearLevelBanner();
-    if (this.playerRect) this.tweens.killTweensOf(this.playerRect);
-    if (this.defenderRect) this.tweens.killTweensOf(this.defenderRect);
+    if (this.playerBody) this.tweens.killTweensOf(this.playerBody);
+    if (this.defenderBody) this.tweens.killTweensOf(this.defenderBody);
+    this.defenderW = 0;
+    this.defenderH = 0;
     this.tweens.timeScale = 1;
 
     const rosterIds = ROSTER.map((player) => player.id);
@@ -126,7 +133,11 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 148, 'OPEN', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: TEAM.gra.open,
+        color: TEXT_PAIRS.open.fg,
+        backgroundColor: TEXT_PAIRS.open.bg,
+        stroke: TEAM.paleta.czarny.obrys,
+        strokeThickness: 2,
+        padding: { x: 2, y: 1 },
         align: 'center',
       })
       .setOrigin(0.5)
@@ -137,7 +148,8 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, TIP_Y, 'Przytrzymaj SHOOT i puść w zielonym', {
         fontFamily: 'monospace',
         fontSize: '7px',
-        color: TEAM.kolory.drugi,
+        color: TEXT_PAIRS.hud.fg,
+        backgroundColor: TEXT_PAIRS.hud.bg,
         align: 'center',
         wordWrap: { width: GAME_WIDTH - 12 },
       })
@@ -149,7 +161,8 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 58, 'MONEY BALL', {
         fontFamily: 'monospace',
         fontSize: '7px',
-        color: TEAM.kolory.drugi,
+        color: TEXT_PAIRS.accentButton.fg,
+        backgroundColor: TEXT_PAIRS.accentButton.bg,
       })
       .setOrigin(0.5)
       .setDepth(48)
@@ -159,7 +172,8 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 122, '', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hud.fg,
+        backgroundColor: TEXT_PAIRS.hud.bg,
         align: 'center',
       })
       .setOrigin(0.5)
@@ -170,7 +184,8 @@ export class GameScene extends Phaser.Scene {
       .text(GAME_WIDTH / 2, 42, '', {
         fontFamily: 'monospace',
         fontSize: '11px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hud.fg,
+        backgroundColor: TEXT_PAIRS.hud.bg,
         align: 'center',
       })
       .setOrigin(0.5)
@@ -184,7 +199,8 @@ export class GameScene extends Phaser.Scene {
         .text(GAME_WIDTH - 4, COURT_HEIGHT - 10, 'ESC: koniec', {
           fontFamily: 'monospace',
           fontSize: '7px',
-          color: TEAM.kolory.drugi,
+          color: TEXT_PAIRS.hud.fg,
+          backgroundColor: TEXT_PAIRS.hud.bg,
         })
         .setOrigin(1, 1)
         .setDepth(101);
@@ -218,7 +234,7 @@ export class GameScene extends Phaser.Scene {
       this.clearSlowMo();
       if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
       this.bannerShownAt = 0;
-      this.bannerText = undefined;
+      this.bannerRoot = undefined;
       this.bannerDismissHint = undefined;
     });
 
@@ -291,9 +307,9 @@ export class GameScene extends Phaser.Scene {
           this.flight = undefined;
           this.blockJumpActive = false;
           this.clearLevelBanner();
-          if (this.playerRect) {
-            this.tweens.killTweensOf(this.playerRect);
-            this.playerRect.setPosition(this.sideX(ev.side), 160);
+          if (this.playerBody) {
+            this.tweens.killTweensOf(this.playerBody);
+            this.playerBody.setPosition(this.sideX(ev.side), 160);
           }
           this.meter?.hide();
           this.meter?.setPosition(this.sideX(ev.side), 138);
@@ -326,8 +342,8 @@ export class GameScene extends Phaser.Scene {
           this.meter?.hide();
           const snap = this.run.snapshot();
           const ballColor = ev.moneyBall
-            ? hexToNumber(TEAM.kolory.drugi)
-            : hexToNumber(TEAM.kolory.akcent);
+            ? hexToNumber(TEAM.paleta.bialy.swiatlo)
+            : hexToNumber(TEAM.paleta.pilka.baza);
           const startFlight = () => {
             this.flight?.cancel();
             this.flight = playBallFlight(
@@ -361,7 +377,7 @@ export class GameScene extends Phaser.Scene {
         case 'crossover': {
           const x = this.sideX(ev.side);
           this.tweens.add({
-            targets: this.playerRect,
+            targets: this.playerBody,
             x,
             duration: CONFIG.crossoverAnimMs,
             ease: 'Linear',
@@ -388,20 +404,20 @@ export class GameScene extends Phaser.Scene {
           const startX = this.sideX(snap.playerSide);
           if (ev.kind === 'turnover') {
             this.tweens.add({
-              targets: this.playerRect,
+              targets: this.playerBody,
               x: (startX + this.sideX(snap.defender.side)) / 2,
               y: 120,
               duration: ev.durationMs,
               yoyo: true,
-              onComplete: () => this.playerRect?.setPosition(startX, 160),
+              onComplete: () => this.playerBody?.setPosition(startX, 160),
             });
           } else {
             this.tweens.add({
-              targets: this.playerRect,
+              targets: this.playerBody,
               x: GAME_WIDTH / 2,
               y: 70,
               duration: ev.durationMs,
-              onComplete: () => this.playerRect?.setPosition(startX, 160),
+              onComplete: () => this.playerBody?.setPosition(startX, 160),
             });
           }
           break;
@@ -428,29 +444,39 @@ export class GameScene extends Phaser.Scene {
             ? `POZIOM ${ev.level} · BRONI ${ev.defenderLabel}`
             : `POZIOM ${ev.level}`;
           const label = ev.tip ? `${head}\n${ev.tip}` : head;
-          this.bannerText = this.add
-            .text(GAME_WIDTH / 2, COURT_HEIGHT / 2, label, {
+          const fontSize = ev.defenderLabel || ev.tip ? '8px' : '14px';
+          const text = this.add
+            .text(0, 0, label, {
               fontFamily: 'monospace',
-              fontSize: ev.defenderLabel || ev.tip ? '8px' : '14px',
-              color: TEAM.kolory.drugi,
-              backgroundColor: TEAM.kolory.ciemny,
+              fontSize,
+              color: TEXT_PAIRS.banner.fg,
               align: 'center',
-              wordWrap: { width: GAME_WIDTH - 16 },
+              wordWrap: { width: GAME_WIDTH - 28 },
             })
-            .setOrigin(0.5)
-            .setDepth(80)
-            .setPadding(4);
-          this.bannerDismissHint = this.add
-            .text(GAME_WIDTH / 2, this.bannerText.y + this.bannerText.height / 2 + 6, 'DOTKNIJ, ABY GRAĆ', {
+            .setOrigin(0.5, 0);
+          const hint = this.add
+            .text(0, 0, 'DOTKNIJ, ABY GRAĆ', {
               fontFamily: 'monospace',
               fontSize: '8px',
-              color: TEAM.kolory.jasny,
+              color: TEXT_PAIRS.bannerHint.fg,
               align: 'center',
-              wordWrap: { width: GAME_WIDTH - 12 },
             })
             .setOrigin(0.5, 0)
-            .setDepth(81)
             .setVisible(false);
+          const gap = 4;
+          const padY = 6;
+          const inner = text.height + gap + hint.height;
+          const bandH = inner + padY * 2;
+          const bandW = GAME_WIDTH - 12;
+          const plate = this.add.rectangle(0, bandH / 2, bandW, bandH, hexToNumber(TEXT_PAIRS.banner.bg));
+          const topLine = this.add.rectangle(0, 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
+          const bottomLine = this.add.rectangle(0, bandH - 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
+          text.setY(padY);
+          hint.setY(padY + text.height + gap);
+          this.bannerRoot = this.add
+            .container(GAME_WIDTH / 2, COURT_HEIGHT / 2 - bandH / 2, [plate, topLine, bottomLine, text, hint])
+            .setDepth(80);
+          this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
           this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
@@ -493,14 +519,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private syncActorNumbers(snap: RunSnapshot): void {
-    if (this.playerRect && this.playerNrText) {
-      this.playerNrText.setPosition(this.playerRect.x, this.playerRect.y);
+    if (this.playerBody && this.playerNrText) {
+      this.playerNrText.setPosition(this.playerBody.x, this.playerBody.y);
       this.playerNrText.setText(jerseyNumber(snap.player));
     }
-    if (this.defenderRect && this.defenderNrText) {
+    if (this.defenderBody && this.defenderNrText) {
       const nr = snap.defender.active ? jerseyNumber(snap.opponent) : '';
       this.defenderNrText.setVisible(nr.length > 0);
-      this.defenderNrText.setPosition(this.defenderRect.x, this.defenderRect.y);
+      this.defenderNrText.setPosition(this.defenderBody.x, this.defenderBody.y);
       this.defenderNrText.setText(nr);
     }
   }
@@ -515,13 +541,10 @@ export class GameScene extends Phaser.Scene {
 
   private clearLevelBanner(): void {
     this.bannerShownAt = 0;
-    if (this.bannerDismissHint) {
-      this.tweens.killTweensOf(this.bannerDismissHint);
-      this.bannerDismissHint.destroy();
-      this.bannerDismissHint = undefined;
-    }
-    this.bannerText?.destroy();
-    this.bannerText = undefined;
+    if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
+    this.bannerRoot?.destroy(true);
+    this.bannerRoot = undefined;
+    this.bannerDismissHint = undefined;
   }
 
   private revealBannerHint(realNow: number): void {
@@ -557,7 +580,7 @@ export class GameScene extends Phaser.Scene {
     );
     const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
     const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
-    const fact = rivalryFact(update.next.vs, (id) => playerTag(playerById(id)) || id);
+    const fact = rivalryCardLine(snap.stats.vs, update.next.vs, (id) => playerTag(playerById(id)) || id);
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
       level: snap.level,
@@ -582,40 +605,79 @@ export class GameScene extends Phaser.Scene {
   }
 
   private drawCourt(): void {
-    const floor = hexToNumber(TEAM.kolory.glowny);
-    const paint = hexToNumber(TEAM.kolory.ciemny);
-    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH, COURT_HEIGHT, floor);
+    const hall = hexToNumber(TEAM.paleta.czarny.baza);
+    const line = hexToNumber(TEAM.paleta.bialy.baza);
+    const outline = hexToNumber(TEAM.paleta.czarny.obrys);
+
+    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH, COURT_HEIGHT, hall).setDepth(0);
+    this.drawCrowd();
+    this.add.rectangle(GAME_WIDTH / 2, 11, GAME_WIDTH, 22, hexToNumber(TEAM.kolory.ciemny)).setDepth(2);
+
+    this.add.rectangle(GAME_WIDTH / 2, 72, GAME_WIDTH, 36, hexToNumber(TEAM.paleta.parkiet.cien)).setDepth(0);
+    this.add.rectangle(GAME_WIDTH / 2, 118, GAME_WIDTH, 56, hexToNumber(TEAM.paleta.parkiet.baza)).setDepth(0);
+    this.add.rectangle(GAME_WIDTH / 2, 174, GAME_WIDTH, 52, hexToNumber(TEAM.paleta.parkiet.swiatlo)).setDepth(0);
+    this.add.rectangle(GAME_WIDTH / 2, 108, 54, 86, hexToNumber(TEAM.paleta.pole)).setDepth(1);
+
+    const lines = this.add.graphics().setDepth(2);
+    lines.lineStyle(1, line, 1);
+    lines.strokeRect(4, 56, GAME_WIDTH - 8, COURT_HEIGHT - 60);
+    lines.strokeRect(GAME_WIDTH / 2 - 27, 62, 54, 86);
+    lines.beginPath();
+    lines.moveTo(12, COURT_HEIGHT - 28);
+    lines.lineTo(GAME_WIDTH - 12, COURT_HEIGHT - 28);
+    lines.strokePath();
+
+    this.add.image(GAME_WIDTH / 2, 124, TEX_ZNAK).setDisplaySize(24, 24).setAlpha(0.4).setDepth(3);
+
     this.add
-      .rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH - 8, COURT_HEIGHT - 8, paint)
-      .setAlpha(0.35);
-    this.add
-      .rectangle(GAME_WIDTH / 2, COURT_HEIGHT - 28, GAME_WIDTH - 24, 2, hexToNumber(TEAM.kolory.jasny))
-      .setAlpha(0.5);
-    this.add.rectangle(GAME_WIDTH / 2, 18, 28, 6, hexToNumber(TEAM.kolory.jasny)).setDepth(5);
-    this.add
-      .rectangle(GAME_WIDTH / 2, 28, 14, 10, hexToNumber(TEAM.kolory.akcent))
-      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(GAME_WIDTH / 2, 26, 36, 30, hexToNumber(TEAM.paleta.bialy.baza))
+      .setStrokeStyle(1, outline)
       .setDepth(5);
+    this.add.image(GAME_WIDTH / 2, 24, TEX_ZNAK).setDisplaySize(24, 24).setDepth(6);
+    this.add.rectangle(GAME_WIDTH / 2, 30, 18, 3, hexToNumber(TEAM.paleta.obrecz)).setDepth(7);
+  }
+
+  private drawCrowd(): void {
+    const colors = [
+      hexToNumber(TEAM.paleta.czarny.baza),
+      hexToNumber(TEAM.paleta.czarny.swiatlo),
+      hexToNumber(TEAM.paleta.czerwony.cien),
+      hexToNumber(TEAM.paleta.czerwony.baza),
+      hexToNumber(TEAM.paleta.bialy.baza),
+    ];
+    for (let row = 0; row < 5; row += 1) {
+      for (let col = 0; col < 22; col += 1) {
+        const x = 6 + col * 8;
+        if (x > 68 && x < 112) continue;
+        const y = 28 + row * 5;
+        const index = (row * 5 + col * 3) % colors.length;
+        this.add.rectangle(x, y, 3, 3, colors[index] ?? colors[0]).setDepth(1);
+      }
+    }
   }
 
   private drawActors(): void {
-    const home = hexToNumber(TEAM.stroje.domowy.koszulka);
-    const away = hexToNumber(TEAM.stroje.drugi.koszulka);
-    const trim = hexToNumber(TEAM.kolory.drugi);
-    this.defenderRect = this.add.rectangle(48, 90, 18, 28, away).setAlpha(0.15).setDepth(6);
-    this.playerRect = this.add
-      .rectangle(48, 160, 18, 28, home)
-      .setStrokeStyle(1, trim)
-      .setDepth(7);
+    this.defenderBody = this.add.graphics().setPosition(48, 90).setAlpha(0.15).setDepth(6);
+    this.resizeDefender(18, 28);
+    this.playerBody = this.add.graphics().setPosition(48, 160).setDepth(8);
+    paintStripes(this.playerBody, 18, 28, ATTACKER_KIT);
     const nrStyle = { fontFamily: 'monospace', fontSize: '7px' } as const;
     this.defenderNrText = this.add
-      .text(48, 90, '', { ...nrStyle, color: TEAM.kolory.ciemny })
+      .text(48, 90, '', { ...nrStyle, color: TEXT_PAIRS.defenderNumber.fg })
       .setOrigin(0.5)
       .setDepth(9);
     this.playerNrText = this.add
-      .text(48, 160, '', { ...nrStyle, color: TEAM.kolory.jasny })
+      .text(48, 160, '', { ...nrStyle, color: TEXT_PAIRS.attackerNumber.fg })
       .setOrigin(0.5)
       .setDepth(9);
+  }
+
+  private resizeDefender(width: number, height: number): void {
+    if (!this.defenderBody) return;
+    if (this.defenderW === width && this.defenderH === height) return;
+    this.defenderW = width;
+    this.defenderH = height;
+    paintStripes(this.defenderBody, width, height, DEFENDER_KIT);
   }
 
   private sideX(side: Side): number {
@@ -636,17 +698,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private syncDefenderVisuals(snap: RunSnapshot): void {
-    const rect = this.defenderRect;
-    if (!rect) return;
+    const body = this.defenderBody;
+    if (!body) return;
     if (!snap.defender.active) {
-      rect.setAlpha(0.15);
-      rect.setPosition(this.sideX(snap.playerSide), 90);
-      rect.setSize(18, 28);
-      rect.setFillStyle(hexToNumber(TEAM.stroje.drugi.koszulka));
+      body.setAlpha(0.15);
+      body.setPosition(this.sideX(snap.playerSide), 90);
+      this.resizeDefender(18, 28);
       return;
     }
 
-    rect.setAlpha(1);
+    body.setAlpha(1);
     const y = this.defenderBaseY(snap);
     let x = this.sideX(snap.defender.side);
     const now = this.gameClock.now(this.time.now);
@@ -665,29 +726,24 @@ export class GameScene extends Phaser.Scene {
       x += snap.defender.side === 'left' ? -6 : 6;
     }
 
-    if (this.blockJumpActive) rect.setX(x);
-    else rect.setPosition(x, y);
+    if (this.blockJumpActive) body.setX(x);
+    else body.setPosition(x, y);
 
     switch (snap.defender.state) {
       case 'GOTOWY':
-        rect.setSize(18, 30);
-        rect.setFillStyle(hexToNumber(TEAM.stroje.drugi.koszulka));
+        this.resizeDefender(18, 30);
         break;
       case 'PRZESUWA_SIE':
-        rect.setSize(22, 24);
-        rect.setFillStyle(hexToNumber(TEAM.kolory.drugi));
+        this.resizeDefender(22, 24);
         break;
       case 'W_POWIETRZU':
-        rect.setSize(16, 32);
-        rect.setFillStyle(hexToNumber(TEAM.kolory.akcent));
+        this.resizeDefender(16, 32);
         break;
       case 'WYCHYLONY':
-        rect.setSize(14, 28);
-        rect.setFillStyle(hexToNumber(TEAM.kolory.drugi));
+        this.resizeDefender(14, 28);
         break;
       case 'ZACHWIANY':
-        rect.setSize(26, 16);
-        rect.setFillStyle(hexToNumber(TEAM.kolory.ciemny));
+        this.resizeDefender(26, 16);
         break;
     }
   }
@@ -699,15 +755,15 @@ export class GameScene extends Phaser.Scene {
       (snap.phase === 'idle' || snap.phase === 'charging' || snap.phase === 'busy') &&
       isOpen(snap.defender, snap.playerSide);
     this.openMarker.setVisible(show);
-    const px = this.playerRect?.x ?? this.sideX(snap.playerSide);
-    const py = this.playerRect?.y ?? 160;
+    const px = this.playerBody?.x ?? this.sideX(snap.playerSide);
+    const py = this.playerBody?.y ?? 160;
     this.openMarker.setPosition(px, py - 12);
   }
 
   private jumpDefenderForBlock(): void {
     const snap = this.run.snapshot();
-    if (!this.defenderRect || !snap.defender.active) return;
-    const rect = this.defenderRect;
+    if (!this.defenderBody || !snap.defender.active) return;
+    const rect = this.defenderBody;
     const baseY = this.defenderBaseY(snap);
     this.tweens.killTweensOf(rect);
     this.blockJumpActive = true;

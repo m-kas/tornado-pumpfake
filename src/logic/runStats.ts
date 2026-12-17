@@ -109,6 +109,24 @@ export function rivalryFact(
   return null;
 }
 
+/**
+ * Result-card line. This game's rivalry comes first. Career totals are used
+ * only when this game has none, and then they carry an explicit label.
+ */
+export function rivalryCardLine(
+  runVs: Record<string, RivalryStat>,
+  careerVs: Record<string, RivalryStat>,
+  labelOf: (id: string) => string,
+): string | null {
+  const run = rivalryFact(runVs, labelOf);
+  if (run) return run;
+  const career = rivalryFact(careerVs, labelOf);
+  if (!career) return null;
+  const [head, ...rest] = career.split('\n');
+  const sentence = head.charAt(0).toLowerCase() + head.slice(1);
+  return [`Od początku ${sentence}`, ...rest].join('\n');
+}
+
 export function recordShot(
   stats: RunStats,
   input: {

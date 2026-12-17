@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
 import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
 import { isDebugEnabled } from '../ui/debug';
@@ -70,30 +72,43 @@ export class GameOverScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
-    const title = payload.isNewRecord ? 'NOWY REKORD' : 'GAME OVER';
-    this.add
-      .text(GAME_WIDTH / 2, 28, title, {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: payload.isNewRecord ? TEAM.kolory.drugi : TEAM.kolory.jasny,
-        align: 'center',
-      })
-      .setOrigin(0.5);
+    if (payload.isNewRecord) {
+      this.add.rectangle(GAME_WIDTH / 2, 16, 108, 14, hexToNumber(TEXT_PAIRS.accentButton.bg));
+      this.add
+        .text(GAME_WIDTH / 2, 16, 'NOWY REKORD', {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          color: TEXT_PAIRS.accentButton.fg,
+          align: 'center',
+        })
+        .setOrigin(0.5);
+    } else {
+      this.add
+        .text(GAME_WIDTH / 2, 16, 'GAME OVER', {
+          fontFamily: 'monospace',
+          fontSize: '12px',
+          color: TEXT_PAIRS.hud.fg,
+          align: 'center',
+        })
+        .setOrigin(0.5);
+    }
+
+    this.add.image(40, 72, TEX_LOGO).setDisplaySize(64, 64);
 
     this.add
-      .text(GAME_WIDTH / 2, 58, `${payload.score}`, {
+      .text(124, 62, `${payload.score}`, {
         fontFamily: 'monospace',
         fontSize: '28px',
-        color: TEAM.kolory.akcent,
+        color: TEXT_PAIRS.hud.fg,
         align: 'center',
       })
       .setOrigin(0.5);
 
     this.add
-      .text(GAME_WIDTH / 2, 78, 'PKT', {
+      .text(124, 88, 'PKT', {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hudMuted.fg,
       })
       .setOrigin(0.5);
 
@@ -114,10 +129,10 @@ export class GameOverScene extends Phaser.Scene {
     ].filter((line): line is string => Boolean(line));
 
     this.add
-      .text(GAME_WIDTH / 2, 96, lines.join('\n'), {
+      .text(GAME_WIDTH / 2, 112, lines.join('\n'), {
         fontFamily: 'monospace',
         fontSize: '8px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hud.fg,
         align: 'center',
         lineSpacing: 3,
         wordWrap: { width: GAME_WIDTH - 12 },
@@ -134,7 +149,7 @@ export class GameOverScene extends Phaser.Scene {
         .text(GAME_WIDTH / 2, btnY - btnH / 2 - 16, 'Kopiuj raport', {
           fontFamily: 'monospace',
           fontSize: '8px',
-          color: TEAM.kolory.drugi,
+          color: TEXT_PAIRS.hudMuted.fg,
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
@@ -174,16 +189,17 @@ export class GameOverScene extends Phaser.Scene {
       this.scene.start('Select');
     };
 
+    // Same order as Select: secondary on the left, accent play on the right.
     addChoiceButton(
       this,
       margin + btnW / 2,
       btnY,
       btnW,
       btnH,
-      'ZAGRAJ',
-      TEAM.kolory.akcent,
-      TEAM.kolory.jasny,
-      restart,
+      'ZMIEŃ',
+      TEXT_PAIRS.lightButton.bg,
+      TEXT_PAIRS.lightButton.fg,
+      changePlayer,
     );
     addChoiceButton(
       this,
@@ -191,10 +207,10 @@ export class GameOverScene extends Phaser.Scene {
       btnY,
       btnW,
       btnH,
-      'ZMIEŃ',
-      TEAM.kolory.drugi,
-      TEAM.kolory.ciemny,
-      changePlayer,
+      'ZAGRAJ',
+      TEXT_PAIRS.accentButton.bg,
+      TEXT_PAIRS.accentButton.fg,
+      restart,
     );
 
     this.input.keyboard?.once('keydown-ENTER', restart);

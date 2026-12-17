@@ -2,12 +2,13 @@ import Phaser from 'phaser';
 import { CONFIG, GAME_WIDTH, levelConfig } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
 
-/** Hold-to-charge shot meter above the player. Zones use fixed game colors. */
+/** Hold-to-charge shot meter above the player. Zones use TEAM.gra. */
 export class ShotMeter {
   private readonly scene: Phaser.Scene;
   private readonly root: Phaser.GameObjects.Container;
   private readonly playhead: Phaser.GameObjects.Rectangle;
   private readonly green: Phaser.GameObjects.Rectangle;
+  private readonly greenEdge: Phaser.GameObjects.Rectangle;
   private readonly yellowLeft: Phaser.GameObjects.Rectangle;
   private readonly yellowRight: Phaser.GameObjects.Rectangle;
   private readonly width = 56;
@@ -18,26 +19,30 @@ export class ShotMeter {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     const track = scene.add
-      .rectangle(0, 0, this.width, this.height, hexToNumber(TEAM.gra.czerwona))
-      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny));
+      .rectangle(0, 0, this.width, this.height, hexToNumber(TEAM.gra.strefaSlaba))
+      .setStrokeStyle(1, hexToNumber(TEAM.paleta.czarny.obrys));
 
     this.yellowLeft = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zolta))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.strefaZolta))
       .setOrigin(0, 0.5);
     this.yellowRight = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zolta))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.strefaZolta))
+      .setOrigin(0, 0.5);
+    this.greenEdge = scene.add
+      .rectangle(0, 0, 4, this.height, hexToNumber(TEAM.gra.krawedzZielonej))
       .setOrigin(0, 0.5);
     this.green = scene.add
-      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.zielona))
+      .rectangle(0, 0, 4, this.height - 2, hexToNumber(TEAM.gra.strefaZielona))
       .setOrigin(0, 0.5);
     this.playhead = scene.add
-      .rectangle(-this.width / 2 + 1, 0, 2, this.height, hexToNumber(TEAM.kolory.jasny))
+      .rectangle(-this.width / 2 + 1, 0, 2, this.height, hexToNumber(TEAM.gra.krawedzZielonej))
       .setOrigin(0, 0.5);
 
     this.root = scene.add.container(GAME_WIDTH / 2, 140, [
       track,
       this.yellowLeft,
       this.yellowRight,
+      this.greenEdge,
       this.green,
       this.playhead,
     ]);
@@ -46,14 +51,23 @@ export class ShotMeter {
     this.layoutBands(levelConfig(1).greenWidth);
   }
 
+  /** Move the meter into a scrolling preview without leaving it on the scene root. */
+  reparent(parent: Phaser.GameObjects.Container): void {
+    parent.add(this.root);
+  }
+
   private layoutBands(greenWidth: number): void {
     const start = CONFIG.shotZones.greenStart;
     const band = CONFIG.shotZones.yellowBand;
     const left = -this.width / 2 + 1;
     const inner = this.width - 2;
 
-    this.green.setPosition(left + start * inner, 0);
-    this.green.width = Math.max(2, greenWidth * inner);
+    const gx = left + start * inner;
+    const gw = Math.max(2, greenWidth * inner);
+    this.green.setPosition(gx, 0);
+    this.green.width = gw;
+    this.greenEdge.setPosition(gx - 1, 0);
+    this.greenEdge.width = gw + 2;
 
     this.yellowLeft.setPosition(left + Math.max(0, start - band) * inner, 0);
     this.yellowLeft.width = Math.max(2, Math.min(start, band) * inner);

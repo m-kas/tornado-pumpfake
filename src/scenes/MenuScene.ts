@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { TEX_LOGO } from './BootScene';
 
 export class MenuScene extends Phaser.Scene {
   constructor() {
@@ -16,21 +18,23 @@ export class MenuScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
+    this.add.image(GAME_WIDTH / 2, 56, TEX_LOGO).setDisplaySize(64, 64);
+
     this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.32, 'TORNADO\nPUMPFAKE', {
+      .text(GAME_WIDTH / 2, 118, 'TORNADO\nPUMPFAKE', {
         fontFamily: 'monospace',
         fontSize: '16px',
-        color: TEAM.kolory.jasny,
+        color: TEXT_PAIRS.hud.fg,
         align: 'center',
         lineSpacing: 4,
       })
       .setOrigin(0.5);
 
     const prompt = this.add
-      .text(GAME_WIDTH / 2, GAME_HEIGHT * 0.62, 'Dotknij, aby zagrać', {
+      .text(GAME_WIDTH / 2, 210, 'Dotknij, aby zagrać', {
         fontFamily: 'monospace',
         fontSize: '10px',
-        color: TEAM.kolory.drugi,
+        color: TEXT_PAIRS.hudMuted.fg,
         align: 'center',
       })
       .setOrigin(0.5);

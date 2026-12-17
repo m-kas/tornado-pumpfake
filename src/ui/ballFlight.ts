@@ -22,11 +22,13 @@ export function playBallFlight(
   kind: ShotKind,
   ends: FlightEndpoints,
   onDone: () => void,
-  ballColor: number = hexToNumber(TEAM.kolory.akcent),
+  ballColor: number = hexToNumber(TEAM.paleta.pilka.baza),
 ): FlightHandle {
-  const ball = scene.add.circle(ends.fromX, ends.fromY, 3, ballColor).setDepth(30);
+  const ball = scene.add.container(ends.fromX, ends.fromY).setDepth(30);
+  ball.add(scene.add.circle(0, 0, 4, hexToNumber(TEAM.paleta.czarny.obrys)));
+  ball.add(scene.add.circle(0, 0, 3, ballColor));
   const shadow = scene.add
-    .ellipse(ends.fromX, ends.floorY, 8, 3, hexToNumber(TEAM.kolory.ciemny), 0.45)
+    .ellipse(ends.fromX, ends.floorY, 8, 3, hexToNumber(TEAM.paleta.czarny.obrys), 0.45)
     .setDepth(4);
 
   const tweens: Phaser.Tweens.Tween[] = [];
