@@ -101,12 +101,14 @@ const RAW: Record<string, number[]> = {
   '(': cap([0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010]),
   ')': cap([0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000]),
   '+': cap([0, 0b00100, 0b00100, 0b11111, 0b00100, 0b00100, 0]),
-  ',': [0, 0, 0, 0, 0, 0, 0, 0, 0b10000, 0b10000, 0b01000],
+  // Comma: head then tail down-left (.# / .# / #.).
+  ',': [0, 0, 0, 0, 0, 0, 0, 0, 0b01000, 0b01000, 0b10000],
   '-': cap([0, 0, 0, 0b11111, 0, 0, 0]),
   '.': [0, 0, 0, 0, 0, 0, 0, 0, 0b10000, 0, 0],
   '/': cap([0b00001, 0b00010, 0b00010, 0b00100, 0b01000, 0b01000, 0b10000]),
   '0': cap([0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110]),
-  '1': cap([0b10000, 0b11000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11100]),
+  // Stem in column 1, flag in column 0 — centered “1” shifted left by 1.
+  '1': cap([0b01000, 0b11000, 0b01000, 0b01000, 0b01000, 0b01000, 0b11100]),
   '2': cap([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0b01000, 0b11111]),
   '3': cap([0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110]),
   '4': cap([0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010]),
@@ -237,6 +239,27 @@ export const FONT_CHAR_ORDER = Object.keys(RAW).join('');
 export const SPACE_ADVANCE = 3;
 /** Gap after a drawn glyph before the next. */
 export const GLYPH_GAP = 1;
+
+/**
+ * Shift every row left by the same column count (empty cells pad on the right).
+ * Used to left-align drawings that were authored with leading gaps.
+ */
+export function shiftGlyphLeft(grid: readonly string[], cols: number): string[] {
+  const n = Math.max(0, Math.floor(cols));
+  return grid.map((row) => {
+    const full = row.padEnd(GLYPH_W, '.').slice(0, GLYPH_W);
+    if (n === 0) return full;
+    return (full.slice(n) + '.'.repeat(n)).slice(0, GLYPH_W);
+  });
+}
+
+/** Centered digit “1” before the constant left shift (gap version). */
+export const DIGIT_ONE_BEFORE_SHIFT = cap([
+  0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+]);
+
+/** Columns every pre-gap glyph moves left (same for all rows). */
+export const GLYPH_LEFT_SHIFT = 1;
 
 export function glyphRows(ch: string): string[] | undefined {
   const bits = RAW[ch];

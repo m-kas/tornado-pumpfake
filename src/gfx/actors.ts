@@ -24,19 +24,21 @@ export const ATK = {
   crossB: 3,
   /** Pump-fake: ball at chest, forearms in, 1 px lower. */
   fakeSet: 4,
+  /** Pump-fake: hands at face height (mid rise / mid fall). */
+  fakeFace: 5,
   /** Pump-fake: elbows bent, ball above the head between the hands. */
-  fakePump: 5,
+  fakePump: 6,
   /** Pump-fake: like set, no squat. */
-  fakeBack: 6,
-  gather: 7,
+  fakeBack: 7,
+  gather: 8,
   /** Shot release: throwing arm up with a hook, guide hand beside the head. */
-  release: 8,
+  release: 9,
   /** Same arms as release, lower jump. */
-  followThrough: 9,
+  followThrough: 10,
   /** Feet down, arms dropping. */
-  land: 10,
-  layupA: 11,
-  layupB: 12,
+  land: 11,
+  layupA: 12,
+  layupB: 13,
 } as const;
 
 export const DEF = {
@@ -52,7 +54,7 @@ export const DEF = {
   fall: 9,
 } as const;
 
-export const ATK_FRAMES = 13;
+export const ATK_FRAMES = 14;
 export const DEF_FRAMES = 10;
 
 type Arms =
@@ -61,6 +63,7 @@ type Arms =
   | 'up'
   | 'set'
   | 'chest'
+  | 'face'
   | 'pump'
   | 'shoot'
   | 'drop'
@@ -85,6 +88,8 @@ const ATK_POSES: Pose[] = [
   { arms: 'cross', stance: 'knees', lean: 1, bob: 0, step: 1 },
   // fakeSet: chest gather, silhouette 1 px lower
   { arms: 'chest', stance: 'stand', lean: 0, bob: 1, step: 0 },
+  // fakeFace: hands at face — mid pump so the ball stays near the hands
+  { arms: 'face', stance: 'stand', lean: 0, bob: 0, step: 0 },
   // fakePump: ball overhead between hands
   { arms: 'pump', stance: 'stand', lean: 0, bob: 0, step: 0 },
   // fakeBack: chest without the squat
@@ -130,21 +135,31 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     plot(grid, 3 + lean, y - 7, 's');
     plot(grid, 12 + lean, y - 7, 's');
   } else if (arms === 'chest') {
-    // Pump-fake set/back: forearms tuck in, ball at the chest (see ballInHand).
-    vLine(grid, 3 + lean, y, 3, 's');
-    vLine(grid, 12 + lean, y, 3, 's');
-    plot(grid, 5 + lean, y + 2, 's');
-    plot(grid, 10 + lean, y + 2, 's');
-    plot(grid, 6 + lean, y + 3, 's');
-    plot(grid, 9 + lean, y + 3, 's');
+    // Pump-fake set/back: forearms tuck in; hands meet above the jersey number.
+    vLine(grid, 3 + lean, y - 1, 4, 's');
+    vLine(grid, 12 + lean, y - 1, 4, 's');
+    plot(grid, 5 + lean, y - 1, 's');
+    plot(grid, 10 + lean, y - 1, 's');
+    plot(grid, 6 + lean, y - 1, 's');
+    plot(grid, 9 + lean, y - 1, 's');
+  } else if (arms === 'face') {
+    // Mid pump-fake: hands at face height so the rising ball stays ≤2 px away.
+    vLine(grid, 3 + lean, y - 4, 4, 's');
+    vLine(grid, 12 + lean, y - 4, 4, 's');
+    plot(grid, 5 + lean, y - 5, 's');
+    plot(grid, 10 + lean, y - 5, 's');
+    plot(grid, 6 + lean, y - 5, 's');
+    plot(grid, 9 + lean, y - 5, 's');
   } else if (arms === 'pump') {
     // Pump-fake peak: elbows bent, hands above the head — ball between them.
     vLine(grid, 4 + lean, y - 1, 3, 's');
     vLine(grid, 11 + lean, y - 1, 3, 's');
     vLine(grid, 3 + lean, y - 6, 4, 's');
     vLine(grid, 12 + lean, y - 6, 4, 's');
-    plot(grid, 4 + lean, y - 7, 's');
-    plot(grid, 11 + lean, y - 7, 's');
+    plot(grid, 5 + lean, y - 7, 's');
+    plot(grid, 10 + lean, y - 7, 's');
+    plot(grid, 6 + lean, y - 7, 's');
+    plot(grid, 9 + lean, y - 7, 's');
   } else if (arms === 'set') {
     // Shot gather: hands beside the head, ball sits above (see ballInHand).
     vLine(grid, 2 + lean, y - 5, 5, 's');
@@ -152,11 +167,11 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     plot(grid, 2 + lean, y - 6, 's');
     plot(grid, 13 + lean, y - 6, 's');
   } else if (arms === 'shoot') {
-    // Release / follow-through (right-handed base): throwing arm up with a 2 px hook,
-    // guide hand bent beside the head — hands never meet above the scalp.
-    vLine(grid, 12 + lean, y - 8, 9, 's');
-    plot(grid, 13 + lean, y - 8, 's');
-    plot(grid, 14 + lean, y - 8, 's');
+    // Release / follow-through (right-handed base): throwing arm up with a 2 px hook
+    // kept on-grid above the scalp; guide hand beside the head.
+    vLine(grid, 12 + lean, y - 7, 8, 's');
+    plot(grid, 13 + lean, y - 7, 's');
+    plot(grid, 14 + lean, y - 7, 's');
     vLine(grid, 2 + lean, y - 4, 4, 's');
     plot(grid, 2 + lean, y - 5, 's');
   } else if (arms === 'drop') {
@@ -338,21 +353,26 @@ export function ballInHand(
       offset = { x: -2, y: -12 };
       break;
     case ATK.fakeSet:
-      offset = { x: 0, y: -14 };
+      // Bob+1 silhouette: hands just above the jersey number.
+      offset = { x: 0, y: -17 };
+      break;
+    case ATK.fakeFace:
+      // Face height — between chest gather and overhead pump.
+      offset = { x: 0, y: -22 };
       break;
     case ATK.fakePump:
-      // Fully above the head, centred between the raised hands.
-      offset = { x: 0, y: -32 };
+      // Between the raised hands, just above the scalp.
+      offset = { x: 0, y: -25 };
       break;
     case ATK.fakeBack:
-      offset = { x: 0, y: -15 };
+      offset = { x: 0, y: -18 };
       break;
     case ATK.gather:
       offset = { x: 0, y: -34 };
       break;
     case ATK.release:
-      // Leaves from the throwing hand (right-handed base: +x / up).
-      offset = { x: 5, y: -30 };
+      // Sits on the throwing-hand hook (right-handed base: +x / up).
+      offset = { x: 5, y: -25 };
       break;
     case ATK.followThrough:
     case ATK.land:

@@ -329,13 +329,16 @@ export class GameScene extends Phaser.Scene {
           };
           const texture = ev.moneyBall ? TEX_BALL_MONEY : TEX_BALL;
           const startFlight = () => {
+            // Re-read origin after freeze so the arc leaves the throwing hand.
+            const from = this.actors?.shotOrigin() ?? origin;
+            this.actors?.releaseHeldBall();
             this.flight?.cancel();
             this.flight = playBallFlight(
               this,
               ev.kind,
               {
-                fromX: origin.x,
-                fromY: origin.y,
+                fromX: from.x,
+                fromY: from.y,
                 hoopX: COURT.hoopX,
                 hoopY: COURT.rimY,
                 groundFromY: COURT.playerFeetY,
@@ -349,7 +352,7 @@ export class GameScene extends Phaser.Scene {
               () => this.onBallAtRim(ev.kind),
             );
           };
-          // Ideal release: visual freeze first, then the arc (logic already scheduled flight in game time).
+          // Ideal release: visual freeze with ball in hand, then the arc.
           if (this.frozenVisual) {
             this.time.delayedCall(CONFIG.perfectFreezeMs, startFlight);
           } else {

@@ -21,15 +21,18 @@ import {
   BELOW_BASELINE,
   DIACRITIC_BODY_PAIRS,
   DIACRITIC_CAPS,
+  DIGIT_ONE_BEFORE_SHIFT,
   FONT_CHAR_ORDER,
   FONT_LINE_HEIGHT,
   GLYPH_H,
+  GLYPH_LEFT_SHIFT,
   GLYPH_W,
   glyphBodyBottom,
   glyphBodyTop,
   glyphCount,
   glyphRows,
   missingGlyphs,
+  shiftGlyphLeft,
 } from './fontGlyphs';
 import { actorPalette, worldColors } from './palette';
 import {
@@ -124,6 +127,29 @@ describe('pixel font', () => {
   it('covers Polish copy used on the court, cards and result', () => {
     expect(missingGlyphs(COPY)).toEqual([]);
     expect(glyphCount()).toBe(FONT_CHAR_ORDER.length);
+  });
+
+  it('draws digit 1 as the pre-gap glyph shifted left by a constant', () => {
+    const before = DIGIT_ONE_BEFORE_SHIFT.map((n) => {
+      let s = '';
+      for (let i = 4; i >= 0; i -= 1) s += (n >> i) & 1 ? '#' : '.';
+      return s;
+    });
+    const expected = shiftGlyphLeft(before, GLYPH_LEFT_SHIFT);
+    expect(glyphRows('1')).toEqual(expected);
+    expect(expected.slice(2, 9)).toEqual([
+      '.#...',
+      '##...',
+      '.#...',
+      '.#...',
+      '.#...',
+      '.#...',
+      '###..',
+    ]);
+  });
+
+  it('draws a comma with the tail down-left', () => {
+    expect(glyphRows(',')?.slice(8)).toEqual(['.#...', '.#...', '#....']);
   });
 
   it('draws every glyph as 5×11 with line height 12', () => {
@@ -232,16 +258,36 @@ describe('actors', () => {
     expect(def).toHaveLength(10);
   });
 
-  it('places the pump-fake ball for set, pump and back', () => {
+  it('places the pump-fake ball for set, face, pump and back', () => {
     const height = 24;
     const frames = attackerFrames(height, 23);
-    for (const frame of [ATK.fakeSet, ATK.fakePump, ATK.fakeBack]) {
+    for (const frame of [ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack]) {
       const offset = ballInHand(frame);
       expect(offset, `frame ${frame}`).not.toBeNull();
       expect(frames[frame], `grid ${frame}`).toBeDefined();
     }
-    const pumpGrid = frames[ATK.fakePump] ?? [];
+    const set = ballInHand(ATK.fakeSet)!;
+    const face = ballInHand(ATK.fakeFace)!;
     const pump = ballInHand(ATK.fakePump)!;
+    expect(face.y).toBeLessThan(set.y);
+    expect(pump.y).toBeLessThan(face.y);
+    // Keyframe ball sits within 2 px of a hand skin pixel on that frame.
+    for (const frame of [ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack]) {
+      const grid = frames[frame] ?? [];
+      const ball = ballInHand(frame)!;
+      const ballRow = Math.round(height + ball.y);
+      const ballCol = Math.round((ACTOR_W - 1) / 2 + ball.x);
+      let nearest = Infinity;
+      for (let y = 0; y < grid.length; y += 1) {
+        const row = grid[y] ?? '';
+        for (let x = 0; x < row.length; x += 1) {
+          if (row[x] !== 's') continue;
+          nearest = Math.min(nearest, Math.hypot(x - ballCol, y - ballRow));
+        }
+      }
+      expect(nearest, `frame ${frame} hand distance`).toBeLessThanOrEqual(2);
+    }
+    const pumpGrid = frames[ATK.fakePump] ?? [];
     const headTop = headTopRow(pumpGrid);
     // Feet-anchored: row 0 is at y = −height. Ball must sit above the scalp.
     expect(pump.y).toBeLessThan(-(height - headTop));

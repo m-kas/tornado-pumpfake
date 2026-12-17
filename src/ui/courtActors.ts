@@ -60,6 +60,8 @@ export class CourtActors {
   private shotReleaseAt = 0;
   private shotLandUntil = 0;
   private wasInFlight = false;
+  /** Keep the ball in the release hand until flight tween starts (ideal freeze). */
+  private holdShotBall = false;
   private side: Side = 'left';
   private blockJump = false;
   private showBall = true;
@@ -119,6 +121,7 @@ export class CourtActors {
     this.shotReleaseAt = 0;
     this.shotLandUntil = 0;
     this.wasInFlight = false;
+    this.holdShotBall = false;
     this.showBall = true;
     this.playerGroundY = COURT.playerFeetY;
     this.player.setPosition(sideX(side), COURT.playerFeetY);
@@ -186,14 +189,22 @@ export class CourtActors {
     this.shotReleaseAt = this.syncNow || this.scene.time.now;
     this.shotLandUntil = 0;
     this.wasInFlight = true;
+    this.holdShotBall = true;
     this.pose = 'release';
-    this.showBall = false;
+    this.showBall = true;
     this.playPlayer('release', true);
-    this.ball.setVisible(false);
-    this.ballShadow.setVisible(false);
     this.playerGroundY = COURT.playerFeetY;
     this.scene.tweens.killTweensOf(this.player);
     this.player.setY(this.playerGroundY - CONFIG.releaseJumpPx);
+    this.stickBall();
+  }
+
+  /** Ball leaves the hand — call when the flight tween starts. */
+  releaseHeldBall(): void {
+    this.holdShotBall = false;
+    this.showBall = false;
+    this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
   }
 
   jumpForBlock(): void {
@@ -244,15 +255,24 @@ export class CourtActors {
     if (snap.phase === 'charging') {
       next = 'gather';
       this.wasInFlight = false;
+      this.holdShotBall = false;
     } else if (snap.phase === 'flight') {
       this.wasInFlight = true;
       const elapsed = Math.max(0, now - this.shotReleaseAt);
-      next = elapsed < CONFIG.releasePoseMs ? 'release' : 'followThrough';
+      const hangEnd = CONFIG.releasePoseMs + CONFIG.followThroughMaxMs;
+      if (elapsed < CONFIG.releasePoseMs) next = 'release';
+      else if (elapsed < hangEnd) next = 'followThrough';
+      else {
+        // Land even while the ball is still flying (hang ≤ followThroughMaxMs).
+        if (this.shotLandUntil <= 0) this.shotLandUntil = now + CONFIG.landPoseMs;
+        next = 'land';
+      }
     } else if (snap.phase === 'drive_anim') {
       next = 'layup';
       this.wasInFlight = false;
+      this.holdShotBall = false;
     } else if (this.wasInFlight) {
-      // Ball arrived — land, then return to the idle pose.
+      // Ball arrived — finish land, then return to the idle pose.
       if (this.shotLandUntil <= 0) this.shotLandUntil = now + CONFIG.landPoseMs;
       if (now < this.shotLandUntil) next = 'land';
       else {
@@ -272,10 +292,13 @@ export class CourtActors {
 
     const changed = next !== this.pose;
     this.pose = next;
-    this.showBall = next !== 'release' && next !== 'followThrough' && next !== 'land';
+    if (!this.holdShotBall) {
+      this.showBall = next !== 'release' && next !== 'followThrough' && next !== 'land';
+    }
     if (next === 'fake') {
       if (changed) this.playPlayer('fake', true);
       this.player.setY(this.playerGroundY);
+      this.applyFakeFrame(now);
     } else {
       this.playPlayer(next, changed);
     }
@@ -385,26 +408,82 @@ export class CourtActors {
     this.defender.play(key);
   }
 
-  private fakeBallOffset(now: number): { x: number; y: number } | null {
+  /**
+   * Fake ball path set → face → pump → back. Frame switches at the midpoint
+   * of each segment so hands stay near the ball (≤2 px at keyframes).
+   */
+  private fakePhase(now: number): {
+    frame: number;
+    offset: { x: number; y: number };
+  } | null {
     const set = ballInHand(ATK.fakeSet, this.hand);
+    const face = ballInHand(ATK.fakeFace, this.hand);
     const pump = ballInHand(ATK.fakePump, this.hand);
     const back = ballInHand(ATK.fakeBack, this.hand);
-    if (!set || !pump || !back) return set;
+    if (!set || !face || !pump || !back) return set ? { frame: ATK.fakeSet, offset: set } : null;
     const total = CONFIG.fakeAnimMs;
     const elapsed = Math.min(total, Math.max(0, now - this.fakeStartedAt));
     const setEnd = total * CONFIG.fakeAnimSetShare;
     const pumpEnd = setEnd + total * CONFIG.fakeAnimPumpShare;
-    if (elapsed <= setEnd) return set;
+    if (elapsed <= setEnd) return { frame: ATK.fakeSet, offset: set };
+
     if (elapsed <= pumpEnd) {
+      // Rise set → pump with face at the midpoint; switch frames mid-segment.
       const local = (elapsed - setEnd) / Math.max(1, pumpEnd - setEnd);
-      const rise = easeOutQuad(Math.min(1, local / 0.45));
-      return lerp2(set, pump, rise);
+      if (local < 0.5) {
+        const t = easeOutQuad(local / 0.5);
+        return {
+          frame: local < 0.25 ? ATK.fakeSet : ATK.fakeFace,
+          offset: lerp2(set, face, t),
+        };
+      }
+      const t = easeOutQuad((local - 0.5) / 0.5);
+      return {
+        frame: local < 0.75 ? ATK.fakeFace : ATK.fakePump,
+        offset: lerp2(face, pump, t),
+      };
     }
+
+    // Fall pump → back; face mid-way, frame flip at half of each half.
     const local = (elapsed - pumpEnd) / Math.max(1, total - pumpEnd);
-    return lerp2(pump, back, easeInQuad(local));
+    if (local < 0.5) {
+      const t = easeInQuad(local / 0.5);
+      return {
+        frame: local < 0.25 ? ATK.fakePump : ATK.fakeFace,
+        offset: lerp2(pump, face, t),
+      };
+    }
+    const t = easeInQuad((local - 0.5) / 0.5);
+    return {
+      frame: local < 0.75 ? ATK.fakeFace : ATK.fakeBack,
+      offset: lerp2(face, back, t),
+    };
+  }
+
+  private applyFakeFrame(now: number): void {
+    const phase = this.fakePhase(now);
+    if (!phase) return;
+    if (Number(this.player.frame.name) !== phase.frame) {
+      this.player.anims.stop();
+      this.player.setFrame(phase.frame);
+    }
   }
 
   private stickBall(): void {
+    if (this.holdShotBall && (this.pose === 'release' || this.pose === 'followThrough')) {
+      const offset = ballInHand(ATK.release, this.hand);
+      if (offset) {
+        this.ball.setVisible(true);
+        this.ball.setDepth(15);
+        this.player.setDepth(14);
+        this.ball.setPosition(this.player.x + offset.x, this.player.y + offset.y);
+        const lift = Math.max(0, this.playerGroundY - (this.player.y + offset.y));
+        this.ballShadow.setVisible(true);
+        this.ballShadow.setPosition(this.player.x + offset.x, this.playerGroundY - 1);
+        this.ballShadow.setScale(Math.max(0.35, 0.7 - lift / 50), 0.65);
+        return;
+      }
+    }
     if (!this.showBall || this.pose === 'release' || this.pose === 'followThrough' || this.pose === 'land') {
       this.ball.setVisible(false);
       this.ballShadow.setVisible(false);
@@ -412,7 +491,9 @@ export class CourtActors {
     }
     let offset: { x: number; y: number } | null = null;
     if (this.pose === 'fake' && this.fakeStartedAt > 0) {
-      offset = this.fakeBallOffset(this.syncNow || this.fakeStartedAt);
+      const phase = this.fakePhase(this.syncNow || this.fakeStartedAt);
+      offset = phase?.offset ?? null;
+      if (phase) this.applyFakeFrame(this.syncNow || this.fakeStartedAt);
     } else {
       const frame = Number(this.player.frame.name);
       offset = ballInHand(Number.isFinite(frame) ? frame : 0, this.hand);

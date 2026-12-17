@@ -225,17 +225,22 @@ function addAnims(scene: Phaser.Scene, texture: string, kind: 'atk' | 'def'): vo
   if (kind === 'atk') {
     make('dribble', [ATK.dribbleA, ATK.dribbleB], 6, -1);
     make('crossover', [ATK.crossA, ATK.crossB], 1000 / (CONFIG.crossoverAnimMs / 2), 0);
-    // Pump-fake durations come from CONFIG shares (set / pump / back).
+    // Pump-fake: set / face / pump / back. CourtActors drives frames mid-ball-move;
+    // this clip is a fallback if the anim is played without manual overrides.
     {
       const key = `${texture}:fake`;
       if (!scene.anims.exists(key)) {
         const total = CONFIG.fakeAnimMs;
+        const rise = total * CONFIG.fakeAnimPumpShare;
+        const fall = total * CONFIG.fakeAnimBackShare;
         scene.anims.create({
           key,
           frames: [
             { key: texture, frame: ATK.fakeSet, duration: total * CONFIG.fakeAnimSetShare },
-            { key: texture, frame: ATK.fakePump, duration: total * CONFIG.fakeAnimPumpShare },
-            { key: texture, frame: ATK.fakeBack, duration: total * CONFIG.fakeAnimBackShare },
+            { key: texture, frame: ATK.fakeFace, duration: rise * 0.5 },
+            { key: texture, frame: ATK.fakePump, duration: rise * 0.5 },
+            { key: texture, frame: ATK.fakeFace, duration: fall * 0.5 },
+            { key: texture, frame: ATK.fakeBack, duration: fall * 0.5 },
           ],
           repeat: 0,
         });

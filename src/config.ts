@@ -139,9 +139,12 @@ export const CONFIG = {
   fakeDefenderHopDelayMs: 40,
   /** Shot release pose duration before follow-through. */
   releasePoseMs: 100,
-  /** Cap on follow-through while the ball is in flight. */
+  /**
+   * Max hang in the air (release + follow-through) before land, even while
+   * the ball is still flying. Keep ≤ ~350 ms.
+   */
   followThroughMaxMs: 350,
-  /** Landing pose after the ball arrives / follow-through ends. */
+  /** Landing pose after hang ends / ball arrives. */
   landPoseMs: 100,
   /** Jump height during release (px); shadow stays on the floor. */
   releaseJumpPx: 4,
