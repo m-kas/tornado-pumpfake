@@ -66,37 +66,87 @@ describe('classifyShotKind', () => {
   });
 });
 
+function chanceStub(made: boolean): { rng: ReturnType<typeof createRng>; asked: number[] } {
+  const asked: number[] = [];
+  const rng = {
+    seed: 1,
+    next: () => 0,
+    int: () => 0,
+    chance: (probability: number) => {
+      asked.push(probability);
+      return made;
+    },
+  };
+  return { rng, asked };
+}
+
 describe('resolveShot', () => {
-  it('almost always makes from green with a high-roll seed sequence', () => {
-    // Seed chosen so first chance() is very low random → make at 95%.
-    const rng = createRng(42);
-    const result = resolveShot({ meter: 0.6, greenWidth: 0.25 }, rng);
-    expect(result.zone).toBe('green');
-    expect(result.quality).toBe('ideal');
-    // With makeChance 0.95, most seeds make; assert structure either way.
-    if (result.made) {
-      expect(result.kind).toBe('swish');
-      expect(result.points).toBe(CONFIG.points.three + CONFIG.points.swishBonus);
-      expect(result.swishBonus).toBe(true);
-    } else {
-      expect(result.points).toBe(0);
-    }
+  const greenWidth = 0.25;
+
+  it('asks for 95% / 70% / 25% and pays the made or missed points', () => {
+    expect(CONFIG.shotZones.greenMake).toBe(0.95);
+    expect(CONFIG.shotZones.yellowMake).toBe(0.7);
+    expect(CONFIG.shotZones.redMake).toBe(0.25);
+
+    const green = chanceStub(true);
+    const swish = resolveShot({ meter: 0.67, greenWidth }, green.rng);
+    expect(green.asked).toEqual([0.95]);
+    expect(swish.made).toBe(true);
+    expect(swish.zone).toBe('green');
+    expect(swish.kind).toBe('swish');
+    expect(swish.points).toBe(CONFIG.points.three + CONFIG.points.swishBonus);
+    expect(swish.swishBonus).toBe(true);
+
+    const greenMiss = chanceStub(false);
+    const bounced = resolveShot({ meter: 0.67, greenWidth }, greenMiss.rng);
+    expect(greenMiss.asked).toEqual([0.95]);
+    expect(bounced.made).toBe(false);
+    expect(bounced.kind).toBe('bounce_out');
+    expect(bounced.points).toBe(0);
+
+    const yellow = chanceStub(true);
+    const rimIn = resolveShot({ meter: 0.5, greenWidth }, yellow.rng);
+    expect(yellow.asked).toEqual([0.7]);
+    expect(rimIn.zone).toBe('yellow');
+    expect(rimIn.made).toBe(true);
+    expect(rimIn.kind).toBe('rim_in');
+    expect(rimIn.points).toBe(CONFIG.points.three);
+
+    const red = chanceStub(true);
+    const redMake = resolveShot({ meter: 0.99, greenWidth }, red.rng);
+    expect(red.asked).toEqual([0.25]);
+    expect(redMake.zone).toBe('red');
+    expect(redMake.quality).toBe('late');
+    expect(redMake.made).toBe(true);
+    expect(redMake.kind).toBe('rim_in');
+    expect(redMake.points).toBe(CONFIG.points.three);
+
+    const redMiss = chanceStub(false);
+    const airball = resolveShot({ meter: 0.1, greenWidth }, redMiss.rng);
+    expect(redMiss.asked).toEqual([0.25]);
+    expect(airball.made).toBe(false);
+    expect(airball.kind).toBe('airball');
+    expect(airball.points).toBe(0);
   });
 
   it('is deterministic for a fixed seed', () => {
-    const a = resolveShot({ meter: 0.2, greenWidth: 0.25 }, createRng(99));
-    const b = resolveShot({ meter: 0.2, greenWidth: 0.25 }, createRng(99));
+    const a = resolveShot({ meter: 0.2, greenWidth }, createRng(99));
+    const b = resolveShot({ meter: 0.2, greenWidth }, createRng(99));
     expect(a).toEqual(b);
   });
 });
 
 describe('resolveLayup / streakMultiplier', () => {
-  it('awards 2 on make', () => {
-    // Force make by using chance always true via many rolls — use a stub-like approach:
-    const always = createRng(0);
-    // Just check shape with real rng
-    const result = resolveLayup(always);
-    expect(result.points === 0 || result.points === 2).toBe(true);
+  it('asks for 90% and awards 2 or 0', () => {
+    expect(CONFIG.layupMakeChance).toBe(0.9);
+
+    const madeRoll = chanceStub(true);
+    expect(resolveLayup(madeRoll.rng)).toEqual({ made: true, points: CONFIG.points.layup });
+    expect(madeRoll.asked).toEqual([0.9]);
+
+    const missedRoll = chanceStub(false);
+    expect(resolveLayup(missedRoll.rng)).toEqual({ made: false, points: 0 });
+    expect(missedRoll.asked).toEqual([0.9]);
   });
 
   it('scales streak multipliers', () => {

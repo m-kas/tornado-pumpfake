@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TEAM, hexToNumber } from '../data/team';
+import { ballArcPoint } from '../logic/ballArc';
 import type { ShotKind } from '../logic/shot';
 
 export type FlightEndpoints = {
@@ -10,50 +11,67 @@ export type FlightEndpoints = {
   floorY: number;
 };
 
-/** Tween the ball (and floor shadow) along a path that matches the shot kind. */
+export type FlightHandle = {
+  /** Drop the ball without delivering the result callback. */
+  cancel: () => void;
+};
+
+/** Tween the ball along one arc. The floor shadow only moves in x. */
 export function playBallFlight(
   scene: Phaser.Scene,
   kind: ShotKind,
   ends: FlightEndpoints,
   onDone: () => void,
-): void {
+): FlightHandle {
   const ball = scene.add.circle(ends.fromX, ends.fromY, 3, hexToNumber(TEAM.kolory.akcent)).setDepth(30);
   const shadow = scene.add
     .ellipse(ends.fromX, ends.floorY, 8, 3, hexToNumber(TEAM.kolory.ciemny), 0.45)
     .setDepth(4);
 
-  const midX = (ends.fromX + ends.hoopX) / 2;
-  const peakY = Math.min(ends.fromY, ends.hoopY) - 36;
+  const tweens: Phaser.Tweens.Tween[] = [];
+  let done = false;
 
-  const cleanup = () => {
+  const add = (config: Phaser.Types.Tweens.TweenBuilderConfig): void => {
+    tweens.push(scene.tweens.add(config));
+  };
+
+  const stopTweens = () => {
+    for (const tween of tweens) tween.stop();
+  };
+
+  const destroyActors = () => {
     ball.destroy();
     shadow.destroy();
-    onDone();
+  };
+
+  const finish = (deliver: boolean) => {
+    if (done) return;
+    done = true;
+    stopTweens();
+    destroyActors();
+    if (deliver) onDone();
   };
 
   const arcToHoop = (duration: number, next: () => void) => {
-    scene.tweens.add({
-      targets: ball,
-      x: ends.hoopX,
+    const fromX = ball.x;
+    const fromY = ball.y;
+    const lift = 36;
+    const progress = { t: 0 };
+    add({
+      targets: progress,
+      t: 1,
       duration,
-      ease: 'Sine.easeInOut',
-    });
-    scene.tweens.add({
-      targets: ball,
-      y: peakY,
-      duration: duration * 0.45,
-      ease: 'Quad.easeOut',
-      yoyo: true,
-      onYoyo: () => {
-        scene.tweens.add({
-          targets: ball,
-          y: ends.hoopY,
-          duration: duration * 0.55,
-          ease: 'Quad.easeIn',
-        });
+      ease: 'Linear',
+      onUpdate: () => {
+        const point = ballArcPoint(progress.t, fromX, fromY, ends.hoopX, ends.hoopY, lift);
+        ball.setPosition(point.x, point.y);
+      },
+      onComplete: () => {
+        if (done) return;
+        next();
       },
     });
-    scene.tweens.add({
+    add({
       targets: shadow,
       x: ends.hoopX,
       scaleX: 0.5,
@@ -61,36 +79,47 @@ export function playBallFlight(
       alpha: 0.2,
       duration,
       ease: 'Sine.easeInOut',
-      onComplete: next,
+    });
+  };
+
+  const dropShadowTo = (x: number, duration: number) => {
+    add({
+      targets: shadow,
+      x,
+      scaleX: 1,
+      scaleY: 1,
+      alpha: 0.45,
+      duration,
     });
   };
 
   switch (kind) {
     case 'swish':
       arcToHoop(420, () => {
-        scene.tweens.add({
+        add({
           targets: ball,
           y: ends.hoopY + 14,
           alpha: 0.2,
           duration: 180,
-          onComplete: cleanup,
+          onComplete: () => finish(true),
         });
       });
       break;
     case 'rim_in':
       arcToHoop(440, () => {
-        scene.tweens.add({
+        add({
           targets: ball,
           x: ends.hoopX + 4,
           y: ends.hoopY - 2,
           duration: 80,
           yoyo: true,
           onComplete: () => {
-            scene.tweens.add({
+            if (done) return;
+            add({
               targets: ball,
               y: ends.hoopY + 12,
               duration: 160,
-              onComplete: cleanup,
+              onComplete: () => finish(true),
             });
           },
         });
@@ -98,7 +127,7 @@ export function playBallFlight(
       break;
     case 'rim_out':
       arcToHoop(440, () => {
-        scene.tweens.add({
+        add({
           targets: ball,
           x: ends.hoopX + 10,
           y: ends.hoopY - 4,
@@ -106,59 +135,71 @@ export function playBallFlight(
           yoyo: true,
           repeat: 1,
           onComplete: () => {
-            scene.tweens.add({
-              targets: [ball, shadow],
+            if (done) return;
+            add({
+              targets: ball,
               x: ends.hoopX + 22,
               y: ends.floorY - 20,
               duration: 220,
-              onComplete: cleanup,
+              onComplete: () => finish(true),
             });
+            dropShadowTo(ends.hoopX + 22, 220);
           },
         });
       });
       break;
-    case 'airball':
-      scene.tweens.add({
+    case 'airball': {
+      const midX = (ends.fromX + ends.hoopX) / 2;
+      const peakY = Math.min(ends.fromY, ends.hoopY) - 26;
+      add({
         targets: ball,
         x: midX,
-        y: peakY + 10,
+        y: peakY,
         duration: 280,
         ease: 'Quad.easeOut',
         onComplete: () => {
-          scene.tweens.add({
+          if (done) return;
+          add({
             targets: ball,
             x: midX + 8,
             y: ends.floorY - 8,
             duration: 260,
             ease: 'Quad.easeIn',
-            onComplete: cleanup,
+            onComplete: () => finish(true),
           });
         },
       });
-      scene.tweens.add({
+      add({
         targets: shadow,
         x: midX + 8,
         duration: 540,
       });
       break;
+    }
     case 'bounce_out':
       arcToHoop(420, () => {
-        scene.tweens.add({
+        add({
           targets: ball,
           x: ends.hoopX - 18,
           y: ends.hoopY - 8,
           duration: 100,
           onComplete: () => {
-            scene.tweens.add({
-              targets: [ball, shadow],
+            if (done) return;
+            add({
+              targets: ball,
               x: ends.hoopX - 28,
               y: ends.floorY - 12,
               duration: 240,
-              onComplete: cleanup,
+              onComplete: () => finish(true),
             });
+            dropShadowTo(ends.hoopX - 28, 240);
           },
         });
       });
       break;
   }
+
+  return {
+    cancel: () => finish(false),
+  };
 }

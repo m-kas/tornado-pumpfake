@@ -62,6 +62,10 @@ export class GameScene extends Phaser.Scene {
   private frozen = false;
   private shootStartedAt = 0;
   private fullAt: number | null = null;
+  private awaitingRestart = false;
+  private restartTimer?: Phaser.Time.TimerEvent;
+  private flight?: { cancel: () => void };
+  private possessionToken = 0;
 
   constructor() {
     super('Game');
@@ -119,6 +123,8 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard?.off('keydown-ESC', onEsc);
       this.inputController?.destroy();
       this.meter?.destroy();
+      this.restartTimer?.remove(false);
+      this.flight?.cancel();
     });
 
     this.startPossession();
@@ -143,7 +149,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    if (this.phase === 'idle' || this.phase === 'charging') {
+    if (!this.awaitingRestart && (this.phase === 'idle' || this.phase === 'charging')) {
       this.clockMs = Math.max(0, this.clockMs - delta);
       if (!this.clockLowEmitted && this.clockMs <= CONFIG.clockLowMs) {
         this.clockLowEmitted = true;
@@ -208,6 +214,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startPossession(): void {
+    this.possessionToken += 1;
+    this.flight?.cancel();
+    this.flight = undefined;
+    this.awaitingRestart = false;
+    this.restartTimer = undefined;
     this.phase = 'idle';
     this.charging = false;
     this.clockMs = levelConfig(this.level).actionClockMs;
@@ -226,34 +237,44 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private endPossession(reason: string): void {
+  /** One restart. Stay out of idle until it runs, so input and the clock cannot stack. */
+  private armRestart(reason: string): void {
+    if (this.awaitingRestart) return;
+    this.awaitingRestart = true;
+    this.charging = false;
+    this.fullAt = null;
+    this.phase = 'resolving';
+    this.meter?.hide();
     this.game.events.emit(GameEvent.PossessionEnd, { reason });
-    this.time.delayedCall(200, () => this.startPossession());
+    this.restartTimer = this.time.delayedCall(200, () => {
+      this.restartTimer = undefined;
+      this.startPossession();
+    });
   }
 
   private onClockExpired(): void {
-    if (this.phase === 'resolving' || this.phase === 'banner') return;
-    if (this.charging) {
+    if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
+    if (this.phase === 'charging') {
       this.finishShot(this.currentFill());
       return;
     }
-    this.phase = 'resolving';
     this.showFloat('CZAS!');
     // Level 1: mistakes do not cost lives.
     this.streak = 0;
-    this.phase = 'idle';
-    this.endPossession('clock');
+    this.armRestart('clock');
   }
 
   private onInput(event: InputEventName): void {
     this.debugHud?.noteInput(event);
 
-    if (this.phase === 'resolving' || this.phase === 'banner') return;
+    if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
 
     if (event === 'crossover' && this.phase === 'idle') {
       this.playerSide = this.playerSide === 'left' ? 'right' : 'left';
-      this.playerRect?.setX(this.sideX(this.playerSide));
-      this.meter?.setPosition(this.sideX(this.playerSide), 138);
+      const x = this.sideX(this.playerSide);
+      this.playerRect?.setX(x);
+      this.defenderRect?.setPosition(x, 90);
+      this.meter?.setPosition(x, 138);
       return;
     }
 
@@ -297,7 +318,9 @@ export class GameScene extends Phaser.Scene {
     this.showFloat(`${QUALITY_LABEL[result.quality]}\n${KIND_LABEL[result.kind]}`);
 
     const afterFreeze = () => {
-      playBallFlight(
+      const token = this.possessionToken;
+      this.flight?.cancel();
+      this.flight = playBallFlight(
         this,
         result.kind,
         {
@@ -307,7 +330,11 @@ export class GameScene extends Phaser.Scene {
           hoopY: 30,
           floorY: COURT_HEIGHT - 20,
         },
-        () => this.applyShotResult(result),
+        () => {
+          this.flight = undefined;
+          if (token !== this.possessionToken) return;
+          this.applyShotResult(result);
+        },
       );
     };
 
@@ -345,8 +372,7 @@ export class GameScene extends Phaser.Scene {
       // Level 1: no life loss.
     }
 
-    this.phase = 'idle';
-    this.endPossession(result.made ? 'make' : 'miss');
+    this.armRestart(result.made ? 'make' : 'miss');
   }
 
   private doDrive(): void {
@@ -373,8 +399,7 @@ export class GameScene extends Phaser.Scene {
       this.showFloat('PUDŁO');
     }
 
-    this.phase = 'idle';
-    this.endPossession(result.made ? 'layup' : 'layup_miss');
+    this.armRestart(result.made ? 'layup' : 'layup_miss');
   }
 
   private showLevelBanner(): void {
@@ -394,8 +419,7 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(1500, () => {
       banner.destroy();
       this.makes = 0;
-      this.phase = 'idle';
-      this.endPossession('level_up');
+      this.armRestart('level_up');
     });
   }
 
