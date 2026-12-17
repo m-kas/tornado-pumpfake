@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, levelConfig } from '../config';
+import type { RosterPlayer } from '../data/roster';
 import { createDualRng } from './dualRng';
 import { DEFAULT_MODE, type GameMode } from './modes';
 import { createRun, holdMsForZone, type RunEvent } from './possession';
@@ -231,6 +232,49 @@ describe('possession run', () => {
     // Next possession: same opening should announce PRZEJRZAŁ CIĘ!
     const readEvents = run.input('crossover', t);
     expect(readEvents.some((e) => e.type === 'method_read' && e.text === 'PRZEJRZAŁ CIĘ!')).toBe(true);
+  });
+
+  it('gives each level from 2 a different teammate, never the player', () => {
+    const roster: RosterPlayer[] = [
+      { id: 'a', nr: 1, nazwa: 'A A.' },
+      { id: 'b', nr: 2, nazwa: 'B B.' },
+      { id: 'c', nr: 3, nazwa: 'C C.' },
+    ];
+    const dual = createDualRng(8);
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        makesToLevelUp: 1,
+        levelTuning: (level) => levelConfig(level <= 1 ? 1 : 2),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 8,
+      playerId: 'a',
+      roster,
+    });
+    const events: RunEvent[] = [...run.advance(0)];
+    expect(events.some((e) => e.type === 'possession_start' && e.defenderId === null)).toBe(true);
+
+    let t = 80;
+    const byLevel = new Map<number, string>();
+    for (let i = 0; i < 6 && run.snapshot().level < 3; i += 1) {
+      const shot = shootGreen(run, dual.actionRng, t);
+      t = shot.t + 40;
+      events.push(...shot.events);
+      const snap = run.snapshot();
+      if (snap.opponent) {
+        expect(snap.opponent.id).not.toBe('a');
+        byLevel.set(snap.level, snap.opponent.id);
+      }
+    }
+
+    expect(run.snapshot().level).toBeGreaterThanOrEqual(3);
+    expect(byLevel.get(2)).toBeTruthy();
+    expect(byLevel.get(3)).toBeTruthy();
+    expect(byLevel.get(2)).not.toBe(byLevel.get(3));
+    expect(events.some((e) => e.type === 'level_banner' && e.defenderLabel.startsWith('#'))).toBe(true);
+    expect(events.some((e) => e.type === 'shot_resolved' && 'defenderId' in e)).toBe(true);
   });
 
   it('holdMsForZone lands in the requested band', () => {

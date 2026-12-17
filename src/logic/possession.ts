@@ -5,6 +5,14 @@
 
 import { CONFIG, type DefenderProfile } from '../config';
 import {
+  GENERIC_RIVAL_ID,
+  playerById,
+  playerTag,
+  ROSTER,
+  type RosterPlayer,
+} from '../data/roster';
+import { buildDefenderOrder } from './defenderOrder';
+import {
   applyCrossover,
   applyFake,
   createDefender,
@@ -31,7 +39,9 @@ import {
 import type { Rng } from './rng';
 import {
   addPlayTime,
+  addRivalry,
   createRunStats,
+  noteAction,
   recordClockExpiry,
   recordShot,
   recordTurnover,
@@ -77,9 +87,9 @@ export type PossessionEndReason =
   | 'game_over';
 
 export type RunEvent =
-  | { type: 'possession_start'; side: Side; level: number; moneyBall: boolean }
+  | { type: 'possession_start'; side: Side; level: number; moneyBall: boolean; defenderId: string | null }
   | { type: 'defender_changed'; state: string; side: Side }
-  | { type: 'fake_bitten'; biteChance: number }
+  | { type: 'fake_bitten'; biteChance: number; defenderId: string | null }
   | { type: 'crossover'; side: Side; reactionMs: number; ankleCombo: boolean; leanTrap: boolean }
   | { type: 'signal'; text: string }
   | { type: 'quality'; quality: ReleaseQuality }
@@ -93,13 +103,20 @@ export type RunEvent =
       points: number;
       blocked: boolean;
       contested?: boolean;
+      defenderId: string | null;
     }
   | { type: 'possession_end'; reason: PossessionEndReason }
   | { type: 'shot_clock_low' }
-  | { type: 'blocked' }
-  | { type: 'ankle_breaker' }
-  | { type: 'turnover' }
-  | { type: 'level_banner'; level: number; tip: string; durationMs: number }
+  | { type: 'blocked'; defenderId: string | null }
+  | { type: 'ankle_breaker'; defenderId: string | null }
+  | { type: 'turnover'; defenderId: string | null }
+  | {
+      type: 'level_banner';
+      level: number;
+      tip: string;
+      durationMs: number;
+      defenderLabel: string;
+    }
   | { type: 'life_restored'; lives: number }
   | { type: 'record_broken'; score: number }
   | { type: 'money_ball' }
@@ -128,6 +145,8 @@ export type RunSnapshot = {
   meterFill: number;
   greenWidth: number;
   gameOver: boolean;
+  player: RosterPlayer | null;
+  opponent: RosterPlayer | null;
 };
 
 type Buffered =
@@ -159,6 +178,9 @@ export type CreateRunOptions = {
   planRng: Rng;
   actionRng: Rng;
   seed: number;
+  /** Selected teammate. Defender order excludes this id. */
+  playerId?: string;
+  roster?: readonly RosterPlayer[];
   /** Optional: wouldBeatHighScore(score) for REKORD POBITY! */
   wouldBeatHighScore?: (score: number) => boolean;
 };
@@ -166,6 +188,13 @@ export type CreateRunOptions = {
 export function createRun(opts: CreateRunOptions): Run {
   const { mode, planRng, actionRng, seed } = opts;
   const wouldBeat = opts.wouldBeatHighScore ?? (() => false);
+  const roster = opts.roster ?? ROSTER;
+  const playerId = opts.playerId && roster.some((player) => player.id === opts.playerId)
+    ? opts.playerId
+    : (roster[0]?.id ?? 'default');
+  const human = playerById(playerId, roster) ?? null;
+  // Fixed planRng prefix so later side / MONEY BALL rolls do not depend on play.
+  let defenderOrder = buildDefenderOrder(planRng, roster, playerId, 24);
 
   let phase: RunPhase = 'idle';
   let score = 0;
@@ -194,8 +223,31 @@ export function createRun(opts: CreateRunOptions): Run {
   let pendingDrive: PendingDrive | null = null;
   let gameOver = false;
   let methodMemory: MethodMemoryState = createMethodMemory();
+  let opponent: RosterPlayer | null = null;
 
   const tuning = () => mode.levelTuning(level);
+
+  const rivalId = (): string | null => opponent?.id ?? null;
+
+  const assignOpponent = () => {
+    if (!tuning().hasDefender || level < 2) {
+      opponent = null;
+      return;
+    }
+    const idx = level - 2;
+    if (defenderOrder.length <= idx) {
+      defenderOrder = defenderOrder.concat(
+        buildDefenderOrder(planRng, roster, playerId, idx + 1 - defenderOrder.length),
+      );
+    }
+    const id = defenderOrder[idx] ?? GENERIC_RIVAL_ID;
+    opponent = playerById(id, roster) ?? playerById(GENERIC_RIVAL_ID, roster) ?? null;
+  };
+
+  const journal = (at: number, action: 'fake' | 'crossover' | 'drive' | 'shoot') => {
+    logAction(log, at, action);
+    noteAction(stats, at, action);
+  };
 
   const applyReadFrom = (probe: ReturnType<typeof scoringMethod>) => {
     const { modifiers, nextState } = readModifiers(
@@ -258,7 +310,7 @@ export function createRun(opts: CreateRunOptions): Run {
     moneyBall = planRng.chance(mode.moneyBallChance);
     defender = createDefender(profile, playerSide, now, log, actionRng);
     if (moneyBall) push({ type: 'money_ball' });
-    push({ type: 'possession_start', side: playerSide, level, moneyBall });
+    push({ type: 'possession_start', side: playerSide, level, moneyBall, defenderId: rivalId() });
   };
 
   const applyLifeLoss = () => {
@@ -308,6 +360,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
     const method = scoringMethod(log);
     methodMemory = recordScoringMethod(methodMemory, method);
+    addRivalry(stats, opponent?.id ?? null, { points: gained });
     recordShot(stats, {
       made: true,
       kind: input.kind,
@@ -342,7 +395,13 @@ export function createRun(opts: CreateRunOptions): Run {
     phase = 'banner';
     const tip = tuning().bannerTip;
     phaseEndsAt = now + CONFIG.levelBannerMs;
-    push({ type: 'level_banner', level, tip, durationMs: CONFIG.levelBannerMs });
+    push({
+      type: 'level_banner',
+      level,
+      tip,
+      durationMs: CONFIG.levelBannerMs,
+      defenderLabel: playerTag(opponent),
+    });
   };
 
   const finishShotAt = (meter: number, now: number) => {
@@ -352,7 +411,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
     advanceDefender(now);
     // Do not lean on release — contested/open is frozen at the charge state.
-    logAction(log, now, 'shoot');
+    journal(now, 'shoot');
 
     const open = isOpen(defender, playerSide);
     const contested = !open;
@@ -374,13 +433,16 @@ export function createRun(opts: CreateRunOptions): Run {
     if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
 
     if (result.blocked) {
-      push({ type: 'blocked' });
+      const id = rivalId();
+      addRivalry(stats, id, { blocks: 1 });
+      push({ type: 'blocked', defenderId: id });
       push({
         type: 'shot_resolved',
         kind: 'block',
         made: false,
         points: 0,
         blocked: true,
+        defenderId: id,
       });
       push({ type: 'result', text: 'BLOCKED!' });
       streak = 0;
@@ -410,7 +472,8 @@ export function createRun(opts: CreateRunOptions): Run {
 
     const { result, clockAtRelease } = pending;
     if (result.made) {
-      if (result.ankleBreaker) push({ type: 'ankle_breaker' });
+      const id = rivalId();
+      if (result.ankleBreaker) push({ type: 'ankle_breaker', defenderId: id });
       const { gained, leveled } = registerMake({
         basePoints: CONFIG.points.three,
         swish: result.swishBonus,
@@ -424,6 +487,7 @@ export function createRun(opts: CreateRunOptions): Run {
         made: true,
         points: gained,
         blocked: false,
+        defenderId: id,
       });
       const head = result.ankleBreaker
         ? `ANKLE BREAKER!\n${KIND_LABEL[result.kind]}`
@@ -431,6 +495,7 @@ export function createRun(opts: CreateRunOptions): Run {
       const buzz = isBuzzerBeater(clockAtRelease) ? '\nBUZZER!' : '';
       push({ type: 'result', text: `${head}${buzz}\n+${gained}` });
       if (leveled) {
+        assignOpponent();
         showLevelBanner(now);
         return;
       }
@@ -445,6 +510,7 @@ export function createRun(opts: CreateRunOptions): Run {
       made: false,
       points: 0,
       blocked: false,
+      defenderId: rivalId(),
     });
     push({ type: 'result', text: KIND_LABEL[result.kind] });
     applyLifeLoss();
@@ -457,7 +523,9 @@ export function createRun(opts: CreateRunOptions): Run {
     if (!pending) return;
 
     if (pending.kind === 'turnover') {
-      push({ type: 'turnover' });
+      const id = rivalId();
+      addRivalry(stats, id, { turnovers: 1 });
+      push({ type: 'turnover', defenderId: id });
       push({ type: 'result', text: 'FAUL W ATAKU' });
       streak = 0;
       recordTurnover(stats);
@@ -473,7 +541,8 @@ export function createRun(opts: CreateRunOptions): Run {
       pending.contested,
     );
     if (layup.made) {
-      if (layup.ankleBreaker) push({ type: 'ankle_breaker' });
+      const id = rivalId();
+      if (layup.ankleBreaker) push({ type: 'ankle_breaker', defenderId: id });
       const { gained, leveled } = registerMake({
         basePoints: CONFIG.points.layup,
         swish: false,
@@ -487,11 +556,13 @@ export function createRun(opts: CreateRunOptions): Run {
         points: gained,
         blocked: false,
         contested: pending.contested,
+        defenderId: id,
       });
       const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
       const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `${head}\n+${gained}`;
       push({ type: 'result', text: label });
       if (leveled) {
+        assignOpponent();
         showLevelBanner(now);
         return;
       }
@@ -507,6 +578,7 @@ export function createRun(opts: CreateRunOptions): Run {
       points: 0,
       blocked: false,
       contested: pending.contested,
+      defenderId: rivalId(),
     });
     push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
     applyLifeLoss();
@@ -531,9 +603,9 @@ export function createRun(opts: CreateRunOptions): Run {
       bitePenalty: mods.bitePenalty,
     });
     defender = result.snapshot;
-    logAction(log, now, 'fake');
+    journal(now, 'fake');
     if (result.bitten) {
-      push({ type: 'fake_bitten', biteChance: result.biteChance });
+      push({ type: 'fake_bitten', biteChance: result.biteChance, defenderId: rivalId() });
       push({ type: 'result', text: 'NABRAŁ SIĘ!' });
       emitDefender();
     }
@@ -551,7 +623,7 @@ export function createRun(opts: CreateRunOptions): Run {
       reactionFactor: mods.reactionFactor,
     });
     defender = result.snapshot;
-    logAction(log, now, 'crossover');
+    journal(now, 'crossover');
     push({
       type: 'crossover',
       side: playerSide,
@@ -567,7 +639,7 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const doDrive = (now: number) => {
     advanceDefender(now);
-    logAction(log, now, 'drive');
+    journal(now, 'drive');
     applyReadFrom(scoringMethod(log));
     const verdict = resolveDriveVsDefender(defender, playerSide, now);
     phase = 'drive_anim';
@@ -660,6 +732,8 @@ export function createRun(opts: CreateRunOptions): Run {
         meterFill: meterFillAt(lastAdvance),
         greenWidth: tuning().greenWidth,
         gameOver,
+        player: human,
+        opponent,
       };
     },
 

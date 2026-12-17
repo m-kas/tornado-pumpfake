@@ -105,14 +105,14 @@ Gracz wybiera, którym zawodnikiem z drużyny gra, a obrońcą jest inny zawodni
 **Lista zawodników**
 
 - Jedna tablica `ROSTER` w pliku src/data/roster.ts, obok `CONFIG`. Nowy zawodnik to jedna linia.
-- Pola obowiązkowe: numer i nazwa wyświetlana (imię albo pseudonim, do 10 znaków, wielkie litery).
+- Pola obowiązkowe: stały identyfikator (id, np. „kuba”), numer i nazwa wyświetlana: imię i pierwsza litera nazwiska, np. JAKUB B. (do 14 znaków, wielkie litery, na karcie może zająć dwie linie). Pełne nazwiska nie trafiają do kodu ani na stronę. Id ustalamy raz i nie zmieniamy, nawet gdy zawodnik zmieni numer. Rekordy zapisują się po id, więc zmiana numeru albo nazwy ich nie gubi, a dwa takie same numery niczego nie psują.
 - Pola opcjonalne: kolor skóry (0–3), kolor włosów (0–4), wzrost (niski, sredni, wysoki = sprite 22, 24 albo 26 px). Brak pola oznacza wartość domyślną.
 
 ```javascript
 const ROSTER = [
-  { nr: 7,  nazwa: "KUBA",  skora: 1, wlosy: 0, wzrost: "sredni" },
-  { nr: 12, nazwa: "MAREK", skora: 2, wlosy: 3, wzrost: "wysoki" },
-  { nr: 23, nazwa: "OLEK" }
+  { id: "leon-k7",   nr: 7,  nazwa: "LEON K.",  skora: 1, wlosy: 0, wzrost: "sredni" },
+  { id: "jakub-b28", nr: 28, nazwa: "JAKUB B.", skora: 2, wlosy: 3, wzrost: "wysoki" },
+  { id: "maksymilian-c99", nr: 99, nazwa: "MAKSYMILIAN C." }
 ];
 ```
 
@@ -130,6 +130,8 @@ const ROSTER = [
 - Gdy na liście jest mniej niż 2 zawodników, broni ogólny „RYWAL”.
 
 **Gdzie widać zawodników:** w HUD (numery gracza i obrońcy), na ekranie końca gry (rekord zawodnika i rekord urządzenia) oraz w udostępnianym wyniku: „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: \[adres\]”.
+
+**Rywalizacja w drużynie.** Gra liczy, ile punktów zdobyłeś przeciw każdemu koledze oraz kto cię najczęściej blokował i odbierał piłkę. Karta wyniku pokazuje jedną taką ciekawostkę, np. „Najczęściej blokował cię #12 MAREK” albo „Najwięcej punktów na #7 KUBA”. To gotowy temat do rozmowy w szatni. Na karcie zawodnika w wyborze widać też liczbę rozegranych gier.
 
 **Zgoda drużyny.** Gra będzie pod publicznym adresem, więc przed publikacją zapytajcie zawodników, czy chcą być na liście. Bezpieczniej używać imion albo pseudonimów niż nazwisk. W drużynie juniorskiej warto mieć zgodę rodziców.
 
@@ -215,7 +217,7 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
 | 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
 | 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
-| 4 | szybszy, mniej czasu | 550 ms | 65% | 50% | 5 s | 18% |
+| 4 | szybszy, mniej czasu | 550 ms | 65% | 65% | 5 s | 18% |
 | 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
 | 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
 
@@ -232,7 +234,7 @@ Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WY
 
 **Rekord w trakcie gry.** Gdy wynik przebije dotychczasowy rekord, na chwilę pojawia się REKORD POBITY!, a ekran końca gry pokazuje NOWY REKORD.
 
-**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja z etapu 3 sprawdza te liczby na botach, a test z drużyną na ludziach.
+**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja z etapu 3 sprawdza te liczby na botach, a test z drużyną na ludziach. Wynik symulacji z 17 grudnia 2026: dobry bot dochodzi do poziomu 8, przeciętny do 3, a żadne zagranie powtarzane w kółko nie przekracza 66% skuteczności. Do obserwacji w teście z drużyną: skok trudności na poziomie 5.
 
 ## Tryb trenera (easter egg)
 
@@ -518,20 +520,39 @@ Gotowe, gdy:
 - [ ] Poziom 2 jest wyraźnie łatwiejszy niż poziom 5.
 - [ ] Test z drużyną: 2–3 osoby grają po 5 minut na swoich telefonach. Jeśli nie jest fajnie, najpierw poprawiamy CONFIG, dopiero potem grafikę.
 
-### Etap 4 · Drużyna i wybór zawodnika (ok. 45 min)
+### Etap 4 · Drużyna i wybór zawodnika (ok. 60 min)
 
 Cel: grasz zawodnikiem z drużyny przeciwko kolegom z drużyny. Przed wysłaniem wpisz w polecenie listę zawodników.
 
 ```text
 ETAP 4: drużyna i wybór zawodnika według sekcji „Drużyna i wybór zawodnika”.
-1. Dodaj tablicę ROSTER w pliku src/data/roster.ts i wpisz do niej tych zawodników (numer, nazwa):
-   [WPISZ LISTĘ, np. 7 KUBA, 12 MAREK, 23 OLEK]
+1. Dodaj tablicę ROSTER w pliku src/data/roster.ts i wpisz do niej tych zawodników (id, numer, nazwa):
+   id | numer | nazwa
+   leon-k7 | 7 | LEON K.
+   hubert-r8 | 8 | HUBERT R.
+   jan-k11 | 11 | JAN K.
+   oskar-s14 | 14 | OSKAR Ś.
+   nikodem-l15 | 15 | NIKODEM Ł.
+   maciej-m18 | 18 | MACIEJ M.
+   oliwier-k23 | 23 | OLIWIER K.
+   jakub-b28 | 28 | JAKUB B.
+   filip-k29 | 29 | FILIP K.
+   jakub-k33 | 33 | JAKUB K.
+   kacper-p69 | 69 | KACPER P.
+   jakub-k77 | 77 | JAKUB K.
+   petro-k87 | 87 | PETRO K.
+   maksymilian-c99 | 99 | MAKSYMILIAN C.
+   Siatka posortowana po numerze. Dwóch zawodników ma nazwę JAKUB K.: rozróżnia ich numer, który zawsze stoi przy nazwie (karta, baner, HUD, karta wyniku). Nazwa ma do 14 znaków, na karcie może przejść do drugiej linii.
    Pola opcjonalne: skora (0–3), wlosy (0–4), wzrost (niski / sredni / wysoki). Brak pola = wartość domyślna.
 2. Scena SELECT po MENU: siatka kart (3 kolumny, przewijana). Na karcie duży numer, nazwa i rekord tego zawodnika. Dotknięcie zaznacza, GRAJ startuje, LOSUJ wybiera losowo. Ostatni wybór zapisany w localStorage.
 3. Obrońca: losowany generatorem planu rundy (planRng) z ROSTER bez wybranego zawodnika, osobno na każdy poziom od 2. Bez powtórek, dopóki nie zagrają wszyscy. Przy mniej niż 2 zawodnikach broni ogólny „RYWAL”.
 4. Baner LEVEL_UP przedstawia rywala: „POZIOM 3 · BRONI #12 MAREK”. HUD pokazuje numery gracza i obrońcy.
-5. Rekord zapisywany osobno dla każdego zawodnika (klucz po numerze) oraz ogólny rekord urządzenia. GAME_OVER pokazuje oba.
+5. Rekord zapisywany osobno dla każdego zawodnika (klucz po id zawodnika, nie po numerze), razem z liczbą rozegranych gier oraz ogólny rekord urządzenia. GAME_OVER pokazuje oba.
 6. Bez grafiki postaci: na razie wystarczą numery na prostokątach gracza i obrońcy. Sprite'y w koszulkach z numerami dojdą w etapie 6.
+7. Zdarzenia gry niosą id obrońcy (possessionStart, blocked, fakeBitten, ankleBreaker, turnover, shotResolved), żeby statystyki, hasła i tryb trenera wiedziały, z kim gracz gra.
+8. Rywalizacja: statystyki rundy i zapis per zawodnik liczą punkty zdobyte przeciw każdemu obrońcy oraz bloki i straty od każdego. Karta wyniku pokazuje jedną ciekawostkę, np. „Najczęściej blokował cię #12 MAREK” albo „Najwięcej punktów na #7 KUBA”.
+9. Zmiany listy: jeśli zapamiętany zawodnik zniknął z ROSTER, wybór wraca do pierwszego na liście. Rekordy usuniętych zawodników zostają w zapisie.
+10. Narzędzie do testów: w trybie ?debug=1 karta wyniku ma przycisk „Kopiuj raport” (kod gry, poziom, statystyki, dziennik akcji z czasami jako JSON do schowka).
 Postacie różnią się tylko wyglądem. Nie zmieniaj balansu gry.
 ```
 

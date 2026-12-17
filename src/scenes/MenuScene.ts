@@ -44,7 +44,7 @@ export class MenuScene extends Phaser.Scene {
     });
 
     const start = () => {
-      this.scene.start('Game');
+      this.scene.start('Select');
     };
 
     this.input.once(Phaser.Input.Events.POINTER_UP, start);
