@@ -85,5 +85,91 @@ describe('storage records', () => {
     expect(loadSelectedPlayerId(ids)).toBe('hubert-r8');
     saveSelectedPlayerId('missing');
     expect(loadSelectedPlayerId(ids)).toBe('leon-k7');
+    expect(mem.get('tpf.v1.zawodnik')).toBe('missing');
+  });
+
+  it('folds maksymilian-c99 into maks-c99 and drops the old key', () => {
+    mem.set(
+      'tpf.v1.rekordy',
+      JSON.stringify({
+        classic: {
+          'maksymilian-c99': {
+            highScore: 80,
+            bestLevel: 6,
+            gamesPlayed: 4,
+            vs: { 'leon-k7': { points: 10, blocks: 1, turnovers: 0 } },
+          },
+          'leon-k7': {
+            highScore: 20,
+            bestLevel: 2,
+            gamesPlayed: 1,
+            vs: {
+              'maksymilian-c99': { points: 3, blocks: 2, turnovers: 1 },
+              'maks-c99': { points: 1, blocks: 0, turnovers: 0 },
+            },
+          },
+          'maks-c99': {
+            highScore: 50,
+            bestLevel: 4,
+            gamesPlayed: 2,
+            vs: { 'leon-k7': { points: 5, blocks: 0, turnovers: 1 } },
+          },
+        },
+        trainer: {
+          'maksymilian-c99': { highScore: 12, bestLevel: 3, gamesPlayed: 1, vs: {} },
+        },
+      }),
+    );
+    mem.set('tpf.v1.zawodnik', 'maksymilian-c99');
+
+    let writes = 0;
+    const storage = globalThis.localStorage;
+    const setItem = storage.setItem.bind(storage);
+    storage.setItem = (key: string, value: string) => {
+      writes += 1;
+      setItem(key, value);
+    };
+
+    const record = getPlayerRecord('classic', 'maks-c99');
+    expect(record).toEqual({
+      highScore: 80,
+      bestLevel: 6,
+      gamesPlayed: 6,
+      vs: { 'leon-k7': { points: 15, blocks: 1, turnovers: 1 } },
+    });
+    expect(getPlayerRecord('classic', 'maksymilian-c99')).toEqual(record);
+    expect(getPlayerRecord('trainer', 'maks-c99').highScore).toBe(12);
+    expect(writes).toBe(1);
+
+    const stored = JSON.parse(mem.get('tpf.v1.rekordy') ?? '{}') as {
+      classic: Record<string, { highScore: number; vs: Record<string, { points: number; blocks: number; turnovers: number }> }>;
+      trainer: Record<string, { highScore: number }>;
+    };
+    expect(stored.classic['maksymilian-c99']).toBeUndefined();
+    expect(stored.classic['maks-c99']?.highScore).toBe(80);
+    expect(stored.classic['leon-k7']?.vs['maksymilian-c99']).toBeUndefined();
+    expect(stored.classic['leon-k7']?.vs['maks-c99']).toEqual({ points: 4, blocks: 2, turnovers: 1 });
+    expect(stored.trainer?.['maksymilian-c99']).toBeUndefined();
+    expect(stored.trainer?.['maks-c99']?.highScore).toBe(12);
+    expect(getDeviceHighScore('classic')).toBe(80);
+    expect(wouldBeatHighScore('classic', 'maks-c99', 80)).toBe(false);
+    expect(wouldBeatHighScore('classic', 'maksymilian-c99', 81)).toBe(true);
+
+    const continued = updatePlayerRecord('classic', 'maksymilian-c99', 60, 5, {
+      'maksymilian-c99': { points: 2, blocks: 0, turnovers: 0 },
+    });
+    expect(continued.isNewHighScore).toBe(false);
+    expect(continued.next.highScore).toBe(80);
+    expect(continued.next.gamesPlayed).toBe(7);
+    expect(continued.next.vs['maks-c99']).toEqual({ points: 2, blocks: 0, turnovers: 0 });
+    expect(continued.next.vs['maksymilian-c99']).toBeUndefined();
+    expect(JSON.parse(mem.get('tpf.v1.rekordy') ?? '{}').classic['maksymilian-c99']).toBeUndefined();
+
+    expect(loadSelectedPlayerId(['leon-k7', 'maks-c99'])).toBe('maks-c99');
+    expect(mem.get('tpf.v1.zawodnik')).toBe('maks-c99');
+
+    mem.set('tpf.v1.zawodnik', 'maksymilian-c99');
+    expect(loadSelectedPlayerId(['leon-k7'])).toBe('leon-k7');
+    expect(mem.get('tpf.v1.zawodnik')).toBe('maksymilian-c99');
   });
 });
