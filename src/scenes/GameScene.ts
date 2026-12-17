@@ -1,121 +1,397 @@
 import Phaser from 'phaser';
-import { COURT_HEIGHT, GAME_WIDTH } from '../config';
+import { CONFIG, COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { TEAM, hexToNumber } from '../data/team';
+import { GameEvent } from '../logic/events';
+import { createRng, seedFromUrl, type Rng } from '../logic/rng';
+import {
+  resolveLayup,
+  resolveShot,
+  streakMultiplier,
+  type ReleaseQuality,
+  type ShotKind,
+  type ShotResult,
+} from '../logic/shot';
+import { playBallFlight } from '../ui/ballFlight';
 import { createActionButtons } from '../ui/buttons';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
+import { Hud } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
+import { ShotMeter } from '../ui/shotMeter';
 
 type Side = 'left' | 'right';
+type Phase = 'idle' | 'charging' | 'resolving' | 'banner';
+
+const QUALITY_LABEL: Record<ReleaseQuality, string> = {
+  early: 'ZA WCZEŚNIE',
+  ideal: 'IDEALNIE',
+  late: 'ZA PÓŹNO',
+};
+
+const KIND_LABEL: Record<ShotKind, string> = {
+  swish: 'SWISH',
+  rim_in: 'Z OBRĘCZY',
+  rim_out: 'WYKRĘCONY',
+  airball: 'AIRBALL',
+  bounce_out: 'ODBITTY',
+};
 
 export class GameScene extends Phaser.Scene {
   private inputController?: GameInput;
   private debugHud?: DebugHud;
+  private hud?: Hud;
+  private meter?: ShotMeter;
+  private rng!: Rng;
+
   private playerSide: Side = 'left';
   private playerRect?: Phaser.GameObjects.Rectangle;
   private defenderRect?: Phaser.GameObjects.Rectangle;
-  private lastLabel?: Phaser.GameObjects.Text;
+  private tipText?: Phaser.GameObjects.Text;
+  private floatText?: Phaser.GameObjects.Text;
+
+  private phase: Phase = 'idle';
+  private score = 0;
+  private lives = CONFIG.lives;
+  private level = 1;
+  private streak = 0;
+  private makes = 0;
+  private clockMs: number = CONFIG.levels[1].actionClockMs;
+  private clockLowEmitted = false;
+  private firstMakeDone = false;
+  private charging = false;
+  private frozen = false;
 
   constructor() {
     super('Game');
   }
 
   create(): void {
+    this.rng = createRng(seedFromUrl());
     this.drawCourt();
-    this.drawPlaceholders();
+    this.drawActors();
+
+    this.hud = new Hud(this);
+    this.meter = new ShotMeter(this);
 
     const buttons = createActionButtons(this);
-    this.inputController = new GameInput(this, buttons, (event) => {
-      this.onInput(event);
-    });
+    this.inputController = new GameInput(this, buttons, (event) => this.onInput(event));
 
-    this.lastLabel = this.add
-      .text(GAME_WIDTH / 2, COURT_HEIGHT - 10, '', {
+    this.tipText = this.add
+      .text(GAME_WIDTH / 2, 48, 'Przytrzymaj SHOOT i puść w zielonym', {
         fontFamily: 'monospace',
-        fontSize: '8px',
+        fontSize: '7px',
+        color: TEAM.kolory.drugi,
+        align: 'center',
+        wordWrap: { width: GAME_WIDTH - 12 },
+      })
+      .setOrigin(0.5)
+      .setDepth(45);
+
+    this.floatText = this.add
+      .text(GAME_WIDTH / 2, 120, '', {
+        fontFamily: 'monospace',
+        fontSize: '9px',
         color: TEAM.kolory.jasny,
       })
       .setOrigin(0.5)
-      .setDepth(20);
+      .setDepth(55)
+      .setAlpha(0);
 
     if (isDebugEnabled()) {
       this.debugHud = new DebugHud(this);
+      this.debugHud.setSeed(this.rng.seed);
     }
 
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.inputController?.destroy();
-      this.inputController = undefined;
-    });
-  }
-
-  update(): void {
-    this.debugHud?.update(this);
-  }
-
-  private drawCourt(): void {
-    const floor = hexToNumber(TEAM.kolory.glowny);
-    const paint = hexToNumber(TEAM.kolory.ciemny);
-    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH, COURT_HEIGHT, floor);
-    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH - 8, COURT_HEIGHT - 8, paint).setAlpha(0.35);
-    // Three-point arc hint
     this.add
-      .rectangle(GAME_WIDTH / 2, COURT_HEIGHT - 28, GAME_WIDTH - 24, 2, hexToNumber(TEAM.kolory.jasny))
-      .setAlpha(0.5);
-  }
-
-  private drawPlaceholders(): void {
-    const home = hexToNumber(TEAM.stroje.domowy.koszulka);
-    const away = hexToNumber(TEAM.stroje.drugi.koszulka);
-    const trim = hexToNumber(TEAM.kolory.drugi);
-    const hoop = hexToNumber(TEAM.kolory.akcent);
-
-    // Hoop at top center
-    this.add.rectangle(GAME_WIDTH / 2, 18, 28, 6, hexToNumber(TEAM.kolory.jasny)).setDepth(5);
-    this.add.rectangle(GAME_WIDTH / 2, 28, 14, 10, hoop).setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny)).setDepth(5);
-
-    this.defenderRect = this.add
-      .rectangle(this.sideX(this.playerSide), 90, 18, 28, away)
-      .setStrokeStyle(1, hexToNumber(TEAM.stroje.drugi.wykonczenie))
-      .setDepth(6);
-
-    this.playerRect = this.add
-      .rectangle(this.sideX(this.playerSide), 160, 18, 28, home)
-      .setStrokeStyle(1, trim)
-      .setDepth(7);
-
-    this.add
-      .text(4, COURT_HEIGHT - 18, 'ESC: koniec', {
+      .text(4, COURT_HEIGHT - 12, 'ESC: koniec', {
         fontFamily: 'monospace',
         fontSize: '7px',
         color: TEAM.kolory.drugi,
       })
       .setDepth(20);
 
-    const onEsc = () => {
-      this.scene.start('GameOver');
-    };
+    const onEsc = () => this.scene.start('GameOver');
     this.input.keyboard?.once('keydown-ESC', onEsc);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.keyboard?.off('keydown-ESC', onEsc);
+      this.inputController?.destroy();
+      this.meter?.destroy();
     });
+
+    this.startPossession();
+  }
+
+  update(_time: number, delta: number): void {
+    this.debugHud?.update(this);
+    if (this.frozen) {
+      this.refreshHud();
+      return;
+    }
+
+    if (this.phase === 'charging' && this.charging) {
+      this.meter?.update(delta);
+    }
+
+    if (this.phase === 'idle' || this.phase === 'charging') {
+      this.clockMs = Math.max(0, this.clockMs - delta);
+      if (!this.clockLowEmitted && this.clockMs <= CONFIG.clockLowMs) {
+        this.clockLowEmitted = true;
+        this.game.events.emit(GameEvent.ShotClockLow, { clockMs: this.clockMs });
+      }
+      if (this.clockMs <= 0) {
+        this.onClockExpired();
+      }
+    }
+
+    this.refreshHud();
+  }
+
+  private refreshHud(): void {
+    this.hud?.update({
+      score: this.score,
+      lives: this.lives,
+      level: this.level,
+      clockMs: this.clockMs,
+      streak: this.streak,
+      clockLow: this.clockMs <= CONFIG.clockLowMs,
+    });
+  }
+
+  private drawCourt(): void {
+    const floor = hexToNumber(TEAM.kolory.glowny);
+    const paint = hexToNumber(TEAM.kolory.ciemny);
+    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH, COURT_HEIGHT, floor);
+    this.add
+      .rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH - 8, COURT_HEIGHT - 8, paint)
+      .setAlpha(0.35);
+    this.add
+      .rectangle(GAME_WIDTH / 2, COURT_HEIGHT - 28, GAME_WIDTH - 24, 2, hexToNumber(TEAM.kolory.jasny))
+      .setAlpha(0.5);
+
+    this.add.rectangle(GAME_WIDTH / 2, 18, 28, 6, hexToNumber(TEAM.kolory.jasny)).setDepth(5);
+    this.add
+      .rectangle(GAME_WIDTH / 2, 28, 14, 10, hexToNumber(TEAM.kolory.akcent))
+      .setStrokeStyle(1, hexToNumber(TEAM.kolory.jasny))
+      .setDepth(5);
+  }
+
+  private drawActors(): void {
+    const home = hexToNumber(TEAM.stroje.domowy.koszulka);
+    const away = hexToNumber(TEAM.stroje.drugi.koszulka);
+    const trim = hexToNumber(TEAM.kolory.drugi);
+
+    // Level 1: no defender — keep a faint ghost so the court still reads.
+    this.defenderRect = this.add
+      .rectangle(this.sideX(this.playerSide), 90, 18, 28, away)
+      .setAlpha(0.15)
+      .setDepth(6);
+
+    this.playerRect = this.add
+      .rectangle(this.sideX(this.playerSide), 160, 18, 28, home)
+      .setStrokeStyle(1, trim)
+      .setDepth(7);
   }
 
   private sideX(side: Side): number {
     return side === 'left' ? 48 : GAME_WIDTH - 48;
   }
 
+  private startPossession(): void {
+    this.phase = 'idle';
+    this.charging = false;
+    this.clockMs = CONFIG.levels[1].actionClockMs;
+    this.clockLowEmitted = false;
+    this.meter?.hide();
+    this.playerSide = this.rng.chance(0.5) ? 'left' : 'right';
+    this.playerRect?.setPosition(this.sideX(this.playerSide), 160);
+    this.defenderRect?.setPosition(this.sideX(this.playerSide), 90);
+    this.meter?.setPosition(this.sideX(this.playerSide), 138);
+    this.tipText?.setVisible(!this.firstMakeDone);
+    this.game.events.emit(GameEvent.PossessionStart, {
+      side: this.playerSide,
+      level: this.level,
+      seed: this.rng.seed,
+    });
+  }
+
+  private endPossession(reason: string): void {
+    this.game.events.emit(GameEvent.PossessionEnd, { reason });
+    this.time.delayedCall(200, () => this.startPossession());
+  }
+
+  private onClockExpired(): void {
+    if (this.phase === 'resolving' || this.phase === 'banner') return;
+    if (this.charging) {
+      this.finishShot(this.meter?.getFill() ?? 1);
+      return;
+    }
+    this.phase = 'resolving';
+    this.showFloat('CZAS!');
+    // Level 1: mistakes do not cost lives.
+    this.streak = 0;
+    this.phase = 'idle';
+    this.endPossession('clock');
+  }
+
   private onInput(event: InputEventName): void {
     this.debugHud?.noteInput(event);
-    this.lastLabel?.setText(event);
 
-    if (event === 'crossover') {
+    if (this.phase === 'resolving' || this.phase === 'banner') return;
+
+    if (event === 'crossover' && this.phase === 'idle') {
       this.playerSide = this.playerSide === 'left' ? 'right' : 'left';
       this.playerRect?.setX(this.sideX(this.playerSide));
-      this.tweens.add({
-        targets: this.defenderRect,
-        x: this.sideX(this.playerSide),
-        duration: 280,
-        ease: 'Sine.easeOut',
-      });
+      this.meter?.setPosition(this.sideX(this.playerSide), 138);
+      return;
     }
+
+    if (event === 'fake') {
+      return;
+    }
+
+    if (event === 'drive' && this.phase === 'idle') {
+      this.doDrive();
+      return;
+    }
+
+    if (event === 'shootStart' && this.phase === 'idle') {
+      this.phase = 'charging';
+      this.charging = true;
+      this.meter?.start(CONFIG.levels[1].greenWidth);
+      this.game.events.emit(GameEvent.ShotStart, {});
+      return;
+    }
+
+    if (event === 'shootRelease' && this.charging) {
+      this.finishShot(this.meter?.getFill() ?? 0);
+    }
+  }
+
+  private finishShot(meter: number): void {
+    this.charging = false;
+    this.phase = 'resolving';
+    const result = resolveShot({ meter, greenWidth: CONFIG.levels[1].greenWidth }, this.rng);
+    this.game.events.emit(GameEvent.ShotReleased, { meter, quality: result.quality });
+    this.game.events.emit(GameEvent.ShotResolved, result);
+
+    this.showFloat(`${QUALITY_LABEL[result.quality]}\n${KIND_LABEL[result.kind]}`);
+
+    const afterFreeze = () => {
+      playBallFlight(
+        this,
+        result.kind,
+        {
+          fromX: this.sideX(this.playerSide),
+          fromY: 150,
+          hoopX: GAME_WIDTH / 2,
+          hoopY: 30,
+          floorY: COURT_HEIGHT - 20,
+        },
+        () => this.applyShotResult(result),
+      );
+    };
+
+    if (result.quality === 'ideal') {
+      this.frozen = true;
+      this.meter?.flashIdeal();
+      this.time.delayedCall(CONFIG.perfectFreezeMs, () => {
+        this.frozen = false;
+        afterFreeze();
+      });
+    } else {
+      afterFreeze();
+    }
+  }
+
+  private applyShotResult(result: ShotResult): void {
+    this.meter?.hide();
+
+    if (result.made) {
+      const mult = streakMultiplier(this.streak + 1);
+      const gained = result.points * mult;
+      this.score += gained;
+      this.streak += 1;
+      this.makes += 1;
+      this.firstMakeDone = true;
+      this.tipText?.setVisible(false);
+      this.showFloat(`+${gained}`);
+
+      if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
+        this.showLevelBanner();
+        return;
+      }
+    } else {
+      this.streak = 0;
+      // Level 1: no life loss.
+    }
+
+    this.phase = 'idle';
+    this.endPossession(result.made ? 'make' : 'miss');
+  }
+
+  private doDrive(): void {
+    this.phase = 'resolving';
+    const result = resolveLayup(this.rng);
+    this.game.events.emit(GameEvent.ShotResolved, { kind: 'layup', ...result });
+
+    if (result.made) {
+      const mult = streakMultiplier(this.streak + 1);
+      const gained = result.points * mult;
+      this.score += gained;
+      this.streak += 1;
+      this.makes += 1;
+      this.firstMakeDone = true;
+      this.tipText?.setVisible(false);
+      this.showFloat(`LAYUP +${gained}`);
+
+      if (this.makes >= CONFIG.makesToLevelUp && this.level === 1) {
+        this.showLevelBanner();
+        return;
+      }
+    } else {
+      this.streak = 0;
+      this.showFloat('PUDŁO');
+    }
+
+    this.phase = 'idle';
+    this.endPossession(result.made ? 'layup' : 'layup_miss');
+  }
+
+  private showLevelBanner(): void {
+    this.phase = 'banner';
+    this.level = 2;
+    const banner = this.add
+      .text(GAME_WIDTH / 2, COURT_HEIGHT / 2, 'POZIOM 2', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        color: TEAM.kolory.drugi,
+        backgroundColor: TEAM.kolory.ciemny,
+      })
+      .setOrigin(0.5)
+      .setDepth(80)
+      .setPadding(4);
+
+    this.time.delayedCall(1500, () => {
+      banner.destroy();
+      this.makes = 0;
+      this.phase = 'idle';
+      this.endPossession('level_up');
+    });
+  }
+
+  private showFloat(message: string): void {
+    if (!this.floatText) return;
+    this.floatText.setText(message);
+    this.floatText.setAlpha(1);
+    this.tweens.killTweensOf(this.floatText);
+    this.tweens.add({
+      targets: this.floatText,
+      y: 110,
+      alpha: 0,
+      duration: 700,
+      onComplete: () => {
+        this.floatText?.setY(120);
+      },
+    });
   }
 }

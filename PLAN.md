@@ -78,6 +78,18 @@ Każda ścieżka wraca do stanu GOTOWY. Gracz ma rzucić albo wejść pod kosz, 
 - Stan obrońcy sprawdzamy w chwili puszczenia przycisku, nie w chwili jego naciśnięcia. Stąd dylemat: szybki rzut czy idealny.
 - Na poziomie 1 nie ma obrońcy, więc każdy rzut jest OPEN.
 
+**Rodzaje rzutów.** Rzut kończy się nie tylko trafieniem albo pudłem. Szanse się nie zmieniają, a rodzaj rzutu dobiera tylko animację, napis i później dźwięk:
+
+| Rodzaj | Kiedy | Co widać |
+| --- | --- | --- |
+| SWISH | Trafienie z zielonej strefy | Piłka czysto przez siatkę |
+| Z obręczy | Trafienie z żółtej albo czerwonej strefy | Odbicie od obręczy i do środka |
+| Wykręcony | Pudło z żółtej strefy | Piłka krąży po obręczy i wypada |
+| AIRBALL | Pudło po bardzo wczesnym puszczeniu (pierwsze 30% paska) | Piłka nie dolatuje do kosza |
+| Odbity | Każde inne pudło | Odbicie od obręczy na zewnątrz |
+
+**Informacja o puszczeniu.** Po każdym rzucie nad paskiem pojawia się ZA WCZEŚNIE, IDEALNIE albo ZA PÓŹNO, więc gracz szybko uczy się timingu. Idealne puszczenie zatrzymuje grę na 60 ms i rozświetla pasek. Na poziomie 1, do pierwszego trafienia, widać podpowiedź „Przytrzymaj SHOOT i puść w zielonym”.
+
 **Reguła powtórek.** Ta sama akcja powtórzona z rzędu działa coraz słabiej. Każdy kolejny fake obniża szansę nabrania się o 25 punktów procentowych, a każdy kolejny crossover skraca opóźnienie obrońcy o 30%. Licznik zeruje się po innej akcji albo w nowym posiadaniu.
 
 **Sygnały dla gracza.** Krótkie napisy w stylu arcade: OPEN!, BLOCKED!, NABRAŁ SIĘ!, ANKLE BREAKER!, SWISH (idealny rzut), FAUL W ATAKU, CZAS! Nad graczem świeci znacznik OPEN zawsze wtedy, gdy rzut nie byłby kontestowany.
@@ -185,6 +197,12 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 - Mnożnik serii działa na całą akcję: 1–2 trafienia z rzędu ×1, 3–5 trafień ×2, od 6 trafień ×3. Seria zeruje się po stracie życia.
 - Przykład: 7. trafienie z rzędu, SWISH za 3 daje (3 + 1) × 3 = 12 pkt.
 
+**Bonusy**
+
+- **BUZZER BEATER:** rzut puszczony w ostatniej sekundzie zegara akcji, jeśli wpadnie, daje +1 pkt. Przez ostatnie 3 s zegar pulsuje na czerwono.
+- **MONEY BALL:** mniej więcej co piąte posiadanie (losowo, szansa w `CONFIG`) piłka ma inny kolor, docelowo barwy drużyny. Punkty za tę akcję liczą się podwójnie, jak kolorowe piłki w konkursie rzutów za 3.
+- Kolejność liczenia: (punkty za rzut + bonusy) × mnożnik serii × 2 za MONEY BALL.
+
 **Poziomy: wartości startowe do strojenia**
 
 | Poziom | Obrońca | Opóźnienie po crossoverze | Szansa na nabranie się | Szansa bloku | Zegar akcji | Zielona strefa paska |
@@ -283,6 +301,11 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - Tryb debug po dopisaniu `?debug=1` do adresu: stan obrońcy, aktualne szanse, licznik powtórek, FPS.
 - Dozwolone zależności: phaser, zzfx, vite, typescript, vitest. Każda kolejna tylko po uzgodnieniu.
 
+**Fundamenty od etapu 1**
+
+- **Zdarzenia gry.** Logika zwraca wyniki, a scena Game ogłasza je jako zdarzenia: possessionStart, shotStart, shotReleased, shotResolved, possessionEnd, shotClockLow. Cała lista nazw jest w jednym pliku `src/logic/events.ts`. Dźwięk, cząsteczki, wibracja, statystyki i tryb trenera tylko nasłuchują, więc dokładanie ich nie rusza logiki.
+- **Losowość z ziarnem.** Wszystkie losowania idą przez jeden generator z ziarnem w `src/logic/rng.ts`: kilka linii, bez biblioteki. Ziarno widać w trybie debug, a `?seed=123` w adresie powtarza dokładnie tę samą grę, co bardzo ułatwia zgłaszanie błędów. Później ten sam mechanizm pozwoli zrobić wyzwanie dnia.
+
 **Struktura repozytorium**
 
 ```text
@@ -339,7 +362,7 @@ Pełna specyfikacja gry jest w pliku PLAN.md. Trzymaj się jej zasad i wartości
 
 ## Etapy pracy
 
-Etapy 0–3 dają grywalną wersję na prostokątach w około 3–3,5 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
+Etapy 0–3 dają grywalną wersję na prostokątach w około 3,5–4 godziny, a etapy 4–10 dokładają drużynę, jej barwy, oprawę i tryb trenera w kolejne 4–5 godzin (czasy orientacyjne). Każdy etap to jedna sesja z agentem: brief, potem polecenie etapu, na końcu test według listy „Gotowe, gdy” i push do main, który sam publikuje nową wersję.
 
 ### Etap 0 · Projekt, publikacja i sterowanie (ok. 45 min)
 
@@ -368,7 +391,7 @@ Gotowe, gdy:
 - [ ] Przytrzymanie SHOOT daje dwa zdarzenia: start i puszczenie.
 - [ ] Przy szybkim klikaniu na telefonie nic się nie przybliża ani nie przewija.
 
-### Etap 1 · Rzut i poziom 1 (ok. 45 min)
+### Etap 1 · Rzut i poziom 1 (ok. 60 min)
 
 Cel: da się rzucać do kosza bez obrońcy, z paskiem, punktami i zegarem akcji.
 
@@ -376,19 +399,24 @@ Cel: da się rzucać do kosza bez obrońcy, z paskiem, punktami i zegarem akcji.
 ETAP 1: rzut, kosz i poziom 1 bez obrońcy. Trzymaj się sekcji „Zasady gry” i „Progresja i punktacja”.
 1. Pasek rzutu nad graczem: od shootStart rośnie przez CONFIG.shotMeterMs (600 ms). Strefy: zielona (szerokość wg poziomu), żółta po obu stronach zielonej, reszta czerwona. Dojście do końca paska = słaby rzut.
 2. Rozstrzygnięcie przy shootRelease: zielona 95%, żółta 70%, reszta 25% (wartości w CONFIG).
-3. Lot piłki po łuku jako tween Phasera (bez silnika fizyki), potem trafienie albo odbicie od obręczy.
-4. Zegar akcji 8 s w HUD. Po koszu, pudle albo końcu zegara zaczyna się nowe posiadanie, gracz na losowej stronie.
+3. Lot piłki po łuku jako tween Phasera (bez silnika fizyki), z cieniem piłki na parkiecie. Osobna animacja dla każdego rodzaju rzutu: SWISH, z obręczy, wykręcony, AIRBALL, odbity.
+4. Zegar akcji 8 s w HUD, przez ostatnie 3 s pulsuje na czerwono. Po koszu, pudle albo końcu zegara zaczyna się nowe posiadanie, gracz na losowej stronie.
 5. HUD: punkty, życia (3), poziom, zegar akcji, seria.
 6. Poziom 1: bez obrońcy, pomyłki nie zabierają żyć, 3 trafienia = przejście dalej (na razie tylko napis „POZIOM 2”).
 7. Drive na poziomie 1: lay-up za 2 pkt z 90% skuteczności.
-Logikę rzutu napisz jako czystą funkcję resolveShot() w src/logic/shot.ts, bez importów z Phasera, z testami w Vitest. Etap 2 rozszerzy ją o obrońcę.
+8. resolveShot() zwraca nie tylko trafiony/pudło, ale też jakość puszczenia (za wcześnie, idealnie, za późno) i rodzaj rzutu według tabeli „Rodzaje rzutów” w PLAN.md.
+9. Informacja o puszczeniu: napis ZA WCZEŚNIE / IDEALNIE / ZA PÓŹNO nad paskiem. Idealne puszczenie: 60 ms zatrzymania gry i błysk paska. Na poziomie 1, do pierwszego trafienia, podpowiedź „Przytrzymaj SHOOT i puść w zielonym”.
+10. Fundamenty na później: src/logic/events.ts z listą zdarzeń gry (possessionStart, shotStart, shotReleased, shotResolved, possessionEnd, shotClockLow), które ogłasza scena Game, oraz src/logic/rng.ts, czyli generator liczb losowych z ziarnem (np. mulberry32). Wszystkie losowania idą przez niego. Ziarno pokazuj w trybie debug, a parametr ?seed= w adresie ma powtarzać grę.
+Logikę rzutu napisz jako czystą funkcję resolveShot() w src/logic/shot.ts, bez importów z Phasera, z testami w Vitest, także dla rodzajów rzutu i generatora z ziarnem. Etap 2 rozszerzy ją o obrońcę.
 ```
 
 Gotowe, gdy:
 
 - [ ] Da się trafić i spudłować, a puszczenie w zielonej strefie trafia prawie zawsze.
+- [ ] Widać wszystkie rodzaje rzutów i napis o jakości puszczenia.
 - [ ] Zegar akcji kończy posiadanie po 8 s.
 - [ ] Po 3 trafieniach pojawia się napis o kolejnym poziomie.
+- [ ] Ten sam ?seed= w adresie daje za każdym razem tę samą grę.
 
 ### Etap 2 · Obrońca i cztery akcje (ok. 60 min, najważniejszy)
 
@@ -425,9 +453,9 @@ ETAP 3: poziomy, punktacja i koniec gry według sekcji „Progresja i punktacja�
 1. Tabela poziomów 1–5 w src/config.ts (CONFIG.levels) oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
 2. Co 3 trafienia: baner LEVEL_UP na 1,5 s („POZIOM 3”) i nowe parametry obrońcy.
 3. Stan WYCHYLONY od poziomu 5: mniej więcej co 2–3 s, z szansą 30%, na 0,6 s. Crossover w tym stanie to pułapka (obrońca od razu GOTOWY), a shoot i drive są OPEN.
-4. Punkty: 3 za rzut, 2 za lay-up, +1 za SWISH, +2 za ANKLE BREAKER, mnożnik serii x1/x2/x3 (progi: 3 i 6 trafień z rzędu), seria zeruje się po stracie życia.
+4. Punkty: 3 za rzut, 2 za lay-up, +1 za SWISH, +2 za ANKLE BREAKER, mnożnik serii x1/x2/x3 (progi: 3 i 6 trafień z rzędu), seria zeruje się po stracie życia. Bonusy: BUZZER BEATER (+1 pkt za trafienie z rzutu puszczonego w ostatniej sekundzie zegara) i MONEY BALL (losowo ok. co 5. posiadanie, piłka w innym kolorze, punkty x2). Kolejność: (punkty + bonusy) x mnożnik serii x MONEY BALL.
 5. Życia: 3. Zabiera je pudło, blok, faul w ataku i koniec zegara, ale nie na poziomie 1.
-6. GAME_OVER: wynik, najwyższy poziom, najdłuższa seria, rekord z localStorage i przycisk „Zagraj jeszcze raz”.
+6. GAME_OVER: wynik, najwyższy poziom, najdłuższa seria, skuteczność rzutów (liczona ze zdarzeń gry), rekord z localStorage i przycisk „Zagraj jeszcze raz”.
 ```
 
 Gotowe, gdy:
@@ -616,6 +644,7 @@ Najwięcej czasu oszczędza dyscyplina: jeden etap na sesję, kopia przed każdy
 
 **Pomysły na później**
 
+- Wyzwanie dnia: cała drużyna gra danego dnia z tym samym ziarnem losowości, czyli z tą samą kolejnością obrońców i MONEY BALLi. Wyniki da się wtedy uczciwie porównać bez serwera.
 - Tablica drużyny bez backendu: wyniki spływają na grupę przyciskiem UDOSTĘPNIJ, a raz w tygodniu ktoś wpisuje top 10 do kodu i wgrywa nową wersję.
 - Statystyki zawodników, np. lepszy rzut za 3 dla strzelca. W wersji 1 postacie różnią się tylko wyglądem.
 - Tryb „60 sekund” jako alternatywa dla trybu na życia.
