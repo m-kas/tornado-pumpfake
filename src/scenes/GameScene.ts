@@ -58,7 +58,14 @@ const KIND_LABEL: Record<ShotKind, string> = {
   bounce_out: 'ODBITY',
 };
 
-const BUFFERABLE: ReadonlySet<InputEventName> = new Set(['fake', 'crossover', 'drive', 'shootStart']);
+type TapAction = 'fake' | 'crossover' | 'drive';
+
+/** Queued input while an anim is busy — shoot keeps press+release as a pair. */
+type BufferedInput =
+  | { kind: 'tap'; event: TapAction; at: number }
+  | { kind: 'shoot'; startRealMs: number; releaseRealMs: number | null; at: number };
+
+const TAP_BUFFERABLE: ReadonlySet<InputEventName> = new Set(['fake', 'crossover', 'drive']);
 
 export class GameScene extends Phaser.Scene {
   private inputController?: GameInput;
@@ -101,10 +108,11 @@ export class GameScene extends Phaser.Scene {
   private log: PossessionLog = createPossessionLog();
 
   private busyUntil = 0;
-  private buffered: InputEventName | null = null;
-  private bufferAt = 0;
+  private buffered: BufferedInput | null = null;
   /** Wall-clock end of ankle-breaker slow-mo (real ms via Phaser time.now). */
   private slowMoUntilReal = 0;
+  /** While true, syncDefenderVisuals must not overwrite defender Y (block jump tween owns it). */
+  private blockJumpActive = false;
 
   constructor() {
     super('Game');
@@ -231,7 +239,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.phase === 'busy' && now >= this.busyUntil) {
       this.phase = 'idle';
-      this.flushBuffer(now);
+      this.flushBuffer(now, realNow);
     }
 
     if (this.phase === 'charging' && this.charging) {
@@ -240,7 +248,7 @@ export class GameScene extends Phaser.Scene {
       if (fill >= 1) {
         if (this.fullAt === null) this.fullAt = now;
         if (now - this.fullAt >= CONFIG.fullMeterHoldMs) {
-          this.finishShot(1);
+          this.finishShot(1, realNow);
           return;
         }
       }
@@ -319,7 +327,11 @@ export class GameScene extends Phaser.Scene {
     this.charging = false;
     this.busyUntil = 0;
     this.buffered = null;
-    this.clearSlowMo();
+    this.blockJumpActive = false;
+    // Keep ankle slow-mo across the short restart; update() clears it on the wall-clock deadline.
+    if (this.slowMoUntilReal <= 0 || this.time.now >= this.slowMoUntilReal) {
+      this.clearSlowMo();
+    }
     this.clockMs = levelConfig(this.level).actionClockMs;
     this.clockLowEmitted = false;
     this.fullAt = null;
@@ -354,6 +366,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = 'resolving';
     this.meter?.hide();
     this.openMarker?.setVisible(false);
+    this.stopPlayerMotion();
     this.game.events.emit(GameEvent.PossessionEnd, { reason });
     this.restartTimer = this.time.delayedCall(200, () => {
       this.restartTimer = undefined;
@@ -361,10 +374,18 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Kill leftover crossover/drive tweens so the next possession does not start mid-slide. */
+  private stopPlayerMotion(): void {
+    if (this.playerRect) {
+      this.tweens.killTweensOf(this.playerRect);
+      this.playerRect.setPosition(this.sideX(this.playerSide), 160);
+    }
+  }
+
   private onClockExpired(): void {
     if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
     if (this.phase === 'charging') {
-      this.finishShot(this.currentFill());
+      this.finishShot(this.currentFill(), this.time.now);
       return;
     }
     this.showResult('CZAS!');
@@ -384,37 +405,70 @@ export class GameScene extends Phaser.Scene {
     // While charging, only shootRelease counts — other buttons are ignored.
     if (this.phase === 'charging') {
       if (event === 'shootRelease' && this.charging) {
-        this.finishShot(this.currentFill(realNow));
+        this.finishShot(this.currentFill(realNow), realNow);
       }
       return;
     }
 
     if (this.phase === 'busy') {
-      if (BUFFERABLE.has(event) && now >= this.busyUntil - CONFIG.inputBufferMs) {
-        this.buffered = event;
-        this.bufferAt = now;
-      }
+      this.bufferDuringBusy(event, now, realNow);
       return;
     }
 
     if (this.phase !== 'idle') return;
-    this.handleAction(event, now);
+    this.handleAction(event, now, realNow);
   }
 
-  private flushBuffer(now: number): void {
-    if (!this.buffered) return;
-    if (now - this.bufferAt > CONFIG.inputBufferMs + 50) {
+  private bufferDuringBusy(event: InputEventName, now: number, realNow: number): void {
+    const inWindow = now >= this.busyUntil - CONFIG.inputBufferMs;
+
+    // Complete a buffered shoot press with its release (tap during anim).
+    if (event === 'shootRelease' && this.buffered?.kind === 'shoot') {
+      this.buffered = { ...this.buffered, releaseRealMs: realNow };
+      return;
+    }
+
+    if (!inWindow) return;
+
+    if (event === 'shootStart') {
+      this.buffered = { kind: 'shoot', startRealMs: realNow, releaseRealMs: null, at: now };
+      return;
+    }
+
+    if (TAP_BUFFERABLE.has(event)) {
+      this.buffered = { kind: 'tap', event: event as TapAction, at: now };
+    }
+  }
+
+  private flushBuffer(now: number, realNow: number): void {
+    const buf = this.buffered;
+    if (!buf) return;
+    if (now - buf.at > CONFIG.inputBufferMs + 50) {
       this.buffered = null;
       return;
     }
-    const event = this.buffered;
     this.buffered = null;
-    if (this.phase === 'idle') {
-      this.handleAction(event, now);
+    if (this.phase !== 'idle') return;
+
+    if (buf.kind === 'tap') {
+      this.handleAction(buf.event, now, realNow);
+      return;
     }
+
+    // Shoot pair: still held → start charging; already released → fire with that hold window.
+    if (buf.releaseRealMs !== null) {
+      const startGame = this.gameClock.now(buf.startRealMs);
+      const releaseGame = this.gameClock.now(buf.releaseRealMs);
+      const meter = meterFromTimestamps(startGame, releaseGame, CONFIG.shotMeterMs);
+      this.beginShoot(startGame);
+      this.finishShot(meter, buf.releaseRealMs);
+      return;
+    }
+
+    this.beginShoot(this.gameClock.now(buf.startRealMs));
   }
 
-  private handleAction(event: InputEventName, now: number): void {
+  private handleAction(event: InputEventName, now: number, realNow: number): void {
     if (event === 'fake') {
       this.doFake(now);
       return;
@@ -568,13 +622,14 @@ export class GameScene extends Phaser.Scene {
     return meterFromTimestamps(this.shootStartedAt, this.gameClock.now(realNowMs), CONFIG.shotMeterMs);
   }
 
-  private finishShot(meter: number): void {
+  private finishShot(meter: number, realNowMs: number = this.time.now): void {
     if (this.phase !== 'charging') return;
     this.charging = false;
     this.fullAt = null;
     this.phase = 'resolving';
 
-    const now = this.gameClock.now(this.time.now);
+    // Same wall sample as the meter — defender/OPEN must match the release instant.
+    const now = this.gameClock.now(realNowMs);
     this.advanceDefender(now);
     logAction(this.log, now, 'shoot');
 
@@ -700,12 +755,20 @@ export class GameScene extends Phaser.Scene {
 
   private jumpDefenderForBlock(): void {
     if (!this.defenderRect || !this.defender.active) return;
+    const rect = this.defenderRect;
     const baseY = this.defenderBaseY();
+    this.tweens.killTweensOf(rect);
+    this.blockJumpActive = true;
+    rect.setY(baseY);
     this.tweens.add({
-      targets: this.defenderRect,
+      targets: rect,
       y: baseY - 18,
       duration: 180,
       yoyo: true,
+      onComplete: () => {
+        this.blockJumpActive = false;
+        rect.setY(this.defenderBaseY());
+      },
     });
   }
 
@@ -791,7 +854,12 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    rect.setPosition(x, y);
+    // Phaser runs tweens before scene.update — never overwrite Y while the block jump owns it.
+    if (this.blockJumpActive) {
+      rect.setX(x);
+    } else {
+      rect.setPosition(x, y);
+    }
 
     switch (this.defender.state) {
       case 'GOTOWY':

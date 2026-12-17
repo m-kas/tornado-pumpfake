@@ -62,7 +62,7 @@ describe('decision matrix', () => {
     expect(miss.snapshot.state).toBe('GOTOWY');
   });
 
-  it('fake has no effect while W_POWIETRZU or ZACHWIANY', () => {
+  it('fake has no effect while W_POWIETRZU', () => {
     const log = createPossessionLog();
     let snap = createDefender(profile, 'left', 0, log);
     snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
@@ -70,6 +70,30 @@ describe('decision matrix', () => {
     const again = applyFake(snap, profile, 50, log, stubChance(true));
     expect(again.bitten).toBe(false);
     expect(again.snapshot.state).toBe('W_POWIETRZU');
+  });
+
+  it('fake has no effect while PRZESUWA_SIE', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyCrossover(snap, profile, 0, log, 'right').snapshot;
+    logAction(log, 0, 'crossover');
+    const fake = applyFake(snap, profile, 50, log, stubChance(true));
+    expect(fake.bitten).toBe(false);
+    expect(fake.snapshot.state).toBe('PRZESUWA_SIE');
+  });
+
+  it('fake has no effect while ZACHWIANY', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
+    logAction(log, 0, 'fake');
+    snap = applyCrossover(snap, profile, 100, log, 'right').snapshot;
+    logAction(log, 100, 'crossover');
+    snap = tickDefender(snap, profile, profile.airMs, log).snapshot;
+    expect(snap.state).toBe('ZACHWIANY');
+    const fake = applyFake(snap, profile, profile.airMs + 10, log, stubChance(true));
+    expect(fake.bitten).toBe(false);
+    expect(fake.snapshot.state).toBe('ZACHWIANY');
   });
 
   it('crossover from GOTOWY enters PRZESUWA_SIE then returns GOTOWY on the new side', () => {
@@ -164,6 +188,40 @@ describe('decision matrix', () => {
 
     snap = { ...snap, state: 'ZACHWIANY', stateEndsAt: 9999, pendingStunned: false };
     expect(resolveDriveVsDefender(snap, 'left')).toEqual({ kind: 'layup', ankleBreaker: true });
+  });
+
+  it('drive during PRZESUWA_SIE is a layup', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyCrossover(snap, profile, 0, log, 'right').snapshot;
+    expect(snap.state).toBe('PRZESUWA_SIE');
+    expect(isOpen(snap, 'right')).toBe(true);
+    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+  });
+
+  it('drive when GOTOWY is on the other wing is a layup', () => {
+    const log = createPossessionLog();
+    const snap = createDefender(profile, 'left', 0, log);
+    expect(isOpen(snap, 'right')).toBe(true);
+    expect(resolveDriveVsDefender(snap, 'right')).toEqual({ kind: 'layup', ankleBreaker: false });
+  });
+
+  it('crossover during ZACHWIANY keeps the stun and only moves the player', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyFake(snap, profile, 0, log, stubChance(true)).snapshot;
+    logAction(log, 0, 'fake');
+    snap = applyCrossover(snap, profile, 100, log, 'right').snapshot;
+    logAction(log, 100, 'crossover');
+    snap = tickDefender(snap, profile, profile.airMs, log).snapshot;
+    const endsAt = snap.stateEndsAt;
+    expect(snap.state).toBe('ZACHWIANY');
+
+    const again = applyCrossover(snap, profile, profile.airMs + 50, log, 'left');
+    expect(again.snapshot.state).toBe('ZACHWIANY');
+    expect(again.snapshot.stateEndsAt).toBe(endsAt);
+    expect(again.ankleCombo).toBe(false);
+    expect(isOpen(again.snapshot, 'left')).toBe(true);
   });
 });
 
