@@ -103,6 +103,41 @@ describe('decision matrix', () => {
     expect(isOpen(ticked.snapshot, 'right')).toBe(false);
   });
 
+  it('double crossover during reaction delay snaps defender to GOTOWY on the return side', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    const first = applyCrossover(snap, profile, 0, log, 'right');
+    snap = first.snapshot;
+    logAction(log, 0, 'crossover');
+    expect(snap.state).toBe('PRZESUWA_SIE');
+    expect(isOpen(snap, 'right')).toBe(true);
+
+    // ~0.3 s later, player crosses back before the defender starts sliding.
+    const back = applyCrossover(snap, profile, 300, log, 'left');
+    expect(back.snapshot.state).toBe('GOTOWY');
+    expect(back.snapshot.side).toBe('left');
+    expect(back.reactionMs).toBe(0);
+    expect(isOpen(back.snapshot, 'left')).toBe(false);
+    expect(resolveDriveVsDefender(back.snapshot, 'left')).toEqual({ kind: 'turnover' });
+  });
+
+  it('crossover after the slide has started restarts chase with a shorter delay', () => {
+    const log = createPossessionLog();
+    let snap = createDefender(profile, 'left', 0, log);
+    snap = applyCrossover(snap, profile, 0, log, 'right').snapshot;
+    logAction(log, 0, 'crossover');
+    // Slide underway — side already flipped toward target.
+    snap = tickDefender(snap, profile, profile.reactionMs + 10, log).snapshot;
+    expect(snap.state).toBe('PRZESUWA_SIE');
+    expect(snap.side).toBe('right');
+
+    const again = applyCrossover(snap, profile, profile.reactionMs + 10, log, 'left');
+    expect(again.snapshot.state).toBe('PRZESUWA_SIE');
+    expect(again.reactionMs).toBe(Math.round(700 * 0.7));
+    expect(again.snapshot.targetSide).toBe('left');
+    expect(isOpen(again.snapshot, 'left')).toBe(true);
+  });
+
   it('crossover during W_POWIETRZU arms ZACHWIANY on landing', () => {
     const log = createPossessionLog();
     let snap = createDefender(profile, 'left', 0, log);

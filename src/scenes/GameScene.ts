@@ -19,6 +19,7 @@ import {
   type Side,
 } from '../logic/defender';
 import { GameEvent } from '../logic/events';
+import { createGameClock, type GameClock } from '../logic/gameClock';
 import {
   createPossessionLog,
   logAction,
@@ -67,6 +68,7 @@ export class GameScene extends Phaser.Scene {
   private rng!: Rng;
   /** Cosmetic rolls only — never used for gameplay decisions. */
   private fxRng!: Rng;
+  private gameClock!: GameClock;
 
   private playerSide: Side = 'left';
   private playerRect?: Phaser.GameObjects.Rectangle;
@@ -101,7 +103,8 @@ export class GameScene extends Phaser.Scene {
   private busyUntil = 0;
   private buffered: InputEventName | null = null;
   private bufferAt = 0;
-  private slowMoUntil = 0;
+  /** Wall-clock end of ankle-breaker slow-mo (real ms via Phaser time.now). */
+  private slowMoUntilReal = 0;
 
   constructor() {
     super('Game');
@@ -112,6 +115,8 @@ export class GameScene extends Phaser.Scene {
     this.rng = createRng(seed);
     this.fxRng = createRng((seed ^ 0xa5a5a5a5) >>> 0);
     void this.fxRng;
+    this.gameClock = createGameClock();
+    this.gameClock.tick(this.time.now);
 
     this.drawCourt();
     this.drawActors();
@@ -188,14 +193,32 @@ export class GameScene extends Phaser.Scene {
       this.meter?.destroy();
       this.restartTimer?.remove(false);
       this.flight?.cancel();
-      this.time.timeScale = 1;
+      this.clearSlowMo();
     });
 
     this.startPossession();
   }
 
-  update(_time: number, delta: number): void {
-    const now = this.time.now;
+  update(_time: number, _delta: number): void {
+    const realNow = this.time.now;
+
+    if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
+      this.clearSlowMo();
+    }
+
+    if (this.frozen) {
+      // Perfect-release freeze: hold the game clock so defender/meter do not jump ahead.
+      this.gameClock.hold(realNow);
+      this.syncDefenderVisuals();
+      this.syncOpenMarker();
+      this.debugHud?.update(this);
+      this.refreshHud();
+      return;
+    }
+
+    const gameDelta = this.gameClock.tick(realNow);
+    const now = this.gameClock.now(realNow);
+
     this.advanceDefender(now);
     this.syncDefenderVisuals();
     this.syncOpenMarker();
@@ -206,23 +229,13 @@ export class GameScene extends Phaser.Scene {
     );
     this.debugHud?.update(this);
 
-    if (this.slowMoUntil > 0 && now >= this.slowMoUntil) {
-      this.time.timeScale = 1;
-      this.slowMoUntil = 0;
-    }
-
-    if (this.frozen) {
-      this.refreshHud();
-      return;
-    }
-
     if (this.phase === 'busy' && now >= this.busyUntil) {
       this.phase = 'idle';
       this.flushBuffer(now);
     }
 
     if (this.phase === 'charging' && this.charging) {
-      const fill = this.currentFill();
+      const fill = this.currentFill(realNow);
       this.meter?.setFill(fill);
       if (fill >= 1) {
         if (this.fullAt === null) this.fullAt = now;
@@ -234,8 +247,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (!this.awaitingRestart && (this.phase === 'idle' || this.phase === 'charging' || this.phase === 'busy')) {
-      // delta is already scaled by timeScale when slow-mo is on.
-      this.clockMs = Math.max(0, this.clockMs - delta);
+      this.clockMs = Math.max(0, this.clockMs - gameDelta);
       if (!this.clockLowEmitted && this.clockMs <= CONFIG.clockLowMs) {
         this.clockLowEmitted = true;
         this.game.events.emit(GameEvent.ShotClockLow, { clockMs: this.clockMs });
@@ -307,8 +319,7 @@ export class GameScene extends Phaser.Scene {
     this.charging = false;
     this.busyUntil = 0;
     this.buffered = null;
-    this.time.timeScale = 1;
-    this.slowMoUntil = 0;
+    this.clearSlowMo();
     this.clockMs = levelConfig(this.level).actionClockMs;
     this.clockLowEmitted = false;
     this.fullAt = null;
@@ -317,12 +328,12 @@ export class GameScene extends Phaser.Scene {
     this.profile = defenderProfileForLevel(this.level);
     this.log = createPossessionLog();
     this.playerSide = this.rng.chance(0.5) ? 'left' : 'right';
-    this.defender = createDefender(this.profile, this.playerSide, this.time.now, this.log);
+    const now = this.gameClock.now(this.time.now);
+    this.defender = createDefender(this.profile, this.playerSide, now, this.log);
 
     this.playerRect?.setPosition(this.sideX(this.playerSide), 160);
     this.syncDefenderVisuals();
     this.meter?.setPosition(this.sideX(this.playerSide), 138);
-    this.openMarker?.setX(this.sideX(this.playerSide));
     this.tipText?.setVisible(!this.firstMakeDone && this.level === 1);
     this.syncOpenMarker();
 
@@ -366,12 +377,13 @@ export class GameScene extends Phaser.Scene {
     this.debugHud?.noteInput(event);
     if (this.awaitingRestart || this.phase === 'resolving' || this.phase === 'banner') return;
 
-    const now = this.time.now;
+    const realNow = this.time.now;
+    const now = this.gameClock.now(realNow);
 
     // While charging, only shootRelease counts — other buttons are ignored.
     if (this.phase === 'charging') {
       if (event === 'shootRelease' && this.charging) {
-        this.finishShot(this.currentFill());
+        this.finishShot(this.currentFill(realNow));
       }
       return;
     }
@@ -473,7 +485,7 @@ export class GameScene extends Phaser.Scene {
       ease: 'Linear',
     });
     this.meter?.setPosition(x, 138);
-    this.openMarker?.setX(x);
+    // OPEN marker follows playerRect each frame — do not jump ahead of the tween.
 
     this.enterBusy(now, CONFIG.crossoverAnimMs);
     this.syncDefenderVisuals();
@@ -551,8 +563,8 @@ export class GameScene extends Phaser.Scene {
     this.armRestart(layup.made ? 'layup' : 'layup_miss');
   }
 
-  private currentFill(): number {
-    return meterFromTimestamps(this.shootStartedAt, this.time.now, CONFIG.shotMeterMs);
+  private currentFill(realNowMs = this.time.now): number {
+    return meterFromTimestamps(this.shootStartedAt, this.gameClock.now(realNowMs), CONFIG.shotMeterMs);
   }
 
   private finishShot(meter: number): void {
@@ -561,7 +573,7 @@ export class GameScene extends Phaser.Scene {
     this.fullAt = null;
     this.phase = 'resolving';
 
-    const now = this.time.now;
+    const now = this.gameClock.now(this.time.now);
     this.advanceDefender(now);
     logAction(this.log, now, 'shoot');
 
@@ -673,8 +685,16 @@ export class GameScene extends Phaser.Scene {
 
   private triggerAnkleBreaker(): void {
     this.game.events.emit(GameEvent.AnkleBreaker, {});
-    this.time.timeScale = CONFIG.ankleBreakerTimeScale;
-    this.slowMoUntil = this.time.now + CONFIG.ankleBreakerSlowMoMs;
+    this.gameClock.setTimeScale(CONFIG.ankleBreakerTimeScale);
+    this.tweens.timeScale = CONFIG.ankleBreakerTimeScale;
+    // Duration is wall-clock; Phaser this.time.now is real time.
+    this.slowMoUntilReal = this.time.now + CONFIG.ankleBreakerSlowMoMs;
+  }
+
+  private clearSlowMo(): void {
+    this.slowMoUntilReal = 0;
+    this.gameClock.setTimeScale(1);
+    this.tweens.timeScale = 1;
   }
 
   private jumpDefenderForBlock(): void {
@@ -759,7 +779,7 @@ export class GameScene extends Phaser.Scene {
     let x = this.sideX(this.defender.side);
 
     if (this.defender.state === 'PRZESUWA_SIE') {
-      const now = this.time.now;
+      const now = this.gameClock.now(this.time.now);
       if (now >= this.defender.slideStartsAt && now < this.defender.stateEndsAt) {
         const startX = this.sideX(this.opposite(this.defender.targetSide));
         const endX = this.sideX(this.defender.targetSide);
@@ -804,7 +824,10 @@ export class GameScene extends Phaser.Scene {
       (this.phase === 'idle' || this.phase === 'charging' || this.phase === 'busy') &&
       isOpen(this.defender, this.playerSide);
     this.openMarker.setVisible(show);
-    this.openMarker.setX(this.sideX(this.playerSide));
+    // Stay glued to the player sprite so crossover tweens carry the label along.
+    const px = this.playerRect?.x ?? this.sideX(this.playerSide);
+    const py = this.playerRect?.y ?? 160;
+    this.openMarker.setPosition(px, py - 12);
   }
 
   /** Quality feedback sits above the meter on release. */

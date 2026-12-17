@@ -17,9 +17,9 @@ export type DefenderSnapshot = {
   side: Side;
   /** Side the defender is sliding toward during PRZESUWA_SIE. */
   targetSide: Side;
-  /** When the current state ends (scene clock). */
+  /** When the current state ends (game clock). */
   stateEndsAt: number;
-  /** When a PRZESUWA_SIE slide begins (after reaction delay). */
+  /** When a PRZESUWA_SIE slide begins (after reaction delay, game clock). */
   slideStartsAt: number;
   /** Pending ZACHWIANY after landing from a mid-air crossover. */
   pendingStunned: boolean;
@@ -95,7 +95,7 @@ export function inactiveSnapshot(side: Side, now: number): DefenderSnapshot {
 }
 
 /**
- * Advance scheduled defender transitions. Call from the scene clock — never rolls RNG.
+ * Advance scheduled defender transitions. Pass game-clock now — never rolls RNG.
  * Returns the snapshot (possibly updated) and whether state changed.
  */
 export function tickDefender(
@@ -241,7 +241,28 @@ export function applyCrossover(
     return { ankleCombo: false, reactionMs: 0, snapshot: next };
   }
 
-  // GOTOWY or PRZESUWA_SIE: chase with (possibly shorter) reaction + slide.
+  // Double crossover during reaction delay (defender has not started sliding yet):
+  // returning onto the defender's side → immediate GOTOWY (contested).
+  if (
+    snapshot.state === 'PRZESUWA_SIE' &&
+    now < snapshot.slideStartsAt &&
+    playerSideAfter === snapshot.side
+  ) {
+    next = {
+      ...next,
+      state: 'GOTOWY',
+      side: snapshot.side,
+      targetSide: snapshot.side,
+      stateEndsAt: Number.POSITIVE_INFINITY,
+      slideStartsAt: Number.POSITIVE_INFINITY,
+      pendingStunned: false,
+      reactionMsNow: 0,
+    };
+    logDefenderState(log, now, next.state, next.side);
+    return { ankleCombo: false, reactionMs: 0, snapshot: next };
+  }
+
+  // GOTOWY, or PRZESUWA_SIE after the slide started: chase again (faster on repeats).
   next = {
     ...next,
     state: 'PRZESUWA_SIE',
