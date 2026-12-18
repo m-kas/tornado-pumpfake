@@ -307,7 +307,7 @@ export class CourtActors {
     } else if (snap.phase === 'flight') {
       this.wasInFlight = true;
       const elapsed = Math.max(0, now - this.shotReleaseAt);
-      const hangEnd = CONFIG.releasePoseMs + CONFIG.followThroughMaxMs;
+      const hangEnd = CONFIG.shotAirMaxMs;
       if (elapsed < CONFIG.releasePoseMs) next = 'release';
       else if (elapsed < hangEnd) next = 'followThrough';
       else {
