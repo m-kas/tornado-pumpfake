@@ -91,10 +91,10 @@ export const TUTORIAL_BOARD_BUTTONS: TutorialBoardButtons = {
 export const TUTORIAL_BOARD_WHEN: TutorialBoardWhen = {
   title: 'KIEDY RZUCAĆ',
   lines: [
-    { id: 'open', text: 'Świeci OPEN? Obrońca nie zablokuje rzutu.' },
+    { id: 'open', text: 'Świeci OPEN? Obrońca nie zablokuje.' },
     { id: 'meter', text: 'Puść SHOOT, gdy pasek jest w zielonym polu.' },
     { id: 'money', text: 'Biało-czerwona piłka to MONEY BALL: punkty x2.' },
-    { id: 'slide', text: 'Wejdź nim dobiegnie, bo trafisz rzadziej.' },
+    { id: 'slide', text: 'Obrońca biegnie? Rzucaj, nie wchodź.' },
   ],
 };
 
@@ -131,9 +131,9 @@ function isOneWordLine(line: string): boolean {
 }
 
 /**
- * Wrap into ≤2 lines with ≥2 px width margin.
- * Two sentences → split at the sentence boundary when both fit;
- * otherwise pick the most balanced split; never leave a one-word line when avoidable.
+ * Wrap point copy. Prefer a sentence-boundary split when both parts fit;
+ * otherwise the most balanced two-line split (no one-word orphan when avoidable).
+ * Fallback returns every greedy-wrap line (never truncates).
  * Single-line text that fits stays one line.
  */
 export function wrapPointText(text: string, maxWidth: number): string[] {
@@ -180,11 +180,8 @@ export function wrapPointText(text: string, maxWidth: number): string[] {
   if (bestBalanced) return bestBalanced;
   if (bestOrphan) return bestOrphan;
 
-  // Greedy wrap — never clamp overflowing lines (that cut words like “rzad…”).
-  const wrapped = wrapOnSpaces(text, limit).split('\n');
-  if (wrapped.length <= 2) return wrapped;
-  // Prefer first two lines that each fit; drop overflow rather than merge past limit.
-  return [wrapped[0]!, wrapped[1]!];
+  // Greedy wrap — return every line; never truncate overflowing copy.
+  return wrapOnSpaces(text, limit).split('\n');
 }
 
 export function pointLineHeight(lines: readonly string[]): number {
@@ -257,12 +254,14 @@ export function tutorialBoardButtonsBoxes(top = 28): TutorialBox[] {
   }
 
   y += 2;
+  const ruleLines = wrapPointText(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W);
+  const ruleW = Math.max(...ruleLines.map((l) => measureTextWidth(l)));
   boxes.push({
     name: 'rule',
-    x: TUTORIAL_PAD_X,
+    x: Math.floor((GAME_WIDTH - ruleW) / 2),
     y,
-    w: measureTextWidth(TUTORIAL_BOARD_BUTTONS.rule),
-    h: FONT_LINE_HEIGHT,
+    w: ruleW,
+    h: pointLineHeight(ruleLines),
   });
   return boxes;
 }
@@ -320,6 +319,14 @@ export function overlappingTutorialPairs(boxes: TutorialBox[]): [string, string]
   return hits;
 }
 
+/** Point wraps to ≤2 lines, rejoins to the source, and each line keeps ≥2 px width margin. */
+function pointWrapOk(text: string, maxWidth: number): boolean {
+  const lines = wrapPointText(text, maxWidth);
+  if (lines.length > 2) return false;
+  if (lines.join(' ') !== text) return false;
+  return lines.every((line) => maxWidth - measureTextWidth(line) >= TUTORIAL_MIN_GAP);
+}
+
 /** True when every tutorial point wraps to ≤2 lines and fits width with ≥2 px margin. */
 export function tutorialTextsFitWidth(): boolean {
   const limitOf = (maxWidth: number) => maxWidth - TUTORIAL_MIN_GAP;
@@ -329,22 +336,23 @@ export function tutorialTextsFitWidth(): boolean {
   if (measureTextWidth(TUTORIAL_BOARD_GOAL.title) * 2 > GAME_WIDTH) return false;
   for (const line of TUTORIAL_BOARD_GOAL.lines) {
     if (!wordsOk(line.text, TUTORIAL_MAX_W)) return false;
-    if (wrapPointText(line.text, TUTORIAL_MAX_W).length > 2) return false;
+    if (!pointWrapOk(line.text, TUTORIAL_MAX_W)) return false;
   }
 
   if (measureTextWidth(TUTORIAL_BOARD_BUTTONS.title) * 2 > GAME_WIDTH) return false;
   const btnMax = sideTextMaxWidth(TUTORIAL_ICON);
   for (const action of TUTORIAL_BOARD_BUTTONS.actions) {
     if (!wordsOk(action.text, btnMax)) return false;
-    if (wrapPointText(action.text, btnMax).length > 2) return false;
+    if (!pointWrapOk(action.text, btnMax)) return false;
   }
   if (!wordsOk(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W)) return false;
+  if (!pointWrapOk(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W)) return false;
 
   if (measureTextWidth(TUTORIAL_BOARD_WHEN.title) * 2 > GAME_WIDTH) return false;
   const whenMax = sideTextMaxWidth(TUTORIAL_LEFT_COL);
   for (const line of TUTORIAL_BOARD_WHEN.lines) {
     if (!wordsOk(line.text, whenMax)) return false;
-    if (wrapPointText(line.text, whenMax).length > 2) return false;
+    if (!pointWrapOk(line.text, whenMax)) return false;
   }
   return tutorialWrapMarginsOk();
 }
@@ -401,9 +409,20 @@ export function tutorialWrapMarginsOk(): boolean {
   for (const action of TUTORIAL_BOARD_BUTTONS.actions) {
     if (!check(action.text, btnMax)) return false;
   }
+  if (!check(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W)) return false;
   const whenMax = sideTextMaxWidth(TUTORIAL_LEFT_COL);
   for (const line of TUTORIAL_BOARD_WHEN.lines) {
     if (!check(line.text, whenMax)) return false;
   }
   return true;
+}
+
+/** Board-2 footer keeps ≥ {@link TUTORIAL_PAD_X} from the left/right frame when centered. */
+export function tutorialRuleFramePadOk(): boolean {
+  const lines = wrapPointText(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W);
+  return lines.every((line) => {
+    const w = measureTextWidth(line);
+    const left = Math.floor((GAME_WIDTH - w) / 2);
+    return left >= TUTORIAL_PAD_X && GAME_WIDTH - (left + w) >= TUTORIAL_PAD_X;
+  });
 }

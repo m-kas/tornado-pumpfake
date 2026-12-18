@@ -8,6 +8,7 @@ import {
   tutorialBoardGoalBoxes,
   tutorialBoardWhenBoxes,
   tutorialMissingGlyphs,
+  tutorialRuleFramePadOk,
   tutorialSkipHitBox,
   tutorialTextsFitWidth,
   tutorialWrapMarginsOk,
@@ -42,10 +43,10 @@ describe('tutorial layout', () => {
     ]);
     expect(TUTORIAL_BOARD_BUTTONS.rule).toBe('Najpierw ogrywasz, potem rzucasz.');
     expect(TUTORIAL_BOARD_WHEN.lines.map((l) => l.text)).toEqual([
-      'Świeci OPEN? Obrońca nie zablokuje rzutu.',
+      'Świeci OPEN? Obrońca nie zablokuje.',
       'Puść SHOOT, gdy pasek jest w zielonym polu.',
       'Biało-czerwona piłka to MONEY BALL: punkty x2.',
-      'Wejdź nim dobiegnie, bo trafisz rzadziej.',
+      'Obrońca biegnie? Rzucaj, nie wchodź.',
     ]);
   });
 
@@ -59,6 +60,26 @@ describe('tutorial layout', () => {
     expect(fake).toEqual(['Udaj rzut.', 'Obrońca może wyskoczyć.']);
     const cross = wrapPointText(TUTORIAL_BOARD_BUTTONS.actions[2]!.text, sideTextMaxWidth(16));
     expect(cross).toEqual(['Zmień stronę.', 'Obrońca musi gonić.']);
+  });
+
+  it('splits board-3 OPEN and defender lines at the sentence boundary', () => {
+    const whenMax = sideTextMaxWidth();
+    const open = wrapPointText(TUTORIAL_BOARD_WHEN.lines[0]!.text, whenMax);
+    expect(open).toEqual(['Świeci OPEN?', 'Obrońca nie zablokuje.']);
+    const defender = wrapPointText(TUTORIAL_BOARD_WHEN.lines[3]!.text, whenMax);
+    expect(defender).toEqual(['Obrońca biegnie?', 'Rzucaj, nie wchodź.']);
+  });
+
+  it('wraps board-2 footer into two lines with ≥8 px from the frame', () => {
+    const rule = wrapPointText(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W);
+    expect(rule).toEqual(['Najpierw ogrywasz,', 'potem rzucasz.']);
+    expect(tutorialRuleFramePadOk()).toBe(true);
+    for (const line of rule) {
+      const w = measureTextWidth(line);
+      const left = Math.floor((GAME_WIDTH - w) / 2);
+      expect(left).toBeGreaterThanOrEqual(TUTORIAL_PAD_X);
+      expect(GAME_WIDTH - (left + w)).toBeGreaterThanOrEqual(TUTORIAL_PAD_X);
+    }
   });
 
   it('keeps Poziom 1 and x2 together and avoids one-word lines', () => {
@@ -78,13 +99,31 @@ describe('tutorial layout', () => {
     expect(shoot).toEqual(['Trzymaj i puść w zielonym.']);
   });
 
-  it('wraps with ≥2 px real width margin and no cut slide line', () => {
+  it('never truncates greedy wrap output', () => {
+    const long =
+      'Jeden dwa trzy cztery pięć sześć siedem osiem dziewięć dziesięć jedenaście dwanaście.';
+    const lines = wrapPointText(long, 80);
+    expect(lines.length).toBeGreaterThan(2);
+    expect(lines.join(' ')).toBe(long);
+  });
+
+  it('wraps with ≥2 px real width margin and rejoins to source', () => {
     expect(tutorialWrapMarginsOk()).toBe(true);
-    const slide = wrapPointText(TUTORIAL_BOARD_WHEN.lines[3]!.text, sideTextMaxWidth());
-    expect(slide.length).toBeLessThanOrEqual(2);
-    expect(slide.join(' ')).toContain('rzadziej');
-    for (const line of slide) {
-      expect(sideTextMaxWidth() - measureTextWidth(line)).toBeGreaterThanOrEqual(TUTORIAL_MIN_GAP);
+    const checks: [string, number][] = [
+      ...TUTORIAL_BOARD_GOAL.lines.map((l): [string, number] => [l.text, TUTORIAL_MAX_W]),
+      ...TUTORIAL_BOARD_BUTTONS.actions.map(
+        (a): [string, number] => [a.text, sideTextMaxWidth(16)],
+      ),
+      [TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W],
+      ...TUTORIAL_BOARD_WHEN.lines.map((l): [string, number] => [l.text, sideTextMaxWidth()]),
+    ];
+    for (const [text, maxWidth] of checks) {
+      const lines = wrapPointText(text, maxWidth);
+      expect(lines.length).toBeLessThanOrEqual(2);
+      expect(lines.join(' ')).toBe(text);
+      for (const line of lines) {
+        expect(maxWidth - measureTextWidth(line)).toBeGreaterThanOrEqual(TUTORIAL_MIN_GAP);
+      }
     }
   });
 

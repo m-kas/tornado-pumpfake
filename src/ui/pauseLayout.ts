@@ -9,12 +9,16 @@ export const PAUSE_TITLE = 'PAUZA';
 export const PAUSE_RESUME = 'GRAJ DALEJ';
 export const PAUSE_HOW = 'JAK GRAĆ';
 export const PAUSE_END = 'ZAKOŃCZ GRĘ';
-export const PAUSE_END_CONFIRM = 'DOTKNIJ PONOWNIE, ABY ZAKOŃCZYĆ';
+export const PAUSE_END_CONFIRM = 'NA PEWNO? DOTKNIJ PONOWNIE';
 export const PAUSE_CONFIRM_MS = 3000;
 /** Secondary end button sits ≥16 px below JAK GRAĆ. */
 export const PAUSE_END_GAP = 16;
 /** Label ink must keep ≥4 px inside the button on each side. */
 export const PAUSE_BTN_PAD = 4;
+/** ZAKOŃCZ width = longer idle/confirm label + this pad each side. */
+export const PAUSE_END_SIDE_PAD = 8;
+/** End button must keep ≥ this many px from screen left/right. */
+export const PAUSE_END_SCREEN_MARGIN = 10;
 /** Matches OVERLAY_TITLE_SIZE (pure module — no Phaser). */
 export const PAUSE_TITLE_SIZE = 12;
 
@@ -38,7 +42,7 @@ export function pauseHowButton(primaryY = 140): { x: number; y: number; w: numbe
 
 /**
  * ZAKOŃCZ GRĘ sits below the court (action-button band) and ≥16 px under JAK GRAĆ.
- * Width fits the longer of the idle / confirm labels with ≥4 px side pad.
+ * Width = longer idle/confirm label + 8 px each side; centered on screen.
  */
 export function pauseEndButton(howY = 174): { x: number; y: number; w: number; h: number } {
   const h = 20;
@@ -46,12 +50,21 @@ export function pauseEndButton(howY = 174): { x: number; y: number; w: number; h
   const howBottom = howY + how.h / 2;
   const minCenterFromHow = howBottom + PAUSE_END_GAP + h / 2;
   const minCenterBelowCourt = COURT_HEIGHT + h / 2;
+  const ink = Math.max(measureTextWidth(PAUSE_END), measureTextWidth(PAUSE_END_CONFIRM));
   return {
     x: GAME_WIDTH / 2,
     y: Math.max(minCenterFromHow, minCenterBelowCourt),
-    w: buttonWidthFor(PAUSE_END, PAUSE_END_CONFIRM),
+    w: ink + PAUSE_END_SIDE_PAD * 2,
     h,
   };
+}
+
+/** End button stays ≥ {@link PAUSE_END_SCREEN_MARGIN} from screen L/R. */
+export function pauseEndScreenMarginsOk(): boolean {
+  const end = pauseEndButton();
+  const left = end.x - end.w / 2;
+  const right = GAME_WIDTH - (end.x + end.w / 2);
+  return left >= PAUSE_END_SCREEN_MARGIN && right >= PAUSE_END_SCREEN_MARGIN;
 }
 
 export function pauseTitleTop(): number {

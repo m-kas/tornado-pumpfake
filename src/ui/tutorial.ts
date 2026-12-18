@@ -239,10 +239,12 @@ function buildButtonsBoard(scene: Phaser.Scene, parent: Phaser.GameObjects.Conta
   }
 
   y += 4;
-  const rule = pixelText(scene, GAME_WIDTH / 2, y, TUTORIAL_BOARD_BUTTONS.rule, {
+  const ruleLines = wrapPointText(TUTORIAL_BOARD_BUTTONS.rule, TUTORIAL_MAX_W);
+  const rule = pixelText(scene, GAME_WIDTH / 2, y, ruleLines.join('\n'), {
     origin: [0.5, 0],
     align: 'center',
     tint: tintFor(TEXT_PAIRS.open.fg),
+    lineSpacing: FONT_LINE_GAP,
   });
   parent.add(rule);
 }
