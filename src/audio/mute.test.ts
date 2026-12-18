@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  applyStoredMute,
-  isMuted,
-  loadMutePreference,
-  MUTE_STORAGE_KEY,
-  saveMutePreference,
-  setMuted,
-  toggleMute,
-} from './mute';
+import { SOUND_KEY } from '../storage';
+import { setMuted } from './engine';
+import { applyStoredMute, isMuted, toggleMute } from './mute';
 
 const mem = new Map<string, string>();
 
@@ -33,25 +27,20 @@ afterEach(() => {
   setMuted(false);
 });
 
-describe('mute preference', () => {
+describe('mute preference (tpf.v1.dzwiek)', () => {
   it('defaults to unmuted', () => {
-    expect(loadMutePreference()).toBe(false);
+    expect(applyStoredMute()).toBe(false);
     expect(isMuted()).toBe(false);
   });
 
-  it('persists toggle across applyStoredMute', () => {
+  it('persists toggle via storage key', () => {
     expect(toggleMute()).toBe(true);
-    expect(mem.get(MUTE_STORAGE_KEY)).toBe('1');
+    expect(mem.get(SOUND_KEY)).toBe('0');
     setMuted(false);
     expect(applyStoredMute()).toBe(true);
     expect(isMuted()).toBe(true);
 
     expect(toggleMute()).toBe(false);
-    expect(mem.get(MUTE_STORAGE_KEY)).toBe('0');
-  });
-
-  it('survives saveMutePreference round-trip', () => {
-    expect(saveMutePreference(true)).toBe(true);
-    expect(loadMutePreference()).toBe(true);
+    expect(mem.get(SOUND_KEY)).toBe('1');
   });
 });

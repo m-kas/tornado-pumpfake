@@ -1,75 +1,119 @@
 /**
  * Maps GameEvent payloads → SFX / haptics.
- * Pure mapping stays testable; side effects go through injectable play/vibrate.
+ * Every events.ts name maps to a cue or explicit silence (for tests).
  */
 
 import { GameEvent, type GameEventName } from '../logic/events';
-import { playSfx, SfxId, type SfxIdName } from './sfx';
+import { playSfx } from './engine';
+import { SfxId, type SfxIdName } from './sfx';
 import { vibrate } from './vibrate';
 
 export type ShotResolvedPayload = {
   kind?: string;
   made?: boolean;
   blocked?: boolean;
+  buzzerBeater?: boolean;
+  moneyBall?: boolean;
 };
 
 export type PossessionEndPayload = {
   reason?: string;
 };
 
+export type ShotReleasedPayload = {
+  quality?: string;
+};
+
 export type Reaction = {
-  sfx?: SfxIdName;
+  /** One or more cues; empty = explicit silence for this event. */
+  sfx: SfxIdName[];
   vibrateMs?: number;
 };
 
-/** Which cue (and optional vibrate) a game event should trigger. */
+/** Which cue(s) (and optional vibrate) a game event should trigger. */
 export function reactionFor(
   event: GameEventName,
-  payload?: ShotResolvedPayload | PossessionEndPayload | Record<string, unknown>,
-): Reaction | null {
+  payload?: ShotResolvedPayload | PossessionEndPayload | ShotReleasedPayload | Record<string, unknown>,
+): Reaction {
   switch (event) {
     case GameEvent.PossessionStart:
-      return { sfx: SfxId.Dribble };
+    case GameEvent.ShotStart:
+    case GameEvent.ShotClockLow:
+    case GameEvent.DefenderStateChanged:
+      return { sfx: [] }; // dribble/ticks/charge from anim or scene
+
     case GameEvent.Crossover:
-      return { sfx: SfxId.Crossover };
-    case GameEvent.ShotReleased:
-      return { sfx: SfxId.Shot };
+      return { sfx: [SfxId.Crossover] };
+
+    case GameEvent.FakeBitten:
+      return { sfx: [SfxId.FakeSqueak, SfxId.CrowdOoo] };
+
+    case GameEvent.MethodRead:
+      return { sfx: [SfxId.MethodBzzt] };
+
+    case GameEvent.ShotReleased: {
+      const quality = (payload as ShotReleasedPayload | undefined)?.quality;
+      const sfx: SfxIdName[] = [SfxId.Shot];
+      if (quality === 'ideal') sfx.push(SfxId.IdealDing);
+      return { sfx };
+    }
+
     case GameEvent.Blocked:
-      return { sfx: SfxId.Block, vibrateMs: 50 };
+      // Contact slap plays on block-hand frame; event only vibrates.
+      return { sfx: [], vibrateMs: 30 };
+
     case GameEvent.AnkleBreaker:
-      return { sfx: SfxId.CrowdOoo };
+      return { sfx: [SfxId.AnkleCrowd] };
+
+    case GameEvent.Turnover:
+      return { sfx: [SfxId.Whistle] };
+
     case GameEvent.LevelUp:
-      return { sfx: SfxId.LevelUp };
+      return { sfx: [SfxId.LevelFanfare] };
+
     case GameEvent.GameOver:
-      return { sfx: SfxId.GameOver };
+      return { sfx: [SfxId.GameOver] };
+
+    case GameEvent.MoneyBall:
+      return { sfx: [] }; // ka-ching on make, not on flag
+
+    case GameEvent.RecordBroken:
+      return { sfx: [SfxId.RecordFanfare] };
+
+    case GameEvent.LifeRestored:
+      return { sfx: [SfxId.LifeGain] };
+
+    case GameEvent.LifeLost:
+      return { sfx: [SfxId.LifeLost], vibrateMs: 30 };
+
     case GameEvent.PossessionEnd: {
       const reason = (payload as PossessionEndPayload | undefined)?.reason;
-      if (reason === 'clock') return { sfx: SfxId.Buzzer };
-      return null;
+      if (reason === 'clock') return { sfx: [SfxId.Buzzer] };
+      return { sfx: [] };
     }
+
     case GameEvent.ShotResolved: {
       const shot = payload as ShotResolvedPayload | undefined;
-      if (!shot) return null;
-      if (shot.blocked || shot.kind === 'block') {
-        // Block SFX already fired from GameEvent.Blocked.
-        return null;
-      }
+      if (!shot) return { sfx: [] };
+      // Rim / net / floor / block contact SFX come from flight frames.
+      if (shot.blocked || shot.kind === 'block') return { sfx: [] };
+
+      const sfx: SfxIdName[] = [];
       if (shot.made) {
-        if (shot.kind === 'swish' || shot.kind === 'layup') {
-          return { sfx: SfxId.Swish, vibrateMs: 35 };
+        if (shot.buzzerBeater) {
+          sfx.push(SfxId.Buzzer, SfxId.CrowdOoo);
         }
-        if (shot.kind === 'rim_in') {
-          return { sfx: SfxId.Rim, vibrateMs: 35 };
-        }
-        return { vibrateMs: 35 };
+        if (shot.moneyBall) sfx.push(SfxId.MoneyBall);
+        return { sfx, vibrateMs: 15 };
       }
-      if (shot.kind === 'rim_out' || shot.kind === 'bounce_out' || shot.kind === 'rim_in') {
-        return { sfx: SfxId.Rim };
-      }
-      return null;
+      return { sfx: [] };
     }
-    default:
-      return null;
+
+    default: {
+      const _exhaustive: never = event;
+      void _exhaustive;
+      return { sfx: [] };
+    }
   }
 }
 
@@ -88,10 +132,9 @@ export function applyReaction(
   event: GameEventName,
   payload?: Record<string, unknown>,
   handlers: ReactionHandlers = defaultHandlers,
-): Reaction | null {
+): Reaction {
   const reaction = reactionFor(event, payload);
-  if (!reaction) return null;
-  if (reaction.sfx) handlers.play(reaction.sfx);
+  for (const id of reaction.sfx) handlers.play(id);
   if (reaction.vibrateMs !== undefined) handlers.vibrate(reaction.vibrateMs);
   return reaction;
 }

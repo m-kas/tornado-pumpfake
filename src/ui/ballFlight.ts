@@ -35,6 +35,15 @@ export type FlightDepths = {
   underNet: number;
 };
 
+/** Visual-frame contact for audio (rim / board / net / floor / block hand). */
+export type FlightContactKind = 'rim' | 'board' | 'net' | 'floor' | 'blockHand';
+
+export type FlightContact = {
+  kind: FlightContactKind;
+  /** Floor bounce index (0 = first contact). */
+  hop?: number;
+};
+
 const DEFAULT_DEPTHS: FlightDepths = { air: 60, underNet: 7 };
 
 /**
@@ -50,6 +59,7 @@ export function playBallFlight(
   onReachHoop?: () => void,
   depths: FlightDepths = DEFAULT_DEPTHS,
   layer?: Phaser.GameObjects.Container,
+  onContact?: (contact: FlightContact) => void,
 ): FlightHandle {
   const ball = scene.add.image(ends.fromX, ends.fromY, textureKey).setDepth(depths.air);
   const shadow = scene.add.image(ends.fromX, ends.groundFromY, TEX_SHADOW).setDepth(4).setAlpha(0.9);
@@ -90,6 +100,7 @@ export function playBallFlight(
     floorY: number,
     heightPx: number,
     duration: number,
+    hop: number,
     next: () => void,
   ) => {
     const progress = { t: 0 };
@@ -110,6 +121,7 @@ export function playBallFlight(
       },
       onComplete: () => {
         if (done) return;
+        onContact?.({ kind: 'floor', hop });
         next();
       },
     });
@@ -145,6 +157,7 @@ export function playBallFlight(
         },
         onComplete: () => {
           if (done) return;
+          onContact?.({ kind: 'floor', hop: 0 });
           let i = 0;
           let x = ball.x;
           const step = () => {
@@ -153,9 +166,10 @@ export function playBallFlight(
               return;
             }
             const h = bounceHeights[i]!;
+            const hop = i + 1;
             i += 1;
             const nextX = x + sideDrift * (0.25 + i * 0.15);
-            bounceOnce(x, floorY - 2, nextX, floorY - 2, h, 140 + i * 20, () => {
+            bounceOnce(x, floorY - 2, nextX, floorY - 2, h, 140 + i * 20, hop, () => {
               x = nextX;
               step();
             });
@@ -206,6 +220,7 @@ export function playBallFlight(
         onUpdate: () => placeShadow(ball.x, 0.35, ball.y),
         onComplete: () => {
           if (done) return;
+          onContact?.({ kind: 'blockHand' });
           // Bounce sideways ~30 px away from the defender, then drop.
           const sideX = handX + away * 30;
           add({
@@ -217,7 +232,8 @@ export function playBallFlight(
             onUpdate: () => placeShadow(ball.x, 0.7, ball.y),
             onComplete: () => {
               if (done) return;
-              bounceOnce(sideX, ends.floorY - 2, sideX + away * 8, ends.floorY - 2, 6, 160, () => {
+              onContact?.({ kind: 'floor', hop: 0 });
+              bounceOnce(sideX, ends.floorY - 2, sideX + away * 8, ends.floorY - 2, 6, 160, 1, () => {
                 landAndStay(sideX + away * 8, ends.floorY);
               });
             },
@@ -238,6 +254,7 @@ export function playBallFlight(
         onComplete: () => {
           if (done) return;
           onReachHoop?.();
+          onContact?.({ kind: 'net' });
           ball.setDepth(depths.underNet);
           dropToFloorWithBounces(ends.hoopX, ends.hoopY + 4, ends.groundToY, [6, 2], 4);
         },
@@ -245,12 +262,14 @@ export function playBallFlight(
       break;
     case 'swish':
       arcToHoop(420, () => {
+        onContact?.({ kind: 'net' });
         ball.setDepth(depths.underNet);
         dropToFloorWithBounces(ends.hoopX, ends.hoopY + 4, ends.groundToY, [6, 2], 4);
       });
       break;
     case 'rim_in':
       arcToHoop(440, () => {
+        onContact?.({ kind: 'rim' });
         add({
           targets: ball,
           x: ends.hoopX + 4,
@@ -260,6 +279,7 @@ export function playBallFlight(
           onUpdate: () => placeShadow(ball.x, 1, ball.y),
           onComplete: () => {
             if (done) return;
+            onContact?.({ kind: 'net' });
             ball.setDepth(depths.underNet);
             dropToFloorWithBounces(ends.hoopX, ends.hoopY + 4, ends.groundToY, [6, 2], -3);
           },
@@ -268,6 +288,7 @@ export function playBallFlight(
       break;
     case 'rim_out':
       arcToHoop(440, () => {
+        onContact?.({ kind: 'rim' });
         add({
           targets: ball,
           x: ends.hoopX + 10,
@@ -315,7 +336,8 @@ export function playBallFlight(
             },
             onComplete: () => {
               if (done) return;
-              bounceOnce(ball.x, ends.floorY - 2, ball.x + 6, ends.floorY - 2, 6, 150, () => {
+              onContact?.({ kind: 'floor', hop: 0 });
+              bounceOnce(ball.x, ends.floorY - 2, ball.x + 6, ends.floorY - 2, 6, 150, 1, () => {
                 landAndStay(ball.x + 6, ends.floorY);
               });
             },
@@ -326,6 +348,7 @@ export function playBallFlight(
     }
     case 'bounce_out':
       arcToHoop(420, () => {
+        onContact?.({ kind: 'board' });
         add({
           targets: ball,
           x: ends.hoopX - 18,

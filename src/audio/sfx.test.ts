@@ -2,20 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { SFX, SFX_IDS, SfxId } from './sfx';
 
 describe('SFX tables', () => {
-  it('covers every Etap 7 cue', () => {
-    expect(SFX_IDS).toEqual([
-      SfxId.Dribble,
-      SfxId.Crossover,
-      SfxId.Shot,
-      SfxId.Swish,
-      SfxId.Rim,
-      SfxId.Block,
-      SfxId.Buzzer,
-      SfxId.LevelUp,
-      SfxId.GameOver,
-      SfxId.CrowdOoo,
-    ]);
-    expect(SFX_IDS).toHaveLength(10);
+  it('covers every Etap 7 expanded cue', () => {
+    expect(SFX_IDS).toContain(SfxId.Dribble);
+    expect(SFX_IDS).toContain(SfxId.IdealDing);
+    expect(SFX_IDS).toContain(SfxId.Whistle);
+    expect(SFX_IDS).toContain(SfxId.ClockTick);
+    expect(SFX_IDS).toContain(SfxId.MoneyBall);
+    expect(SFX_IDS).toContain(SfxId.UiClick);
+    expect(SFX_IDS).toHaveLength(Object.keys(SfxId).length);
   });
 
   it('stores a non-empty ZzFX parameter array per cue', () => {

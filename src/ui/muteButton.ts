@@ -3,10 +3,9 @@ import { GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { isMuted, toggleMute, unlockAudio } from '../audio/mute';
-import { pixelText, tintFor } from '../gfx/pixelText';
 
-const BTN_W = 28;
-const BTN_H = 12;
+const BTN_W = 16;
+const BTN_H = 14;
 const DEPTH = 200;
 const MARGIN = 4;
 
@@ -25,36 +24,58 @@ export function isMuteButtonHit(x: number, y: number, buttonY = 8): boolean {
   return x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h;
 }
 
-/** Top-right mute toggle. Label: SND (on) / OFF (muted). */
+/**
+ * Top-right speaker icon toggle (Menu / Select / GameOver — not Game HUD).
+ * Also binds key M when a keyboard exists.
+ */
 export function attachMuteButton(scene: Phaser.Scene, y = 8): Phaser.GameObjects.Container {
   const x = GAME_WIDTH - BTN_W / 2 - MARGIN;
+  const ink = hexToNumber(TEXT_PAIRS.hud.fg);
+  const mutedInk = hexToNumber(TEXT_PAIRS.hudMuted.fg);
   const bg = scene.add
     .rectangle(0, 0, BTN_W, BTN_H, hexToNumber(TEAM.kolory.ciemny))
     .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
     .setInteractive({ useHandCursor: true });
 
-  const label = pixelText(scene, 0, 0, muteLabel(isMuted()), {
-    origin: [0.5, 0.5],
-    tint: tintFor(TEXT_PAIRS.hud.fg),
-  });
+  const icon = scene.add.graphics();
+  const root = scene.add.container(x, y, [bg, icon]).setDepth(DEPTH).setScrollFactor(0);
 
-  const root = scene.add.container(x, y, [bg, label]).setDepth(DEPTH).setScrollFactor(0);
-
-  const refresh = () => {
-    label.setText(muteLabel(isMuted()));
-    label.setTint(tintFor(isMuted() ? TEXT_PAIRS.hudMuted.fg : TEXT_PAIRS.hud.fg));
+  const paint = () => {
+    icon.clear();
+    const color = isMuted() ? mutedInk : ink;
+    // Cone + body.
+    icon.fillStyle(color, 1);
+    icon.fillRect(-5, -2, 3, 4);
+    icon.fillTriangle(-2, -4, -2, 4, 3, 0);
+    if (isMuted()) {
+      // Slash.
+      icon.lineStyle(1, color, 1);
+      icon.lineBetween(-5, 5, 5, -5);
+    } else {
+      // Sound arcs.
+      icon.lineStyle(1, color, 1);
+      icon.strokeCircle(4, 0, 2);
+      icon.strokeCircle(4, 0, 4);
+    }
   };
-  refresh();
+  paint();
 
-  bg.on(Phaser.Input.Events.POINTER_UP, () => {
+  const onToggle = () => {
     void unlockAudio();
     toggleMute();
-    refresh();
-  });
+    paint();
+  };
+
+  bg.on(Phaser.Input.Events.POINTER_UP, onToggle);
+
+  const keyboard = scene.input.keyboard;
+  if (keyboard) {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.code === 'KeyM' && !event.repeat) onToggle();
+    };
+    keyboard.on('keydown', onKey);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => keyboard.off('keydown', onKey));
+  }
 
   return root;
-}
-
-function muteLabel(muted: boolean): string {
-  return muted ? 'OFF' : 'SND';
 }

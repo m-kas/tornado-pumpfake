@@ -1,43 +1,61 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GameEvent } from '../logic/events';
+import { GAME_EVENT_NAMES, GameEvent } from '../logic/events';
 import { applyReaction, reactionFor } from './reactions';
 import { SfxId } from './sfx';
 
 describe('reactionFor', () => {
+  it('maps every GameEvent to a reaction (cue or explicit silence)', () => {
+    for (const name of GAME_EVENT_NAMES) {
+      const reaction = reactionFor(name, {});
+      expect(reaction).toBeDefined();
+      expect(Array.isArray(reaction.sfx)).toBe(true);
+    }
+  });
+
   it('maps core actions to their cues', () => {
-    expect(reactionFor(GameEvent.PossessionStart)?.sfx).toBe(SfxId.Dribble);
-    expect(reactionFor(GameEvent.Crossover)?.sfx).toBe(SfxId.Crossover);
-    expect(reactionFor(GameEvent.ShotReleased)?.sfx).toBe(SfxId.Shot);
-    expect(reactionFor(GameEvent.Blocked)).toEqual({ sfx: SfxId.Block, vibrateMs: 50 });
-    expect(reactionFor(GameEvent.AnkleBreaker)?.sfx).toBe(SfxId.CrowdOoo);
-    expect(reactionFor(GameEvent.LevelUp)?.sfx).toBe(SfxId.LevelUp);
-    expect(reactionFor(GameEvent.GameOver)?.sfx).toBe(SfxId.GameOver);
+    expect(reactionFor(GameEvent.Crossover).sfx).toEqual([SfxId.Crossover]);
+    expect(reactionFor(GameEvent.FakeBitten).sfx).toEqual([SfxId.FakeSqueak, SfxId.CrowdOoo]);
+    expect(reactionFor(GameEvent.MethodRead).sfx).toEqual([SfxId.MethodBzzt]);
+    expect(reactionFor(GameEvent.ShotReleased, { quality: 'ideal' }).sfx).toEqual([
+      SfxId.Shot,
+      SfxId.IdealDing,
+    ]);
+    expect(reactionFor(GameEvent.Blocked)).toEqual({ sfx: [], vibrateMs: 30 });
+    expect(reactionFor(GameEvent.AnkleBreaker).sfx).toEqual([SfxId.AnkleCrowd]);
+    expect(reactionFor(GameEvent.Turnover).sfx).toEqual([SfxId.Whistle]);
+    expect(reactionFor(GameEvent.LevelUp).sfx).toEqual([SfxId.LevelFanfare]);
+    expect(reactionFor(GameEvent.GameOver).sfx).toEqual([SfxId.GameOver]);
+    expect(reactionFor(GameEvent.LifeLost)).toEqual({ sfx: [SfxId.LifeLost], vibrateMs: 30 });
+    expect(reactionFor(GameEvent.LifeRestored).sfx).toEqual([SfxId.LifeGain]);
+    expect(reactionFor(GameEvent.RecordBroken).sfx).toEqual([SfxId.RecordFanfare]);
   });
 
   it('buzzes only when the shot clock expires', () => {
-    expect(reactionFor(GameEvent.PossessionEnd, { reason: 'clock' })?.sfx).toBe(SfxId.Buzzer);
-    expect(reactionFor(GameEvent.PossessionEnd, { reason: 'make' })).toBeNull();
-    expect(reactionFor(GameEvent.ShotClockLow)).toBeNull();
+    expect(reactionFor(GameEvent.PossessionEnd, { reason: 'clock' }).sfx).toEqual([SfxId.Buzzer]);
+    expect(reactionFor(GameEvent.PossessionEnd, { reason: 'make' }).sfx).toEqual([]);
+    expect(reactionFor(GameEvent.ShotClockLow).sfx).toEqual([]);
   });
 
-  it('picks swish / rim / vibrate from shot_resolved', () => {
+  it('vibrates on make and plays money/buzzer extras; rim/net stay silent (contact frames)', () => {
     expect(reactionFor(GameEvent.ShotResolved, { kind: 'swish', made: true })).toEqual({
-      sfx: SfxId.Swish,
-      vibrateMs: 35,
+      sfx: [],
+      vibrateMs: 15,
     });
-    expect(reactionFor(GameEvent.ShotResolved, { kind: 'layup', made: true })).toEqual({
-      sfx: SfxId.Swish,
-      vibrateMs: 35,
-    });
-    expect(reactionFor(GameEvent.ShotResolved, { kind: 'rim_in', made: true })).toEqual({
-      sfx: SfxId.Rim,
-      vibrateMs: 35,
-    });
-    expect(reactionFor(GameEvent.ShotResolved, { kind: 'rim_out', made: false })?.sfx).toBe(
-      SfxId.Rim,
-    );
-    expect(reactionFor(GameEvent.ShotResolved, { kind: 'block', made: false, blocked: true })).toBeNull();
-    expect(reactionFor(GameEvent.ShotResolved, { kind: 'airball', made: false })).toBeNull();
+    expect(
+      reactionFor(GameEvent.ShotResolved, {
+        kind: 'swish',
+        made: true,
+        moneyBall: true,
+        buzzerBeater: true,
+      }).sfx,
+    ).toEqual([SfxId.Buzzer, SfxId.CrowdOoo, SfxId.MoneyBall]);
+    expect(reactionFor(GameEvent.ShotResolved, { kind: 'rim_out', made: false }).sfx).toEqual([]);
+    expect(reactionFor(GameEvent.ShotResolved, { kind: 'block', blocked: true }).sfx).toEqual([]);
+  });
+
+  it('keeps possession start / shot start silent (no charge sound)', () => {
+    expect(reactionFor(GameEvent.PossessionStart).sfx).toEqual([]);
+    expect(reactionFor(GameEvent.ShotStart).sfx).toEqual([]);
   });
 });
 
@@ -45,8 +63,8 @@ describe('applyReaction', () => {
   it('plays and vibrates through injected handlers', () => {
     const play = vi.fn();
     const vibrate = vi.fn();
-    applyReaction(GameEvent.Blocked, {}, { play, vibrate });
-    expect(play).toHaveBeenCalledWith(SfxId.Block);
-    expect(vibrate).toHaveBeenCalledWith(50);
+    applyReaction(GameEvent.LifeLost, {}, { play, vibrate });
+    expect(play).toHaveBeenCalledWith(SfxId.LifeLost);
+    expect(vibrate).toHaveBeenCalledWith(30);
   });
 });

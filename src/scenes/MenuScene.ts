@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { unlockAudio } from '../audio/mute';
+import { resumeAudioIfNeeded } from '../audio/engine';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
@@ -58,7 +59,7 @@ export class MenuScene extends Phaser.Scene {
 
     // Any MENU touch unlocks AudioContext; mute-button hits stay on this scene.
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
-      void unlockAudio();
+      void unlockAudio().then(() => resumeAudioIfNeeded());
       if (isMuteButtonHit(pointer.x, pointer.y)) return;
       this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
       start();

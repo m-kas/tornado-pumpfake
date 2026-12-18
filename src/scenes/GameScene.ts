@@ -41,12 +41,20 @@ import {
   updatePlayerRecord,
   wouldBeatHighScore,
 } from '../storage';
-import { playBallFlight } from '../ui/ballFlight';
+import { emitAudioContact } from '../audio/bus';
+import { AudioContact } from '../audio/contact';
+import {
+  playSfx,
+  prefersReducedMotion,
+  setDribbleGate,
+  setPitchScale,
+} from '../audio/engine';
+import { SfxId } from '../audio/sfx';
+import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
 import { createActionButtons } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
-import { attachMuteButton } from '../ui/muteButton';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
@@ -103,6 +111,9 @@ export class GameScene extends Phaser.Scene {
   private restartDimAt = 0;
   /** Hide level-1 tip from shootStart until the next possession (Etap 6d §5). */
   private tipSuppressed = false;
+  /** Whole-second clock tick while in the last 3 s. */
+  private lastClockTickSec = -1;
+  private crowdBoostUntil = 0;
 
   private playerId = '';
   private flight?: { cancel: () => void; clear: () => void };
@@ -171,8 +182,12 @@ export class GameScene extends Phaser.Scene {
     this.meter = new ShotMeter(this);
     const buttons = createActionButtons(this);
     this.inputController = new GameInput(this, buttons, (event, realMs) => this.onInput(event, realMs));
-    // Just under the HUD band so it clears score/clock.
-    attachMuteButton(this, HUD_BAND_H + 8);
+    this.actors?.setDribbleContactHandler(() => {
+      emitAudioContact(this.game, { kind: AudioContact.Dribble });
+    });
+    setDribbleGate(false);
+    setPitchScale(1);
+    this.lastClockTickSec = -1;
 
     this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
       tint: tintFor(TEXT_PAIRS.open.fg),
@@ -303,6 +318,8 @@ export class GameScene extends Phaser.Scene {
     this.debugHud?.update(this);
     this.refreshHud(snap);
     this.reportLabelOverlaps(snap);
+    this.maybeClockTick(snap);
+    this.refreshCrowdBoost(realNow);
 
     if (snap.gameOver && !this.ended) {
       this.goGameOver();
@@ -332,6 +349,7 @@ export class GameScene extends Phaser.Scene {
           this.flight = undefined;
           this.clearLevelBanner();
           this.tipSuppressed = false;
+          setDribbleGate(false);
           this.actors?.placeOpening(ev.side);
           this.actors?.setMoney(ev.moneyBall);
           this.meter?.hide();
@@ -398,6 +416,8 @@ export class GameScene extends Phaser.Scene {
               texture,
               () => this.onBallAtRim(ev.kind),
               { air: 60, underNet: 59 },
+              this.arena?.root,
+              (contact) => this.onFlightContact(contact),
             );
           };
           // Ideal release: visual freeze with ball in hand, then the arc.
@@ -445,6 +465,10 @@ export class GameScene extends Phaser.Scene {
               // Keep handle so possession_start can clear the landed ball.
             },
             texture,
+            undefined,
+            { air: 60, underNet: 59 },
+            this.arena?.root,
+            (contact) => this.onFlightContact(contact),
           );
           this.game.events.emit(GameEvent.Blocked, ev);
           break;
@@ -468,10 +492,14 @@ export class GameScene extends Phaser.Scene {
               this.actors?.landAfterLayup();
             }
           }
+          if (ev.made && (ev.kind === 'swish' || ev.kind === 'layup')) {
+            this.boostCrowd();
+          }
           this.game.events.emit(GameEvent.ShotResolved, ev);
           break;
         case 'possession_end':
           // Dim moves to the end of restart (Etap 6c §2) — no flash on the make.
+          setDribbleGate(true);
           this.armRestartDim();
           this.game.events.emit(GameEvent.PossessionEnd, ev);
           break;
@@ -497,6 +525,7 @@ export class GameScene extends Phaser.Scene {
         case 'ankle_breaker':
           this.triggerAnkleBreaker();
           this.actors?.triggerFall();
+          this.boostCrowd();
           this.game.events.emit(GameEvent.AnkleBreaker, ev);
           break;
         case 'turnover':
@@ -571,6 +600,7 @@ export class GameScene extends Phaser.Scene {
             .setDepth(80);
           this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
+          setDribbleGate(true);
           this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
         }
@@ -583,6 +613,7 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.LifeLost, ev);
           break;
         case 'record_broken':
+          this.boostCrowd();
           this.game.events.emit(GameEvent.RecordBroken, ev);
           break;
         case 'defender_changed':
@@ -682,11 +713,14 @@ export class GameScene extends Phaser.Scene {
       texture,
       () => this.onBallAtRim('swish'),
       { air: 60, underNet: 59 },
+      this.arena?.root,
+      (contact) => this.onFlightContact(contact),
     );
   }
 
   private dismissLevelBanner(): void {
     if (this.ended || this.run.snapshot().phase !== 'banner') return;
+    playSfx(SfxId.BannerClick);
     const now = this.gameClock.now(this.time.now);
     this.applyEvents(this.run.dismissBanner(now));
     this.clearLevelBanner();
@@ -738,6 +772,8 @@ export class GameScene extends Phaser.Scene {
   private goGameOver(): void {
     if (this.ended) return;
     this.ended = true;
+    setDribbleGate(true);
+    setPitchScale(1);
     this.restartDimAt = 0;
     if (this.dimOverlay) {
       this.tweens.killTweensOf(this.dimOverlay);
@@ -814,6 +850,7 @@ export class GameScene extends Phaser.Scene {
     this.gameClock.setTimeScale(CONFIG.ankleBreakerTimeScale);
     this.tweens.timeScale = CONFIG.ankleBreakerTimeScale;
     this.anims.globalTimeScale = CONFIG.ankleBreakerTimeScale;
+    setPitchScale(0.7);
     this.slowMoUntilReal = this.time.now + CONFIG.ankleBreakerSlowMoMs;
   }
 
@@ -822,6 +859,50 @@ export class GameScene extends Phaser.Scene {
     this.gameClock.setTimeScale(1);
     this.tweens.timeScale = 1;
     this.anims.globalTimeScale = 1;
+    setPitchScale(1);
+  }
+
+  private onFlightContact(contact: FlightContact): void {
+    const map: Record<FlightContact['kind'], (typeof AudioContact)[keyof typeof AudioContact]> = {
+      rim: AudioContact.Rim,
+      board: AudioContact.Board,
+      net: AudioContact.Net,
+      floor: AudioContact.Floor,
+      blockHand: AudioContact.BlockHand,
+    };
+    emitAudioContact(this.game, { kind: map[contact.kind], hop: contact.hop });
+  }
+
+  /** Faster crowd bob for ~1 s after SWISH / ankle / record. */
+  private boostCrowd(): void {
+    if (prefersReducedMotion()) return;
+    const crowd = this.arena?.crowd;
+    if (!crowd) return;
+    this.crowdBoostUntil = this.time.now + 1000;
+    if (this.anims.exists('crowd-bob')) {
+      crowd.anims.play('crowd-bob');
+      crowd.anims.timeScale = 4;
+    }
+  }
+
+  private refreshCrowdBoost(realNow: number): void {
+    if (this.crowdBoostUntil <= 0) return;
+    if (realNow < this.crowdBoostUntil) return;
+    this.crowdBoostUntil = 0;
+    if (this.arena?.crowd.anims) this.arena.crowd.anims.timeScale = 1;
+  }
+
+  /** Tick once per whole second in the last 3 s of the action clock. */
+  private maybeClockTick(snap: RunSnapshot): void {
+    if (snap.phase === 'banner' || snap.phase === 'restart' || snap.phase === 'game_over') return;
+    if (snap.clockMs <= 0 || snap.clockMs > CONFIG.clockLowMs) {
+      this.lastClockTickSec = -1;
+      return;
+    }
+    const sec = Math.ceil(snap.clockMs / 1000);
+    if (sec === this.lastClockTickSec) return;
+    this.lastClockTickSec = sec;
+    playSfx(SfxId.ClockTick);
   }
 
   private showQuality(message: string): void {
@@ -955,6 +1036,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Shake only the court layer — HUD and buttons stay still. */
   private shakeCourt(): void {
+    if (prefersReducedMotion()) return;
     const root = this.arena?.root;
     if (!root) return;
     this.tweens.killTweensOf(root);

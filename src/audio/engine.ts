@@ -1,0 +1,185 @@
+/**
+ * ZzFX playback with pre-built buffers, mix limits, mute and document-hidden gating.
+ */
+
+import { SFX, SFX_IDS, type SfxIdName, SfxId } from './sfx';
+
+type ZzfxApi = {
+  ZZFX: {
+    volume: number;
+    sampleRate: number;
+    audioContext: AudioContext;
+    buildSamples(...parameters: (number | undefined)[]): Float32Array;
+    playSamples(
+      sampleChannels: Float32Array[],
+      volumeScale?: number,
+      rate?: number,
+      pan?: number,
+      loop?: boolean,
+    ): AudioBufferSourceNode;
+  };
+};
+
+const MAX_CONCURRENT = 6;
+const DEBOUNCE_MS = 60;
+/** Dribble stays the quietest cue in the mix. */
+const DRIBBLE_VOLUME = 0.55;
+const MASTER_VOLUME = 1;
+
+let api: ZzfxApi | null = null;
+let unlocked = false;
+let muted = false;
+/** When true, dribble / floor tups are suppressed (restart / banner / game over). */
+let dribbleGate = false;
+/** Ankle slow-mo: playbackRate multiplier. */
+let pitchScale = 1;
+const buffers = new Map<SfxIdName, Float32Array>();
+const lastPlayedAt = new Map<SfxIdName, number>();
+const activeSources = new Set<AudioBufferSourceNode>();
+
+export function isAudioUnlocked(): boolean {
+  return unlocked;
+}
+
+export function isMuted(): boolean {
+  return muted;
+}
+
+export function setMuted(next: boolean): void {
+  muted = next;
+}
+
+export function setDribbleGate(closed: boolean): void {
+  dribbleGate = closed;
+}
+
+export function setPitchScale(scale: number): void {
+  pitchScale = scale;
+}
+
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function documentHidden(): boolean {
+  return typeof document !== 'undefined' && document.hidden;
+}
+
+async function loadApi(): Promise<ZzfxApi | null> {
+  if (typeof window === 'undefined') return null;
+  if (!api) api = (await import('zzfx')) as ZzfxApi;
+  return api;
+}
+
+function pregenerate(mod: ZzfxApi): void {
+  for (const id of SFX_IDS) {
+    if (buffers.has(id)) continue;
+    try {
+      // Freeze randomness so buffers are stable after unlock.
+      const params = [...SFX[id]];
+      if (params.length > 1) params[1] = 0;
+      buffers.set(id, mod.ZZFX.buildSamples(...params));
+    } catch {
+      // Leave missing — playSfx will no-op for that id.
+    }
+  }
+}
+
+/** Resume / create AudioContext after a user gesture; build all buffers once. */
+export async function unlockAudio(): Promise<void> {
+  const mod = await loadApi();
+  if (!mod) return;
+  const ctx = mod.ZZFX.audioContext;
+  if (ctx.state === 'suspended') {
+    try {
+      await ctx.resume();
+    } catch {
+      // Next gesture retries.
+    }
+  }
+  unlocked = true;
+  pregenerate(mod);
+}
+
+/** Best-effort resume after the browser suspends audio (background / call). */
+export async function resumeAudioIfNeeded(): Promise<void> {
+  if (!unlocked) return;
+  const mod = await loadApi();
+  if (!mod) return;
+  if (mod.ZZFX.audioContext.state === 'suspended') {
+    try {
+      await mod.ZZFX.audioContext.resume();
+    } catch {
+      // Ignore.
+    }
+  }
+}
+
+function pruneActive(): void {
+  for (const source of [...activeSources]) {
+    try {
+      // ended is set when playback finishes.
+      if ((source as AudioBufferSourceNode & { playbackState?: string }).playbackState === 'finished') {
+        activeSources.delete(source);
+      }
+    } catch {
+      activeSources.delete(source);
+    }
+  }
+  // Drop oldest if still over cap.
+  while (activeSources.size >= MAX_CONCURRENT) {
+    const oldest = activeSources.values().next().value;
+    if (!oldest) break;
+    try {
+      oldest.stop();
+    } catch {
+      // Already stopped.
+    }
+    activeSources.delete(oldest);
+  }
+}
+
+export type PlaySfxOptions = {
+  /** Extra gain (0–1+). Floor bounces fade with hop index. */
+  volumeScale?: number;
+};
+
+/** Play a named cue from a pre-built buffer when unlocked and not muted. */
+export function playSfx(id: SfxIdName, options: PlaySfxOptions = {}): void {
+  if (!unlocked || muted || typeof window === 'undefined') return;
+  if (documentHidden()) return;
+  if (dribbleGate && (id === SfxId.Dribble || id === SfxId.FloorBounce)) return;
+
+  const now = performance.now();
+  const last = lastPlayedAt.get(id) ?? 0;
+  if (now - last < DEBOUNCE_MS) return;
+  lastPlayedAt.set(id, now);
+
+  const samples = buffers.get(id);
+  if (!samples || !api) {
+    // Lazy path: unlock may still be building.
+    void unlockAudio().then(() => {
+      if (buffers.has(id)) playSfx(id, options);
+    });
+    return;
+  }
+
+  pruneActive();
+  let volumeScale = (options.volumeScale ?? 1) * MASTER_VOLUME;
+  if (id === SfxId.Dribble) volumeScale *= DRIBBLE_VOLUME;
+
+  try {
+    const source = api.ZZFX.playSamples([samples], volumeScale, pitchScale);
+    activeSources.add(source);
+    source.onended = () => {
+      activeSources.delete(source);
+    };
+  } catch {
+    // Autoplay / decode failures must not break gameplay.
+  }
+}

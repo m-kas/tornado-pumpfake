@@ -1,6 +1,9 @@
 /** Short haptic pulse when the browser exposes `navigator.vibrate`. */
 
-export function vibrate(pattern: number | number[] = 40): void {
+import { isMuted } from './engine';
+
+export function vibrate(pattern: number | number[] = 15): void {
+  if (isMuted()) return;
   if (typeof navigator === 'undefined') return;
   const vibrateFn = navigator.vibrate?.bind(navigator);
   if (!vibrateFn) return;

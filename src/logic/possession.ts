@@ -105,6 +105,9 @@ export type RunEvent =
       blocked: boolean;
       contested?: boolean;
       defenderId: string | null;
+      /** Exposed for audio/FX — not a balance input. */
+      buzzerBeater?: boolean;
+      moneyBall?: boolean;
     }
   | { type: 'possession_end'; reason: PossessionEndReason }
   | { type: 'shot_clock_low' }
@@ -523,6 +526,8 @@ export function createRun(opts: CreateRunOptions): Run {
         points: gained,
         blocked: false,
         defenderId: id,
+        buzzerBeater: isBuzzerBeater(clockAtRelease),
+        moneyBall,
       });
       push({
         type: 'result',
@@ -597,6 +602,8 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: false,
         contested: pending.contested,
         defenderId: id,
+        buzzerBeater: isBuzzerBeater(pending.clockAtStart),
+        moneyBall,
       });
       const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
       push({

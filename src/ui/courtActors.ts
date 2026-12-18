@@ -95,6 +95,9 @@ export class CourtActors {
   /** Peak jump height for the W_POWIETRZU parabola (px). */
   private static readonly AIR_JUMP_PX = 12;
   private static readonly LAND_SQUAT_MS = 80;
+  /** Last dribble frame index — emit floor tup when it flips. */
+  private lastDribbleFrame = -1;
+  private onDribbleContact: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
@@ -471,10 +474,16 @@ export class CourtActors {
       const frame =
         Math.floor(now / 80) % 2 === 0 ? ATK.dribbleA : ATK.dribbleB;
       this.setPlayerFrame(frame);
+      this.noteDribbleFrame(frame);
     } else if (next === 'layup') {
       this.setPlayerFrame(ATK.layupB);
     } else {
       this.playPlayer(next === 'crossover' ? 'crossover' : 'dribble', changed);
+      if (next === 'dribble') {
+        this.noteDribbleFrame(Number(this.player.frame.name));
+      } else {
+        this.lastDribbleFrame = -1;
+      }
     }
   }
 
@@ -526,6 +535,20 @@ export class CourtActors {
   private setPlayerFrame(frame: number): void {
     if (this.player.anims.isPlaying) this.player.anims.stop();
     if (Number(this.player.frame.name) !== frame) this.player.setFrame(frame);
+  }
+
+  /** Optional callback for quiet dribble “tup” on the ball-down frame. */
+  setDribbleContactHandler(handler: (() => void) | null): void {
+    this.onDribbleContact = handler;
+  }
+
+  private noteDribbleFrame(frame: number): void {
+    if (frame !== ATK.dribbleA && frame !== ATK.dribbleB) return;
+    if (frame === this.lastDribbleFrame) return;
+    const prev = this.lastDribbleFrame;
+    this.lastDribbleFrame = frame;
+    // Fire on the down beat (A) after we have seen a prior frame.
+    if (prev >= 0 && frame === ATK.dribbleA) this.onDribbleContact?.();
   }
 
   private playPlayer(pose: 'dribble' | 'crossover' | 'fake', force = false): void {

@@ -13,6 +13,7 @@ import { HUD_BAND_H } from './hud';
 
 export type Arena = {
   root: Phaser.GameObjects.Container;
+  crowd: Phaser.GameObjects.Sprite;
   net: Phaser.GameObjects.Sprite;
   /** Front net lip above the flying ball when it drops through the rim. */
   netFront: Phaser.GameObjects.Sprite;
@@ -63,5 +64,5 @@ export function drawArena(scene: Phaser.Scene): Arena {
     // Keep in sync visually when the back net shakes — play the same key.
   }
 
-  return { root, net, netFront };
+  return { root, crowd, net, netFront };
 }

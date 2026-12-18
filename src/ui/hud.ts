@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { prefersReducedMotion } from '../audio/engine';
 import { CONFIG, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
@@ -24,6 +25,8 @@ export const HUD_BAND_H = 20;
 /** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6). */
 export const MONEY_BADGE = { w: 59, h: 9, x: 90, top: 11 } as const;
 
+const SCORE_COUNT_MS = 300;
+
 /** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {
   private readonly scene: Phaser.Scene;
@@ -41,6 +44,9 @@ export class Hud {
   private lastStreak = 0;
   /** Heart indices mid life-lost blink / life-restored pop. */
   private readonly busyHearts = new Set<number>();
+  /** Displayed score during count-up. */
+  private displayScore = 0;
+  private scoreTween: { value: number } = { value: 0 };
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -79,7 +85,7 @@ export class Hud {
   }
 
   update(state: HudState): void {
-    this.scoreText.setText(`PKT ${state.score}`);
+    this.tweenScoreTo(state.score);
     this.hearts.forEach((heart, index) => {
       if (this.busyHearts.has(index)) return;
       heart.setTexture(index < state.lives ? TEX_HEART : TEX_HEART_EMPTY);
@@ -95,7 +101,7 @@ export class Hud {
       this.moneyLabel.setScale(1);
     }
 
-    if (shouldPulseStreak(this.lastStreak, state.streak)) {
+    if (shouldPulseStreak(this.lastStreak, state.streak) && !prefersReducedMotion()) {
       this.pulseStreak();
     }
     this.lastStreak = state.streak;
@@ -104,7 +110,7 @@ export class Hud {
     this.clockText.setText(secs.toFixed(1));
     this.clockText.setTint(tintFor(state.clockLow ? TEAM.kolory.akcent : TEXT_PAIRS.hud.fg));
 
-    if (state.clockLow && !this.pulsing) {
+    if (state.clockLow && !this.pulsing && !prefersReducedMotion()) {
       this.pulsing = true;
       this.clockText.scene.tweens.add({
         targets: this.clockText,
@@ -113,11 +119,42 @@ export class Hud {
         yoyo: true,
         repeat: -1,
       });
-    } else if (!state.clockLow && this.pulsing) {
+    } else if ((!state.clockLow || prefersReducedMotion()) && this.pulsing) {
       this.pulsing = false;
       this.clockText.scene.tweens.killTweensOf(this.clockText);
       this.clockText.setAlpha(1);
     }
+  }
+
+  /** Count PKT up (or snap down) over ~300 ms. */
+  private tweenScoreTo(target: number): void {
+    if (target === this.displayScore) {
+      this.scoreText.setText(`PKT ${this.displayScore}`);
+      return;
+    }
+    if (target < this.displayScore) {
+      this.scene.tweens.killTweensOf(this.scoreTween);
+      this.displayScore = target;
+      this.scoreTween.value = target;
+      this.scoreText.setText(`PKT ${target}`);
+      return;
+    }
+    this.scene.tweens.killTweensOf(this.scoreTween);
+    this.scoreTween.value = this.displayScore;
+    this.scene.tweens.add({
+      targets: this.scoreTween,
+      value: target,
+      duration: SCORE_COUNT_MS,
+      ease: 'Linear',
+      onUpdate: () => {
+        this.displayScore = Math.round(this.scoreTween.value);
+        this.scoreText.setText(`PKT ${this.displayScore}`);
+      },
+      onComplete: () => {
+        this.displayScore = target;
+        this.scoreText.setText(`PKT ${target}`);
+      },
+    });
   }
 
   /** Brief scale pop when the streak hits an x2 / x3 threshold. */

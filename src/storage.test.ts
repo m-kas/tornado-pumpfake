@@ -5,9 +5,12 @@ import {
   getPlayerRecord,
   loadRecords,
   loadSelectedPlayerId,
+  loadSoundMuted,
   resolveSelectedPlayerId,
   saveRecords,
   saveSelectedPlayerId,
+  saveSoundMuted,
+  SOUND_KEY,
   updatePlayerRecord,
   wouldBeatHighScore,
 } from './storage';
@@ -95,5 +98,15 @@ describe('storage records', () => {
     expect(getDeviceHighScore('classic')).toBe(80);
     saveSelectedPlayerId('maksymilian-c99');
     expect(loadSelectedPlayerId(['leon-k7', 'maksymilian-c99'])).toBe('maksymilian-c99');
+  });
+
+  it('stores sound mute under tpf.v1.dzwiek (1=on, 0=muted)', () => {
+    expect(loadSoundMuted()).toBe(false);
+    expect(saveSoundMuted(true)).toBe(true);
+    expect(mem.get(SOUND_KEY)).toBe('0');
+    expect(loadSoundMuted()).toBe(true);
+    saveSoundMuted(false);
+    expect(mem.get(SOUND_KEY)).toBe('1');
+    expect(loadSoundMuted()).toBe(false);
   });
 });
