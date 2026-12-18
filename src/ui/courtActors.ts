@@ -88,6 +88,13 @@ export class CourtActors {
   private driveTo = { x: 0, y: 0 };
   private fallen = false;
   private dust: Phaser.GameObjects.Rectangle[] = [];
+  /** Defender was in W_POWIETRZU last sync — used to start the land squat. */
+  private defenderWasAir = false;
+  /** Hold a one-frame squat after the air arc lands (Etap 6d §3). */
+  private defenderLandSquatUntil = 0;
+  /** Peak jump height for the W_POWIETRZU parabola (px). */
+  private static readonly AIR_JUMP_PX = 12;
+  private static readonly LAND_SQUAT_MS = 80;
 
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
@@ -132,6 +139,8 @@ export class CourtActors {
     this.blockJump = false;
     this.fallen = false;
     this.clearDust();
+    this.defenderWasAir = false;
+    this.defenderLandSquatUntil = 0;
     this.pose = 'dribble';
     this.fakeUntil = 0;
     this.fakeStartedAt = 0;
@@ -159,6 +168,8 @@ export class CourtActors {
     this.defenderShadow.setVisible(true);
     this.fallen = false;
     this.blockJump = false;
+    this.defenderWasAir = false;
+    this.defenderLandSquatUntil = 0;
     this.clearDust();
     this.defenderGroundY = COURT.defenderFeetY;
     this.defender.setPosition(sideX(side), COURT.defenderFeetY);
@@ -256,6 +267,43 @@ export class CourtActors {
         this.blockJump = false;
       },
     });
+  }
+
+  /**
+   * After a lay-up release: feet on the floor, land frame, stay until tip-off
+   * freezes the pose (Etap 6d §1).
+   */
+  landAfterLayup(): void {
+    this.driveKind = null;
+    this.scene.tweens.killTweensOf(this.player);
+    this.pose = 'land';
+    this.shotLandUntil = Number.POSITIVE_INFINITY;
+    this.wasInFlight = false;
+    this.holdShotBall = false;
+    this.showBall = false;
+    this.player.setY(this.playerGroundY);
+    this.setPlayerFrame(ATK.land);
+    this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
+  }
+
+  /**
+   * After a block: drop arms to the idle dribble pose within the same beat
+   * (Etap 6d §2 — land or rest frame).
+   */
+  dropArmsAfterBlock(): void {
+    this.driveKind = null;
+    this.scene.tweens.killTweensOf(this.player);
+    this.pose = 'dribble';
+    this.shotLandUntil = 0;
+    this.wasInFlight = false;
+    this.holdShotBall = false;
+    this.showBall = false;
+    this.playerGroundY = COURT.playerFeetY;
+    this.player.setY(this.playerGroundY);
+    this.playPlayer('dribble', true);
+    this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
   }
 
   /** Ankle-breaker fall pose + dust puff. */
@@ -500,8 +548,25 @@ export class CourtActors {
     if (this.fallen) {
       feet = COURT.fallenFeetY + 4;
       this.defenderGroundY = feet;
+      this.defenderWasAir = false;
+      this.defenderLandSquatUntil = 0;
     } else if (snap.defender.state === 'W_POWIETRZU') {
-      feet = COURT.airFeetY;
+      // Arc h = 12·4t(1−t); no flat hang at airFeetY (Etap 6d §3).
+      const airMs = Math.max(1, snap.profile?.airMs ?? 700);
+      const startAt = snap.defender.stateEndsAt - airMs;
+      const t = Math.min(1, Math.max(0, (now - startAt) / airMs));
+      const lift = CourtActors.AIR_JUMP_PX * 4 * t * (1 - t);
+      feet = this.defenderGroundY - lift;
+      this.defenderWasAir = true;
+    } else {
+      if (this.defenderWasAir) {
+        this.defenderLandSquatUntil = now + CourtActors.LAND_SQUAT_MS;
+        this.defenderWasAir = false;
+      }
+      if (now < this.defenderLandSquatUntil) {
+        // One squat frame: feet planted, body 1 px into the floor.
+        feet = this.defenderGroundY + 1;
+      }
     }
     // ZACHWIANY stays on his feet (stagger) until ankle fall triggers.
 
@@ -551,6 +616,7 @@ export class CourtActors {
   private defenderAnim(snap: RunSnapshot, now: number): string {
     if (this.fallen) return 'fall';
     if (this.blockJump) return 'block';
+    if (now < this.defenderLandSquatUntil) return 'ready';
     const state: DefenderStateName = snap.defender.state;
     if (state === 'PRZESUWA_SIE') return now >= snap.defender.slideStartsAt ? 'slide' : 'ready';
     if (state === 'W_POWIETRZU') return 'jump';

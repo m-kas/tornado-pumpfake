@@ -3,12 +3,15 @@ import { ATK, ballInHand } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import {
   ballRect,
+  LABEL_BANDS_Y,
   meterRect,
   openCenterY,
   openClearsFakeBalls,
+  pickLabelCenterY,
   plateSize,
   rectsOverlap,
   resultHoldMs,
+  type Rect,
 } from './labelLayout';
 
 describe('labelLayout', () => {
@@ -44,5 +47,28 @@ describe('labelLayout', () => {
   it('holds multi-line results longer than single-line ones', () => {
     expect(resultHoldMs('BLOCKED!')).toBe(800);
     expect(resultHoldMs('BLOCKED!\nrzut bez OPEN')).toBe(1100);
+  });
+
+  it('picks the first court-label band that clears actors and the ball', () => {
+    expect(LABEL_BANDS_Y).toEqual([96, 140, 34]);
+    const plate = plateSize('FAUL W ATAKU\nobrońca stał przed tobą');
+    // Empty court → mid band.
+    expect(pickLabelCenterY(plate, [])).toBe(96);
+
+    const midBlock: Rect = { x: 60, y: 80, w: 60, h: 40 };
+    expect(pickLabelCenterY(plate, [midBlock])).toBe(140);
+
+    const midAndLow: Rect[] = [
+      { x: 60, y: 80, w: 60, h: 40 },
+      { x: 50, y: 120, w: 80, h: 50 },
+    ];
+    expect(pickLabelCenterY(plate, midAndLow)).toBe(34);
+
+    // All bands blocked → fall back to the first (mid).
+    const allBlocked: Rect[] = [
+      ...midAndLow,
+      { x: 40, y: 20, w: 100, h: 40 },
+    ];
+    expect(pickLabelCenterY(plate, allBlocked)).toBe(96);
   });
 });

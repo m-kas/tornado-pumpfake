@@ -3,6 +3,7 @@
  * No Phaser — shared by GameScene placement and unit tests.
  */
 
+import { GAME_WIDTH } from '../config';
 import { ATK, ballInHand } from '../gfx/actors';
 import { GLYPH_W } from '../gfx/fontGlyphs';
 
@@ -92,6 +93,31 @@ export function openClearsFakeBalls(playerY: number, gap = 2): boolean {
 
 /** Result plate Y band after a lay-up (attacker under the hoop). */
 export const RESULT_LAYUP_Y = 140;
+
+/**
+ * Court-label centre Y candidates (Etap 6d §6): mid court, low wing, above rim.
+ * Pick the first band whose plate does not hit attacker / defender / ball.
+ */
+export const LABEL_BANDS_Y = [96, 140, 34] as const;
+
+/** First band whose centred plate misses every obstacle; falls back to mid. */
+export function pickLabelCenterY(
+  plate: { w: number; h: number },
+  obstacles: readonly Rect[],
+  centerX = GAME_WIDTH / 2,
+  bands: readonly number[] = LABEL_BANDS_Y,
+): number {
+  for (const cy of bands) {
+    const rect: Rect = {
+      x: centerX - plate.w / 2,
+      y: cy - plate.h / 2,
+      w: plate.w,
+      h: plate.h,
+    };
+    if (!obstacles.some((o) => rectsOverlap(rect, o))) return cy;
+  }
+  return bands[0] ?? 96;
+}
 
 /** Hold times for arcade result / quality plates (Etap 6c §8). */
 export function resultHoldMs(text: string): number {
