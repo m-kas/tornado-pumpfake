@@ -5,7 +5,7 @@ import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SPARK } from '../gfx/install';
-import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
+import { PixelPlate, tintFor } from '../gfx/pixelText';
 import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
@@ -67,6 +67,7 @@ import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
 import { ShotMeter } from '../ui/shotMeter';
 import { createTutorialOverlay, type TutorialOverlay } from '../ui/tutorial';
+import { VsCard } from '../ui/vsCard';
 import { setSfxEffectsEnabled } from '../audio/bus';
 import {
   DEMO_FPS_MIN,
@@ -79,13 +80,10 @@ import {
 } from '../logic/demoMode';
 import { gameLedText, LED_FLASH } from '../logic/ledBoardText';
 import { DemoDriver } from '../ui/demoDriver';
+import { vsRivalryLine } from '../logic/vsRival';
 
 /** Court labels sit under the flying ball (ball ≈ 60). */
 const LABEL_DEPTH = 40;
-
-/** Level banner stays under the HUD and above y 90 (Etap 6d §4). */
-const BANNER_MIN_TOP = 20;
-const BANNER_MAX_BOTTOM = 90;
 
 /** Level-1 tip plate: ~106 px wide, two lines (Etap 6d §5). */
 const TIP_MAX_WIDTH = 106;
@@ -122,8 +120,9 @@ export class GameScene extends Phaser.Scene {
   private tipText?: PixelPlate;
   private qualityText?: PixelPlate;
   private resultText?: PixelPlate;
-  private bannerRoot?: Phaser.GameObjects.Container;
-  /** DOM time origin, same clock as pointer.downTime. 0 = no banner. */
+  /** Level-up VS card (Etap 8d); replaces the old text level banner. */
+  private vsCard?: VsCard;
+  /** DOM time origin, same clock as pointer.downTime. 0 = no card. */
   private bannerShownAt = 0;
   private bannerDismissHint?: Phaser.GameObjects.BitmapText;
   private dimOverlay?: Phaser.GameObjects.Rectangle;
@@ -432,6 +431,11 @@ export class GameScene extends Phaser.Scene {
         if (!this.tutorial.isSkipHit(pointer.x, pointer.y)) this.tutorial.advance();
         return;
       }
+      // First tap during the VS intro only finishes the animation.
+      if (this.vsCard?.isAnimating()) {
+        this.vsCard.skipAnimation();
+        return;
+      }
       const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
       if (!bannerTapCanDismiss(this.bannerShownAt, pointer.downTime, upAt)) return;
       this.dismissLevelBanner();
@@ -441,6 +445,11 @@ export class GameScene extends Phaser.Scene {
       if (this.tutorial) {
         if (event.repeat) return;
         this.tutorial.advance();
+        return;
+      }
+      if (event.repeat) return;
+      if (this.vsCard?.isAnimating()) {
+        this.vsCard.skipAnimation();
         return;
       }
       if (!bannerKeyCanDismiss(this.bannerShownAt, event.timeStamp, event.repeat)) return;
@@ -505,14 +514,14 @@ export class GameScene extends Phaser.Scene {
       }
       if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
       this.bannerShownAt = 0;
-      this.bannerRoot = undefined;
+      this.vsCard = undefined;
       this.bannerDismissHint = undefined;
       this.userPaused = false;
     });
 
     // Apply the t=0 possession_start from createRun.
     this.applyEvents(this.run.advance(0));
-    // Demo starts at level 4–6 — skip the level banner so the attract loop runs.
+    // Demo starts at level 4–6 — skip VS cards so the attract loop runs.
     if (this.pres.demo && this.run.snapshot().phase === 'banner') {
       this.applyEvents(this.run.dismissBanner(0));
     }
@@ -865,6 +874,7 @@ export class GameScene extends Phaser.Scene {
           if (this.pres.labels) this.showSignal(ev.text);
           break;
         case 'level_banner': {
+          // Attract demo never shows VS cards (same as old level banners).
           if (this.pres.demo) break;
           this.clearLevelBanner();
           const snap = this.run.snapshot();
@@ -877,55 +887,22 @@ export class GameScene extends Phaser.Scene {
             this.actors?.placeBannerDefender(snap.defender.side, snap.opponent.id);
           }
           this.finishRestartDim();
-          const head = ev.defenderLabel
-            ? `POZIOM ${ev.level}\nBRONI ${ev.defenderLabel}`
-            : `POZIOM ${ev.level}`;
-          const label = ev.tip ? `${head}\n${ev.tip}` : head;
-          const maxBand = BANNER_MAX_BOTTOM - BANNER_MIN_TOP;
-          const gap = 3;
-          const padY = 4;
-          const size = ev.defenderLabel || ev.tip ? 6 : 12;
-          let lineSpacing = 3;
-          let text = pixelText(this, 0, 0, label, {
-            size,
-            tint: tintFor(TEXT_PAIRS.banner.fg),
-            origin: [0.5, 0],
-            align: 'center',
-            maxWidth: GAME_WIDTH - 28,
-            lineSpacing,
-          });
-          const hint = pixelText(this, 0, 0, 'DOTKNIJ, ABY GRAĆ', {
-            tint: tintFor(TEXT_PAIRS.bannerHint.fg),
-            origin: [0.5, 0],
-            align: 'center',
-          }).setVisible(false);
-          // Shrink line gaps so a 5-line banner still fits under the HUD (Etap 6d §4).
-          while (padY * 2 + text.height + gap + hint.height > maxBand && lineSpacing > 0) {
-            lineSpacing -= 1;
-            text.destroy();
-            text = pixelText(this, 0, 0, label, {
-              size,
-              tint: tintFor(TEXT_PAIRS.banner.fg),
-              origin: [0.5, 0],
-              align: 'center',
-              maxWidth: GAME_WIDTH - 28,
-              lineSpacing,
+
+          const player = snap.player ?? playerById(this.playerId) ?? ROSTER[0];
+          const rival = snap.opponent;
+          if (player && rival) {
+            const record = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
+            this.vsCard = new VsCard(this, {
+              level: ev.level,
+              player,
+              rival,
+              tip: ev.tip,
+              rivalryLine: vsRivalryLine(record.vs[rival.id]),
+              reducedMotion: prefersReducedMotion(),
+              depth: 80,
             });
+            this.bannerDismissHint = this.vsCard.dismissHint;
           }
-          const inner = text.height + gap + hint.height;
-          let bandH = inner + padY * 2;
-          if (bandH > maxBand) bandH = maxBand;
-          const bandW = GAME_WIDTH - 12;
-          const plate = this.add.rectangle(0, bandH / 2, bandW, bandH, hexToNumber(TEXT_PAIRS.banner.bg));
-          const topLine = this.add.rectangle(0, 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
-          const bottomLine = this.add.rectangle(0, bandH - 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
-          text.setY(padY);
-          hint.setY(Math.min(padY + text.height + gap, bandH - hint.height - 2));
-          const bannerTop = Math.max(BANNER_MIN_TOP, BANNER_MAX_BOTTOM - bandH);
-          this.bannerRoot = this.add
-            .container(GAME_WIDTH / 2, bannerTop, [plate, topLine, bottomLine, text, hint])
-            .setDepth(80);
-          this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
           setDribbleGate(true);
           setMusicDucked(true);
@@ -1060,8 +1037,8 @@ export class GameScene extends Phaser.Scene {
   private clearLevelBanner(): void {
     this.bannerShownAt = 0;
     if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
-    this.bannerRoot?.destroy(true);
-    this.bannerRoot = undefined;
+    this.vsCard?.destroy();
+    this.vsCard = undefined;
     this.bannerDismissHint = undefined;
     setMusicDucked(false);
   }

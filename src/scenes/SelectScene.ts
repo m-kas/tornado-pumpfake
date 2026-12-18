@@ -505,18 +505,19 @@ export class SelectScene extends Phaser.Scene {
     this.phase = 'confirming';
     playSfx(SfxId.UiClick);
     saveSelectedPlayerId(this.selectedId);
-    // Seed once before VS so the first defender matches GameScene.
+    // Seed once at confirm so defender order matches this run.
     this.runSeed = seedFromUrl();
 
     const player = playerById(this.selectedId) ?? ROSTER[0]!;
     const key = attackerKey(player.id);
 
-    const goVs = () => {
-      this.scene.start('Vs', { playerId: this.selectedId, seed: this.runSeed });
+    // Etap 8d: skip the pre-match VS screen — go straight into Game on level 1.
+    const goGame = () => {
+      this.scene.start('Game', { playerId: this.selectedId, seed: this.runSeed });
     };
 
     if (this.reduced || !this.actor) {
-      goVs();
+      goGame();
       return;
     }
 
@@ -563,8 +564,8 @@ export class SelectScene extends Phaser.Scene {
             this.flashRect = undefined;
           }),
         );
-        // Plate “#7 LEON K.!” holds 400 ms, then VS.
-        this.confirmTimers.push(this.time.delayedCall(SELECT_CONFIRM_HOLD_MS, () => goVs()));
+        // Plate “#7 LEON K.!” holds 400 ms, then the match starts.
+        this.confirmTimers.push(this.time.delayedCall(SELECT_CONFIRM_HOLD_MS, () => goGame()));
       }),
     );
   }
@@ -579,7 +580,7 @@ export class SelectScene extends Phaser.Scene {
     this.clearConfirmTimers();
     this.flashRect?.destroy();
     this.flashRect = undefined;
-    this.scene.start('Vs', { playerId: this.selectedId, seed: this.runSeed });
+    this.scene.start('Game', { playerId: this.selectedId, seed: this.runSeed });
   }
 
   private clearConfirmTimers(): void {
