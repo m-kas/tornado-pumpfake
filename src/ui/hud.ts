@@ -4,6 +4,7 @@ import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
+import { shouldPulseStreak } from '../logic/streakPulse';
 
 export type HudState = {
   score: number;
@@ -36,6 +37,8 @@ export class Hud {
   private readonly moneyBg: Phaser.GameObjects.Rectangle;
   private readonly moneyLabel: Phaser.GameObjects.BitmapText;
   private pulsing = false;
+  /** Last streak value seen — used to pulse only when crossing x2 / x3. */
+  private lastStreak = 0;
   /** Heart indices mid life-lost blink / life-restored pop. */
   private readonly busyHearts = new Set<number>();
 
@@ -92,6 +95,11 @@ export class Hud {
       this.moneyLabel.setScale(1);
     }
 
+    if (shouldPulseStreak(this.lastStreak, state.streak)) {
+      this.pulseStreak();
+    }
+    this.lastStreak = state.streak;
+
     const secs = Math.max(0, state.clockMs / 1000);
     this.clockText.setText(secs.toFixed(1));
     this.clockText.setTint(tintFor(state.clockLow ? TEAM.kolory.akcent : TEXT_PAIRS.hud.fg));
@@ -110,6 +118,19 @@ export class Hud {
       this.clockText.scene.tweens.killTweensOf(this.clockText);
       this.clockText.setAlpha(1);
     }
+  }
+
+  /** Brief scale pop when the streak hits an x2 / x3 threshold. */
+  private pulseStreak(): void {
+    this.scene.tweens.killTweensOf(this.streakText);
+    this.streakText.setScale(1);
+    this.scene.tweens.add({
+      targets: this.streakText,
+      scale: 1.35,
+      duration: 90,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
   }
 
   /** Lost heart blinks 3× every 100 ms (Etap 6c §9). */

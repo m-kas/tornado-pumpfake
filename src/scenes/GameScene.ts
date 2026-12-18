@@ -46,6 +46,7 @@ import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from 
 import { createActionButtons } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
+import { attachMuteButton } from '../ui/muteButton';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
@@ -170,6 +171,8 @@ export class GameScene extends Phaser.Scene {
     this.meter = new ShotMeter(this);
     const buttons = createActionButtons(this);
     this.inputController = new GameInput(this, buttons, (event, realMs) => this.onInput(event, realMs));
+    // Just under the HUD band so it clears score/clock.
+    attachMuteButton(this, HUD_BAND_H + 8);
 
     this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
       tint: tintFor(TEXT_PAIRS.open.fg),
@@ -852,6 +855,7 @@ export class GameScene extends Phaser.Scene {
     if (!plate) return;
     this.tweens.killTweensOf(plate.root);
     plate.root.setAlpha(1);
+    plate.root.setScale(1);
     plate.setVisible(false);
   }
 
@@ -933,6 +937,7 @@ export class GameScene extends Phaser.Scene {
     // Re-home on the free band and finish the fade from there.
     this.tweens.killTweensOf(plate.root);
     plate.root.setY(cy);
+    plate.root.setScale(1);
     plate.root.setAlpha(1);
     this.tweens.add({
       targets: plate.root,
@@ -942,6 +947,7 @@ export class GameScene extends Phaser.Scene {
       delay: 500,
       onComplete: () => {
         plate.root.setY(cy);
+        plate.root.setScale(1);
         plate.setVisible(false);
       },
     });
@@ -978,20 +984,35 @@ export class GameScene extends Phaser.Scene {
     plate.setText(message);
     if (tint !== undefined) plate.setTint(tint);
     plate.setVisible(true);
-    plate.root.setY(startY);
+    // Hop in from slightly below, then fade while drifting up (Etap 7).
+    plate.root.setY(startY + 6);
     plate.root.setAlpha(1);
+    plate.root.setScale(1);
     const fade = Math.min(280, holdMs * 0.35);
-    const hold = Math.max(0, holdMs - fade);
+    const hopMs = 110;
+    const hold = Math.max(0, holdMs - fade - hopMs);
     this.tweens.add({
       targets: plate.root,
-      y: endY,
-      alpha: 0,
-      duration: fade,
-      delay: hold,
+      y: startY - 4,
+      scale: 1.12,
+      duration: hopMs,
+      ease: 'Quad.easeOut',
       onComplete: () => {
-        plate.root.setY(startY);
-        plate.setVisible(false);
-        onDone?.();
+        this.tweens.add({
+          targets: plate.root,
+          y: endY,
+          scale: 1,
+          alpha: 0,
+          duration: fade,
+          delay: hold,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            plate.root.setY(startY);
+            plate.root.setScale(1);
+            plate.setVisible(false);
+            onDone?.();
+          },
+        });
       },
     });
   }

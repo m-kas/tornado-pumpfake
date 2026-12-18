@@ -8,6 +8,7 @@ import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
 import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
 import { isDebugEnabled } from '../ui/debug';
+import { attachMuteButton } from '../ui/muteButton';
 import { appVersion } from '../version';
 
 export type GameOverPayload = {
@@ -73,6 +74,8 @@ export class GameOverScene extends Phaser.Scene {
       GAME_HEIGHT,
       hexToNumber(TEAM.kolory.ciemny),
     );
+
+    attachMuteButton(this);
 
     if (payload.isNewRecord) {
       this.add.rectangle(GAME_WIDTH / 2, 16, 108, 14, hexToNumber(TEXT_PAIRS.accentButton.bg));

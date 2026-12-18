@@ -9,6 +9,7 @@ import { FONT_DARK } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
+import { attachMuteButton } from '../ui/muteButton';
 import {
   CARD_H,
   CARD_META_BOTTOM,
@@ -72,6 +73,7 @@ export class SelectScene extends Phaser.Scene {
     this.paintSelection();
     this.scrollToSelected();
     this.drawChrome();
+    attachMuteButton(this);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.suppressTap = false;
