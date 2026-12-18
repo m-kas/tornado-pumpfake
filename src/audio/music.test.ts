@@ -3,9 +3,11 @@ import {
   MUSIC_BARS,
   MUSIC_BPM,
   MUSIC_DENSE_FROM_LEVEL,
+  MUSIC_DUCK_SCALE,
   MUSIC_GAIN,
   MUSIC_STEPS_PER_BAR,
   buildMusicPatternHits,
+  computeMusicTargetGain,
   musicLoopDurationSec,
   musicLoopSampleCount,
   renderMusicLoopMix,
@@ -52,4 +54,20 @@ describe('music pattern', () => {
   it('does not treat music as unlocked before AudioContext unlock', () => {
     expect(isAudioUnlocked()).toBe(false);
   });
+
+  it('returns 0 bed gain when the document is hidden', () => {
+    const audible = {
+      unlocked: true,
+      speakerMuted: false,
+      musicMuted: false,
+      ducked: false,
+      boardQuiet: false,
+      documentHidden: false,
+    };
+    expect(computeMusicTargetGain(audible)).toBe(MUSIC_GAIN);
+    expect(computeMusicTargetGain({ ...audible, documentHidden: true })).toBe(0);
+    expect(computeMusicTargetGain({ ...audible, ducked: true })).toBe(MUSIC_GAIN * MUSIC_DUCK_SCALE);
+    expect(computeMusicTargetGain({ ...audible, ducked: true, documentHidden: true })).toBe(0);
+  });
 });
+

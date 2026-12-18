@@ -16,9 +16,19 @@ describe('levelConfig', () => {
     expect(levelConfig(4).defender?.reactionMs).toBe(550);
     expect(levelConfig(4).defender?.blockChance).toBe(0.48);
     expect(levelConfig(4).actionClockMs).toBe(6500);
+    expect(levelConfig(4).bannerTip).toMatch(/mniej czasu/i);
     expect(levelConfig(5).defender?.leanEnabled).toBe(true);
     expect(levelConfig(5).defender?.reactionMs).toBe(500);
     expect(levelConfig(5).greenWidth).toBe(0.17);
+    expect(levelConfig(5).bannerTip).toMatch(/wychyla/i);
+  });
+
+  it('keeps non-empty banner tips for levels 2–6 and empty from 7', () => {
+    for (let level = 2; level <= 6; level += 1) {
+      expect(levelConfig(level).bannerTip.trim().length, `level ${level}`).toBeGreaterThan(0);
+    }
+    expect(levelConfig(7).bannerTip).toBe('');
+    expect(levelConfig(8).bannerTip).toBe('');
   });
 
   it('scales from level 6 with clamps', () => {

@@ -30,8 +30,9 @@ describe('HUD money badge layout', () => {
 });
 
 describe('HUD hearts + POZ', () => {
-  it('fits CONFIG.lives hearts with ≥2 px before POZ', () => {
+  it('fits CONFIG.lives hearts with ≥4 px before POZ', () => {
     expect(CONFIG.lives).toBe(4);
+    expect(HUD_HEART_POZ_GAP).toBe(4);
     expect(pozX() - lastHeartRight()).toBeGreaterThanOrEqual(HUD_HEART_POZ_GAP);
   });
 

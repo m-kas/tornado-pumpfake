@@ -11,7 +11,7 @@ export const HUD_CHAR_W = 6;
 export const HUD_HEART = { x0: 46, y: 2, step: 7, w: 5, h: 5 } as const;
 
 /** Minimum gap between the last heart and POZ text. */
-export const HUD_HEART_POZ_GAP = 2;
+export const HUD_HEART_POZ_GAP = 4;
 
 export type HudBox = { name: string; x: number; y: number; w: number; h: number };
 

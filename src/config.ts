@@ -247,7 +247,7 @@ export const CONFIG = {
         leanEnabled: false,
         methodMemoryEnabled: true,
       }),
-      bannerTip: '',
+      bannerTip: 'Mniej czasu na akcję',
     },
     5: {
       greenWidth: 0.17,
@@ -260,7 +260,7 @@ export const CONFIG = {
         leanEnabled: true,
         methodMemoryEnabled: true,
       }),
-      bannerTip: '',
+      bannerTip: 'Obrońca zgaduje: gdy się wychyla, wchodź pod kosz',
     },
   } satisfies Record<number, LevelTuning>,
   /** Scaling applied from level 6 onward (base = level 5). */

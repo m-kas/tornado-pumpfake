@@ -381,12 +381,37 @@ export function musicUsesDenseHats(): boolean {
   return activeDense;
 }
 
-function targetGain(): number {
-  if (!isAudioUnlocked() || isMuted() || musicMuted) return 0;
+/** Pure bed gain from mute / duck / board / tab-visibility flags. */
+export function computeMusicTargetGain(flags: {
+  unlocked: boolean;
+  speakerMuted: boolean;
+  musicMuted: boolean;
+  ducked: boolean;
+  boardQuiet: boolean;
+  documentHidden: boolean;
+}): number {
+  if (!flags.unlocked || flags.speakerMuted || flags.musicMuted || flags.documentHidden) {
+    return 0;
+  }
   let g = MUSIC_GAIN;
-  if (ducked) g *= MUSIC_DUCK_SCALE;
-  if (boardQuiet) g *= MUSIC_SFX_BOARD_SCALE;
+  if (flags.ducked) g *= MUSIC_DUCK_SCALE;
+  if (flags.boardQuiet) g *= MUSIC_SFX_BOARD_SCALE;
   return g;
+}
+
+function documentHidden(): boolean {
+  return typeof document !== 'undefined' && document.hidden;
+}
+
+function targetGain(): number {
+  return computeMusicTargetGain({
+    unlocked: isAudioUnlocked(),
+    speakerMuted: isMuted(),
+    musicMuted,
+    ducked,
+    boardQuiet,
+    documentHidden: documentHidden(),
+  });
 }
 
 function applyMusicGain(): void {

@@ -7,6 +7,7 @@ import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { shouldPulseStreak } from '../logic/streakPulse';
 import { HUD_HEART, pozX } from './hudLayout';
+import { createScoreCountdown, updateScoreCountdown, type ScoreCountdown } from './scoreCountdown';
 
 export type HudState = {
   score: number;
@@ -26,8 +27,6 @@ export const HUD_BAND_H = 20;
 /** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6). */
 export const MONEY_BADGE = { w: 59, h: 9, x: 90, top: 11 } as const;
 
-const SCORE_COUNT_MS = 300;
-
 /** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {
   private readonly scene: Phaser.Scene;
@@ -45,9 +44,8 @@ export class Hud {
   private lastStreak = 0;
   /** Heart indices mid life-lost blink / life-restored pop. */
   private readonly busyHearts = new Set<number>();
-  /** Displayed score during count-up. */
-  private displayScore = 0;
-  private scoreTween: { value: number } = { value: 0 };
+  /** Pure score count-up — only restarts when the target changes. */
+  private scoreCountdown: ScoreCountdown = createScoreCountdown(0);
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -91,7 +89,9 @@ export class Hud {
   }
 
   update(state: HudState): void {
-    this.tweenScoreTo(state.score);
+    const dt = this.scene.game.loop.delta;
+    this.scoreCountdown = updateScoreCountdown(this.scoreCountdown, state.score, dt);
+    this.scoreText.setText(`PKT ${this.scoreCountdown.display}`);
     this.hearts.forEach((heart, index) => {
       if (this.busyHearts.has(index)) return;
       heart.setTexture(index < state.lives ? TEX_HEART : TEX_HEART_EMPTY);
@@ -130,37 +130,6 @@ export class Hud {
       this.clockText.scene.tweens.killTweensOf(this.clockText);
       this.clockText.setAlpha(1);
     }
-  }
-
-  /** Count PKT up (or snap down) over ~300 ms. */
-  private tweenScoreTo(target: number): void {
-    if (target === this.displayScore) {
-      this.scoreText.setText(`PKT ${this.displayScore}`);
-      return;
-    }
-    if (target < this.displayScore) {
-      this.scene.tweens.killTweensOf(this.scoreTween);
-      this.displayScore = target;
-      this.scoreTween.value = target;
-      this.scoreText.setText(`PKT ${target}`);
-      return;
-    }
-    this.scene.tweens.killTweensOf(this.scoreTween);
-    this.scoreTween.value = this.displayScore;
-    this.scene.tweens.add({
-      targets: this.scoreTween,
-      value: target,
-      duration: SCORE_COUNT_MS,
-      ease: 'Linear',
-      onUpdate: () => {
-        this.displayScore = Math.round(this.scoreTween.value);
-        this.scoreText.setText(`PKT ${this.displayScore}`);
-      },
-      onComplete: () => {
-        this.displayScore = target;
-        this.scoreText.setText(`PKT ${target}`);
-      },
-    });
   }
 
   /** Brief scale pop when the streak hits an x2 / x3 threshold. */

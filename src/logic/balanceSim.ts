@@ -133,7 +133,14 @@ function reactDelay(rng: Rng): number {
   return rng.int(activeSkill.reactMin, activeSkill.reactMax);
 }
 
-/** Hold targeting green centre ± jitter — make rate tracks greenWidth. */
+/** Standard normal via Box–Muller (uses two rng draws). */
+function sampleNormal(rng: Rng): number {
+  const u1 = Math.max(Number.EPSILON, rng.next());
+  const u2 = rng.next();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+/** Hold targeting green centre with normal σ=jitterMs — make rate tracks greenWidth. */
 export function holdMsNearGreenCenter(
   greenWidth: number,
   rng: Rng,
@@ -142,7 +149,7 @@ export function holdMsNearGreenCenter(
 ): number {
   const mid = CONFIG.shotZones.greenStart + greenWidth / 2;
   const midMs = mid * meterMs;
-  const jitter = rng.next() * 2 * jitterMs - jitterMs;
+  const jitter = sampleNormal(rng) * jitterMs;
   return Math.max(STEP_MS, Math.round(midMs + jitter));
 }
 
@@ -492,7 +499,7 @@ export function botDescription(bot: RoundBot): string {
     return [
       'medium bot:',
       '  same decision tree as good',
-      '  reacts in 400–650 ms; release ±35 ms around green centre (tracks greenWidth)',
+      '  reacts in 400–650 ms; release N(0, σ=35 ms) around green centre (tracks greenWidth)',
       '  15% possessions: contested heave or drive into a set defender before thinking',
     ].join('\n');
   }
