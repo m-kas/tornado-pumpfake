@@ -60,6 +60,7 @@ const COPY = [
   'PKT POZ SERIA',
   'OPEN ZA WCZEŚNIE IDEALNIE ZA PÓŹNO',
   'MONEY BALL',
+  'MONEY BALL · punkty x2',
   'DOTKNIJ, ABY GRAĆ',
   'Przytrzymaj SHOOT i puść w zielonym',
   'POZIOM 12 · BRONI #99 MAKS C.',

@@ -105,6 +105,9 @@ export type RunEvent =
       blocked: boolean;
       contested?: boolean;
       defenderId: string | null;
+      /** Exposed for audio/FX — not a balance input. */
+      buzzerBeater?: boolean;
+      moneyBall?: boolean;
     }
   | { type: 'possession_end'; reason: PossessionEndReason }
   | { type: 'shot_clock_low' }
@@ -119,9 +122,9 @@ export type RunEvent =
       defenderLabel: string;
     }
   | { type: 'life_restored'; lives: number }
-  | { type: 'life_lost'; lives: number }
+  | { type: 'life_lost'; lives: number; cause: 'block' | 'miss' | 'turnover' | 'clock' }
   | { type: 'record_broken'; score: number }
-  | { type: 'money_ball' }
+  | { type: 'money_ball'; first: boolean }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
   | { type: 'drive_start'; kind: 'layup' | 'turnover'; contested: boolean; durationMs: number }
   | { type: 'method_read'; text: 'PRZEJRZAŁ CIĘ!' };
@@ -189,6 +192,8 @@ export type CreateRunOptions = {
   roster?: readonly RosterPlayer[];
   /** Optional: wouldBeatHighScore(score) for REKORD POBITY! */
   wouldBeatHighScore?: (score: number) => boolean;
+  /** Debug: begin at this level with a level banner (full lives). */
+  startLevel?: number;
 };
 
 export function createRun(opts: CreateRunOptions): Run {
@@ -202,14 +207,18 @@ export function createRun(opts: CreateRunOptions): Run {
   // Fixed planRng prefix so later side / MONEY BALL rolls do not depend on play.
   let defenderOrder = buildDefenderOrder(planRng, roster, playerId, 24);
 
+  const startLevel = Math.max(1, Math.floor(opts.startLevel ?? 1));
+
   let phase: RunPhase = 'idle';
   let score = 0;
   let lives: number = mode.startingLives;
-  let level = 1;
+  let level = startLevel;
   let streak = 0;
   let makes = 0;
-  let clockMs = mode.levelTuning(1).actionClockMs;
+  let clockMs = mode.levelTuning(level).actionClockMs;
   let moneyBall = false;
+  /** First Money Ball caption in this run (Etap 7d). */
+  let moneyBallAnnounced = false;
   let firstMakeDone = false;
   let recordFlashShown = false;
   let playerSide: Side = 'left';
@@ -327,15 +336,20 @@ export function createRun(opts: CreateRunOptions): Run {
     playerSide = planRng.chance(0.5) ? 'left' : 'right';
     moneyBall = planRng.chance(mode.moneyBallChance);
     defender = createDefender(profile, playerSide, now, log, actionRng);
-    if (moneyBall) push({ type: 'money_ball' });
+    // Ball appears on possession_start; ching / caption follow so the dim has finished.
     push({ type: 'possession_start', side: playerSide, level, moneyBall, defenderId: rivalId() });
+    if (moneyBall) {
+      const first = !moneyBallAnnounced;
+      moneyBallAnnounced = true;
+      push({ type: 'money_ball', first });
+    }
   };
 
-  const applyLifeLoss = () => {
+  const applyLifeLoss = (cause: 'block' | 'miss' | 'turnover' | 'clock') => {
     if (level === 1 && mode.hasTutorLevel) return;
     const before = lives;
     lives = Math.max(0, lives - 1);
-    if (lives < before) push({ type: 'life_lost', lives });
+    if (lives < before) push({ type: 'life_lost', lives, cause });
   };
 
   /** After a level-up make, show the result during restart, then the banner. */
@@ -479,7 +493,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: 'BLOCKED!\nrzut bez OPEN' });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
-      applyLifeLoss();
+      applyLifeLoss('block');
       armRestart(now, 'block');
       return;
     }
@@ -523,6 +537,8 @@ export function createRun(opts: CreateRunOptions): Run {
         points: gained,
         blocked: false,
         defenderId: id,
+        buzzerBeater: isBuzzerBeater(clockAtRelease),
+        moneyBall,
       });
       push({
         type: 'result',
@@ -553,7 +569,7 @@ export function createRun(opts: CreateRunOptions): Run {
       defenderId: rivalId(),
     });
     push({ type: 'result', text: KIND_LABEL[result.kind] });
-    applyLifeLoss();
+    applyLifeLoss('miss');
     armRestart(now, 'miss');
   };
 
@@ -569,7 +585,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: 'FAUL W ATAKU\nobrońca stał przed tobą' });
       streak = 0;
       recordTurnover(stats);
-      applyLifeLoss();
+      applyLifeLoss('turnover');
       armRestart(now, 'turnover');
       return;
     }
@@ -597,8 +613,12 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: false,
         contested: pending.contested,
         defenderId: id,
+        buzzerBeater: isBuzzerBeater(pending.clockAtStart),
+        moneyBall,
       });
-      const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
+      // Contested sliding lay-up (×0.5): spell out why, not the opaque LAYUP*.
+      const head =
+        pending.contested && !layup.ankleBreaker ? 'LAYUP MIMO OBROŃCY' : 'LAYUP';
       push({
         type: 'result',
         text: formatScoreResult({
@@ -628,8 +648,11 @@ export function createRun(opts: CreateRunOptions): Run {
       contested: pending.contested,
       defenderId: rivalId(),
     });
-    push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
-    applyLifeLoss();
+    push({
+      type: 'result',
+      text: pending.contested ? 'PUDŁO\nobrońca już dobiegał' : 'PUDŁO',
+    });
+    applyLifeLoss('miss');
     armRestart(now, 'miss');
   };
 
@@ -758,8 +781,15 @@ export function createRun(opts: CreateRunOptions): Run {
     return meterFromTimestamps(shootStartedAt, now, CONFIG.shotMeterMs);
   };
 
-  // Kick off first possession at t=0.
-  startPossession(0);
+  setLevelReached(stats, level);
+  assignOpponent();
+  if (startLevel > 1) {
+    // Debug / skip: open on the level-N banner with full lives, then tip-off after dismiss.
+    playerSide = planRng.chance(0.5) ? 'left' : 'right';
+    showLevelBanner();
+  } else {
+    startPossession(0);
+  }
 
   return {
     snapshot(): RunSnapshot {
@@ -898,7 +928,7 @@ export function createRun(opts: CreateRunOptions): Run {
             push({ type: 'result', text: 'CZAS!' });
             streak = 0;
             recordClockExpiry(stats);
-            applyLifeLoss();
+            applyLifeLoss('clock');
             armRestart(now, 'clock');
           }
         }

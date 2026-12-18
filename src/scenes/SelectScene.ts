@@ -9,6 +9,9 @@ import { FONT_DARK } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
+import { playSfx } from '../audio/engine';
+import { SfxId } from '../audio/sfx';
+import { attachMuteButton } from '../ui/muteButton';
 import {
   CARD_H,
   CARD_META_BOTTOM,
@@ -72,6 +75,7 @@ export class SelectScene extends Phaser.Scene {
     this.paintSelection();
     this.scrollToSelected();
     this.drawChrome();
+    attachMuteButton(this);
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.suppressTap = false;
@@ -143,6 +147,7 @@ export class SelectScene extends Phaser.Scene {
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
       if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
       if (this.suppressTap || (this.drag && this.drag.moved > 8)) return;
+      playSfx(SfxId.UiClick);
       this.selectedId = player.id;
       saveSelectedPlayerId(player.id);
       this.paintSelection();
@@ -225,6 +230,7 @@ export class SelectScene extends Phaser.Scene {
   }
 
   private pickRandom(): void {
+    playSfx(SfxId.UiClick);
     const pick = pickOtherPlayer(ROSTER, this.selectedId);
     if (!pick) return;
     this.selectedId = pick.id;
@@ -244,6 +250,7 @@ export class SelectScene extends Phaser.Scene {
 
   private startGame(): void {
     if (!this.selectedId) return;
+    playSfx(SfxId.UiClick);
     saveSelectedPlayerId(this.selectedId);
     this.scene.start('Game', { playerId: this.selectedId });
   }

@@ -14,12 +14,16 @@ import {
   LABEL_MIN_TOP,
   meterCenterY,
   meterRect,
+  MONEY_BALL_CAPTION,
+  MONEY_BALL_CAPTION_MS,
+  moneyBadgeObstacleRect,
   openCenterY,
   openClearsFakeBalls,
   pickLabelCenterY,
   plateSize,
   rectsOverlap,
   rectsTooClose,
+  reflowOrHideResultCenterY,
   RESULT_LINE1_MAX_PX,
   resultHoldMs,
   type Rect,
@@ -179,5 +183,85 @@ describe('labelLayout', () => {
       RESULT_LINE1_MAX_PX,
     );
     expect(ankleBuzz).toBe('ANKLE BREAKER! SWISH · BUZZER!\n+21');
+  });
+
+  it('keeps Money Ball caption and result plates ≥2 px off the MONEY BALL badge (Etap 7d)', () => {
+    expect(MONEY_BALL_CAPTION).toBe('MONEY BALL · punkty x2');
+    expect(MONEY_BALL_CAPTION_MS).toBe(1300);
+    const badge = moneyBadgeObstacleRect();
+    const caption = plateSize(MONEY_BALL_CAPTION);
+    const cy = pickLabelCenterY(caption, [hudObstacleRect(), badge]);
+    const placed: Rect = {
+      x: GAME_WIDTH / 2 - caption.w / 2,
+      y: cy - caption.h / 2,
+      w: caption.w,
+      h: caption.h,
+    };
+    expect(rectsTooClose(placed, badge, LABEL_CLEARANCE_PX)).toBe(false);
+
+    const result = plateSize('ANKLE BREAKER! SWISH\n+21');
+    const resultY = pickLabelCenterY(result, [hudObstacleRect(), badge]);
+    const resultRect: Rect = {
+      x: GAME_WIDTH / 2 - result.w / 2,
+      y: resultY - result.h / 2,
+      w: result.w,
+      h: result.h,
+    };
+    expect(rectsTooClose(resultRect, badge, LABEL_CLEARANCE_PX)).toBe(false);
+  });
+
+  it('reflows or hides a top-band result when Money Ball badge appears (Etap 7d §5)', () => {
+    const badge = moneyBadgeObstacleRect();
+    const size = plateSize('ANKLE BREAKER! SWISH\n+21');
+    // Force the previous (non-MB) result into the top band, then sit at the
+    // post-hop hold (cy − 4) where the plate crowds the badge by <2 px.
+    const midBlock: Rect = { x: 40, y: 80, w: 100, h: 40 };
+    const lowBlock: Rect = { x: 40, y: 120, w: 100, h: 50 };
+    const topCy = pickLabelCenterY(size, [hudObstacleRect(), midBlock, lowBlock]);
+    expect(topCy).toBe(36);
+    const heldCy = topCy - 4;
+    const hanging: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: heldCy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    expect(rectsTooClose(hanging, badge, LABEL_CLEARANCE_PX)).toBe(true);
+
+    const obstacles = [hudObstacleRect(), badge, midBlock, lowBlock];
+    const decision = reflowOrHideResultCenterY(hanging, [badge], obstacles);
+    expect(decision.action).not.toBe('keep');
+    if (decision.action === 'hide') return;
+    const moved: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: decision.cy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    expect(moved.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    expect(rectsTooClose(moved, badge, LABEL_CLEARANCE_PX)).toBe(false);
+  });
+
+  it('keeps contested lay-up captions ≤2 lines with line 1 under RESULT_LINE1_MAX_PX (Etap 7c §7)', () => {
+    const miss = 'PUDŁO\nobrońca już dobiegał';
+    expect(miss.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(miss.split('\n')[0]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+    expect(measureTextWidth(miss.split('\n')[1]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+
+    const make = formatScoreResult({ kind: 'LAYUP MIMO OBROŃCY', points: 2 });
+    expect(make).toBe('LAYUP MIMO OBROŃCY\n+2');
+    expect(make.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(make.split('\n')[0]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+
+    const makeBuzz = formatScoreResult({
+      kind: 'LAYUP MIMO OBROŃCY',
+      points: 2,
+      buzzer: true,
+    });
+    expect(makeBuzz.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(makeBuzz.split('\n')[0]!)).toBeLessThanOrEqual(
+      RESULT_LINE1_MAX_PX,
+    );
+    expect(makeBuzz).toBe('LAYUP MIMO OBROŃCY · BUZZER!\n+2');
   });
 });

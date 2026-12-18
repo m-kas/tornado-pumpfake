@@ -7,7 +7,10 @@ import { pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
 import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
+import { playSfx } from '../audio/engine';
+import { SfxId } from '../audio/sfx';
 import { isDebugEnabled } from '../ui/debug';
+import { attachMuteButton } from '../ui/muteButton';
 import { appVersion } from '../version';
 
 export type GameOverPayload = {
@@ -73,6 +76,8 @@ export class GameOverScene extends Phaser.Scene {
       GAME_HEIGHT,
       hexToNumber(TEAM.kolory.ciemny),
     );
+
+    attachMuteButton(this);
 
     if (payload.isNewRecord) {
       this.add.rectangle(GAME_WIDTH / 2, 16, 108, 14, hexToNumber(TEXT_PAIRS.accentButton.bg));
@@ -232,5 +237,8 @@ function addChoiceButton(
     tint: onLight ? undefined : tintFor(ink),
     depth: 12,
   });
-  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
+  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+    playSfx(SfxId.UiClick);
+    onUp();
+  });
 }

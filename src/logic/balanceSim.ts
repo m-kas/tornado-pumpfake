@@ -69,6 +69,13 @@ export const AVG_BOT_TIMINGS: BotTimings = {
 /** Good bot reacts to defender state in this window (not a scripted favorite). */
 export const GOOD_REACT_MIN_MS = 150;
 export const GOOD_REACT_MAX_MS = 250;
+/** Medium bot: same decisions as good, slower react. */
+export const MEDIUM_REACT_MIN_MS = 400;
+export const MEDIUM_REACT_MAX_MS = 650;
+/** Release jitter around the green-band centre (ms). */
+export const MEDIUM_GREEN_JITTER_MS = 35;
+/** Blunder before thinking: contested heave or drive into a set defender. */
+export const MEDIUM_BLUNDER_CHANCE = 0.15;
 /** Shoot only when OPEN will last at least this long after the react. */
 const GOOD_OPEN_SHOT_MS = 450;
 
@@ -100,8 +107,55 @@ function comboLinkDelay(rng: Rng, timings: BotTimings): number {
   return rng.int(timings.comboLinkMinMs, timings.comboLinkMaxMs);
 }
 
+type TreeSkill = {
+  reactMin: number;
+  reactMax: number;
+  /** Release near green centre (±jitter) instead of the zone mix. */
+  greenCentreHold: boolean;
+};
+
+const GOOD_SKILL: TreeSkill = {
+  reactMin: GOOD_REACT_MIN_MS,
+  reactMax: GOOD_REACT_MAX_MS,
+  greenCentreHold: false,
+};
+
+const MEDIUM_SKILL: TreeSkill = {
+  reactMin: MEDIUM_REACT_MIN_MS,
+  reactMax: MEDIUM_REACT_MAX_MS,
+  greenCentreHold: true,
+};
+
+/** Active skill for the decision-tree bots (good / medium). */
+let activeSkill: TreeSkill = GOOD_SKILL;
+
 function reactDelay(rng: Rng): number {
-  return rng.int(GOOD_REACT_MIN_MS, GOOD_REACT_MAX_MS);
+  return rng.int(activeSkill.reactMin, activeSkill.reactMax);
+}
+
+/** Standard normal via Box–Muller (uses two rng draws). */
+function sampleNormal(rng: Rng): number {
+  const u1 = Math.max(Number.EPSILON, rng.next());
+  const u2 = rng.next();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+/** Hold targeting green centre with normal σ=jitterMs — make rate tracks greenWidth. */
+export function holdMsNearGreenCenter(
+  greenWidth: number,
+  rng: Rng,
+  jitterMs = MEDIUM_GREEN_JITTER_MS,
+  meterMs = CONFIG.shotMeterMs,
+): number {
+  const mid = CONFIG.shotZones.greenStart + greenWidth / 2;
+  const midMs = mid * meterMs;
+  const jitter = sampleNormal(rng) * jitterMs;
+  return Math.max(STEP_MS, Math.round(midMs + jitter));
+}
+
+function treeHoldMs(rng: Rng, greenWidth: number, zoneMix: ZoneMix): number {
+  if (activeSkill.greenCentreHold) return holdMsNearGreenCenter(greenWidth, rng);
+  return holdMsForZone(pickZone(rng, zoneMix), greenWidth, rng);
 }
 
 export type PossessionOutcome = {
@@ -413,7 +467,7 @@ export function simulateStickyStrategy(
   };
 }
 
-export type RoundBot = 'average' | 'good';
+export type RoundBot = 'average' | 'medium' | 'good';
 
 export type RoundResult = {
   level: number;
@@ -421,7 +475,7 @@ export type RoundResult = {
   playTimeMs: number;
   /** How many times PRZEJRZAŁ CIĘ! fired during the round. */
   methodReads: number;
-  /** Average bot's starting favorite; good bot uses a decision tree. */
+  /** Average bot's starting favorite; tree bots use a decision tree. */
   style: StrategyName | 'decision_tree';
 };
 
@@ -439,6 +493,14 @@ export function botDescription(bot: RoundBot): string {
       '  after fake: bitten → ankle cross+shot or shot; else crossover',
       '  after crossover: OPEN≥450ms → shot; not sliding yet → drive; else fake',
       '  never shoots a GOTOWY defender; never double-crossovers',
+    ].join('\n');
+  }
+  if (bot === 'medium') {
+    return [
+      'medium bot:',
+      '  same decision tree as good',
+      '  reacts in 400–650 ms; release N(0, σ=35 ms) around green centre (tracks greenWidth)',
+      '  15% possessions: contested heave or drive into a set defender before thinking',
     ].join('\n');
   }
   return [
@@ -487,7 +549,7 @@ function shootNow(
   zoneMix: ZoneMix,
   t: number,
   onEvent: ((e: RunEvent) => void) | undefined,
-  opts: { allowContested: boolean },
+  opts: { allowContested: boolean; holdMs?: number },
 ): { t: number; done: boolean } {
   const snap = run.snapshot();
   const open = isOpen(snap.defender, snap.playerSide);
@@ -496,8 +558,7 @@ function shootNow(
     return { t, done: true };
   }
   const openLeft = openRemainingMs(snap.defender, snap.playerSide, t);
-  const zone = pickZone(rng, zoneMix);
-  let hold = holdMsForZone(zone, snap.greenWidth, rng);
+  let hold = opts.holdMs ?? treeHoldMs(rng, snap.greenWidth, zoneMix);
   // Release while still OPEN so the shot is not contested mid-meter.
   if (open && Number.isFinite(openLeft) && hold >= openLeft) {
     if (defenderNotMovedYet(snap.defender, t)) {
@@ -708,8 +769,10 @@ function goodBotPossession(
 
 export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120): RoundResult {
   const dual = createDualRng(seed);
-  const zoneMix = bot === 'good' ? GOOD_ZONE_MIX : AVG_ZONE_MIX;
+  const treeBot = bot === 'good' || bot === 'medium';
+  const zoneMix = bot === 'average' ? AVG_ZONE_MIX : GOOD_ZONE_MIX;
   const favorite = bot === 'average' ? pickFavorite(dual.actionRng) : null;
+  activeSkill = bot === 'medium' ? MEDIUM_SKILL : GOOD_SKILL;
   const scoredOpenings: OpeningKind[] = [];
   const run = createRun({
     mode: DEFAULT_MODE,
@@ -729,7 +792,7 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
     if (e.type === 'method_read') {
       methodReads += 1;
       // After PRZEJRZAŁ CIĘ!, prefer the other opening next possession.
-      if (bot === 'good' && scoredOpenings.length > 0) {
+      if (treeBot && scoredOpenings.length > 0) {
         const last = scoredOpenings[scoredOpenings.length - 1]!;
         forceOtherOpening = last === 'fake' ? 'crossover' : 'fake';
       }
@@ -745,17 +808,30 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
     const startScore = run.snapshot().score;
     let usedOpening: OpeningKind | null = null;
 
-    if (bot === 'good') {
-      const openings =
-        forceOtherOpening !== null
-          ? forceOtherOpening === 'fake'
-            ? (['crossover', 'crossover'] as OpeningKind[])
-            : (['fake', 'fake'] as OpeningKind[])
-          : scoredOpenings;
-      forceOtherOpening = null;
-      const step = goodBotPossession(run, dual.actionRng, zoneMix, t, openings, onEvent);
-      t = step.t;
-      usedOpening = step.opening;
+    if (treeBot) {
+      // Medium: occasional panic before the decision tree thinks.
+      if (bot === 'medium' && dual.actionRng.chance(MEDIUM_BLUNDER_CHANCE)) {
+        const snap = run.snapshot();
+        if (snap.phase === 'idle' && snap.profile) {
+          if (dual.actionRng.chance(0.5)) {
+            const shot = shootContested(run, dual.actionRng, zoneMix, t, onEvent);
+            t = shot.t;
+          } else {
+            for (const e of run.input('drive', t)) onEvent(e);
+          }
+        }
+      } else {
+        const openings =
+          forceOtherOpening !== null
+            ? forceOtherOpening === 'fake'
+              ? (['crossover', 'crossover'] as OpeningKind[])
+              : (['fake', 'fake'] as OpeningKind[])
+            : scoredOpenings;
+        forceOtherOpening = null;
+        const step = goodBotPossession(run, dual.actionRng, zoneMix, t, openings, onEvent);
+        t = step.t;
+        usedOpening = step.opening;
+      }
     } else {
       const script = buildScript(favorite!, dual.actionRng, zoneMix, AVG_BOT_TIMINGS);
       const played = playScript(run, script, dual.actionRng, t, onEvent);
@@ -768,7 +844,7 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
       guard += STEP_MS;
     }
 
-    if (bot === 'good' && usedOpening && run.snapshot().score > startScore) {
+    if (treeBot && usedOpening && run.snapshot().score > startScore) {
       scoredOpenings.push(usedOpening);
       if (scoredOpenings.length > 4) scoredOpenings.shift();
     }
@@ -776,14 +852,21 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
     if (run.snapshot().phase === before.phase && guard >= 60_000) break;
   }
 
+  activeSkill = GOOD_SKILL;
   const snap = run.snapshot();
   return {
     level: snap.level,
     score: snap.score,
     playTimeMs: snap.stats.playTimeMs,
     methodReads,
-    style: bot === 'good' ? 'decision_tree' : favorite!,
+    style: treeBot ? 'decision_tree' : favorite!,
   };
+}
+
+/** Share of samples whose level is ≥ target. */
+export function pctReachingLevel(levels: number[], target: number): number {
+  if (levels.length === 0) return 0;
+  return levels.filter((level) => level >= target).length / levels.length;
 }
 
 export function median(values: number[]): number {

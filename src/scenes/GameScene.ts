@@ -13,12 +13,15 @@ import { isOpen, type Side } from '../logic/defender';
 import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
-  LABEL_MIN_TOP,
+  MONEY_BALL_CAPTION,
+  MONEY_BALL_CAPTION_MS,
+  moneyBadgeObstacleRect,
   openCenterY,
   pickLabelCenterY,
   plateSize,
   rectsOverlap,
   rectsTooClose,
+  reflowOrHideResultCenterY,
   resultHoldMs,
   type Rect,
 } from '../logic/labelLayout';
@@ -41,11 +44,22 @@ import {
   updatePlayerRecord,
   wouldBeatHighScore,
 } from '../storage';
-import { playBallFlight } from '../ui/ballFlight';
+import { emitAudioContact } from '../audio/bus';
+import { AudioContact } from '../audio/contact';
+import {
+  playSfx,
+  prefersReducedMotion,
+  setDribbleGate,
+  setPitchScale,
+} from '../audio/engine';
+import { setMusicDucked, setMusicGameLevel } from '../audio/music';
+import { SfxId } from '../audio/sfx';
+import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
 import { createActionButtons } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
+import { debugStartLevel } from '../logic/debugQuery';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
@@ -102,8 +116,13 @@ export class GameScene extends Phaser.Scene {
   private restartDimAt = 0;
   /** Hide level-1 tip from shootStart until the next possession (Etap 6d §5). */
   private tipSuppressed = false;
+  /** Whole-second clock tick while in the last 3 s. */
+  private lastClockTickSec = -1;
+  private crowdBoostUntil = 0;
 
   private playerId = '';
+  /** `?debug=1&poziom=N` runs do not write high scores. */
+  private skipRecords = false;
   private flight?: { cancel: () => void; clear: () => void };
   private slowMoUntilReal = 0;
   private frozenVisual = false;
@@ -134,6 +153,8 @@ export class GameScene extends Phaser.Scene {
     const seed = seedFromUrl();
     const dual = createDualRng(seed);
     this.gameClock = createGameClock();
+    const startLevel = debugStartLevel(window.location.search);
+    this.skipRecords = startLevel !== null;
     this.run = createRun({
       mode: DEFAULT_MODE,
       planRng: dual.planRng,
@@ -141,7 +162,9 @@ export class GameScene extends Phaser.Scene {
       seed,
       playerId: this.playerId,
       roster: ROSTER,
-      wouldBeatHighScore: (score) => wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
+      startLevel: startLevel ?? undefined,
+      wouldBeatHighScore: (score) =>
+        this.skipRecords ? false : wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
     });
 
     this.arena = drawArena(this);
@@ -170,6 +193,13 @@ export class GameScene extends Phaser.Scene {
     this.meter = new ShotMeter(this);
     const buttons = createActionButtons(this);
     this.inputController = new GameInput(this, buttons, (event, realMs) => this.onInput(event, realMs));
+    this.actors?.setDribbleContactHandler(() => {
+      emitAudioContact(this.game, { kind: AudioContact.Dribble });
+    });
+    setDribbleGate(false);
+    setPitchScale(1);
+    setMusicDucked(false);
+    this.lastClockTickSec = -1;
 
     this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
       tint: tintFor(TEXT_PAIRS.open.fg),
@@ -300,6 +330,8 @@ export class GameScene extends Phaser.Scene {
     this.debugHud?.update(this);
     this.refreshHud(snap);
     this.reportLabelOverlaps(snap);
+    this.maybeClockTick(snap);
+    this.refreshCrowdBoost(realNow);
 
     if (snap.gameOver && !this.ended) {
       this.goGameOver();
@@ -329,16 +361,20 @@ export class GameScene extends Phaser.Scene {
           this.flight = undefined;
           this.clearLevelBanner();
           this.tipSuppressed = false;
+          setDribbleGate(false);
           this.actors?.placeOpening(ev.side);
           this.actors?.setMoney(ev.moneyBall);
           this.meter?.hide();
           this.placeMeter(ev.side);
+          // Money Ball badge just appeared — move/hide a hanging result (Etap 7d §5).
+          if (ev.moneyBall) this.reflowOrHideResultLabel();
           this.refreshTip(this.run.snapshot());
           this.finishRestartDim();
           this.game.events.emit(GameEvent.PossessionStart, ev);
           break;
         case 'money_ball':
-          this.game.events.emit(GameEvent.MoneyBall, {});
+          this.game.events.emit(GameEvent.MoneyBall, { first: ev.first });
+          if (ev.first) this.showMoneyBallCaption();
           break;
         case 'shot_start': {
           const snap = this.run.snapshot();
@@ -395,6 +431,8 @@ export class GameScene extends Phaser.Scene {
               texture,
               () => this.onBallAtRim(ev.kind),
               { air: 60, underNet: 59 },
+              this.arena?.root,
+              (contact) => this.onFlightContact(contact),
             );
           };
           // Ideal release: visual freeze with ball in hand, then the arc.
@@ -442,6 +480,10 @@ export class GameScene extends Phaser.Scene {
               // Keep handle so possession_start can clear the landed ball.
             },
             texture,
+            undefined,
+            { air: 60, underNet: 59 },
+            this.arena?.root,
+            (contact) => this.onFlightContact(contact),
           );
           this.game.events.emit(GameEvent.Blocked, ev);
           break;
@@ -465,10 +507,14 @@ export class GameScene extends Phaser.Scene {
               this.actors?.landAfterLayup();
             }
           }
+          if (ev.made && (ev.kind === 'swish' || ev.kind === 'layup')) {
+            this.boostCrowd();
+          }
           this.game.events.emit(GameEvent.ShotResolved, ev);
           break;
         case 'possession_end':
           // Dim moves to the end of restart (Etap 6c §2) — no flash on the make.
+          setDribbleGate(true);
           this.armRestartDim();
           this.game.events.emit(GameEvent.PossessionEnd, ev);
           break;
@@ -494,6 +540,7 @@ export class GameScene extends Phaser.Scene {
         case 'ankle_breaker':
           this.triggerAnkleBreaker();
           this.actors?.triggerFall();
+          this.boostCrowd();
           this.game.events.emit(GameEvent.AnkleBreaker, ev);
           break;
         case 'turnover':
@@ -568,6 +615,8 @@ export class GameScene extends Phaser.Scene {
             .setDepth(80);
           this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
+          setDribbleGate(true);
+          setMusicDucked(true);
           this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
         }
@@ -580,6 +629,7 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.LifeLost, ev);
           break;
         case 'record_broken':
+          this.boostCrowd();
           this.game.events.emit(GameEvent.RecordBroken, ev);
           break;
         case 'defender_changed':
@@ -597,6 +647,7 @@ export class GameScene extends Phaser.Scene {
     this.actors?.sync(snap, this.gameClock.now(this.time.now));
     this.syncOpenMarker(snap);
     this.refreshTip(snap);
+    setMusicGameLevel(snap.level);
   }
 
   private refreshHud(snap: RunSnapshot): void {
@@ -679,11 +730,14 @@ export class GameScene extends Phaser.Scene {
       texture,
       () => this.onBallAtRim('swish'),
       { air: 60, underNet: 59 },
+      this.arena?.root,
+      (contact) => this.onFlightContact(contact),
     );
   }
 
   private dismissLevelBanner(): void {
     if (this.ended || this.run.snapshot().phase !== 'banner') return;
+    playSfx(SfxId.BannerClick);
     const now = this.gameClock.now(this.time.now);
     this.applyEvents(this.run.dismissBanner(now));
     this.clearLevelBanner();
@@ -696,6 +750,7 @@ export class GameScene extends Phaser.Scene {
     this.bannerRoot?.destroy(true);
     this.bannerRoot = undefined;
     this.bannerDismissHint = undefined;
+    setMusicDucked(false);
   }
 
   private revealBannerHint(realNow: number): void {
@@ -735,21 +790,30 @@ export class GameScene extends Phaser.Scene {
   private goGameOver(): void {
     if (this.ended) return;
     this.ended = true;
+    setDribbleGate(true);
+    setPitchScale(1);
     this.restartDimAt = 0;
     if (this.dimOverlay) {
       this.tweens.killTweensOf(this.dimOverlay);
       this.dimOverlay.setAlpha(0).setVisible(false);
     }
     const snap = this.run.snapshot();
-    const update = updatePlayerRecord(
-      DEFAULT_MODE.id,
-      this.playerId,
-      snap.score,
-      snap.level,
-      snap.stats.vs,
-    );
     const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
     const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
+    const update = this.skipRecords
+      ? {
+          previous: stored,
+          next: stored,
+          isNewHighScore: false,
+          isNewBestLevel: false,
+        }
+      : updatePlayerRecord(
+          DEFAULT_MODE.id,
+          this.playerId,
+          snap.score,
+          snap.level,
+          snap.stats.vs,
+        );
     const fact = rivalryCardLine(snap.stats.vs, update.next.vs, (id) => playerTag(playerById(id)) || id);
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
@@ -761,11 +825,11 @@ export class GameScene extends Phaser.Scene {
       level: snap.level,
       stats: snap.stats,
       isNewRecord: update.isNewHighScore,
-      highScore: stored.highScore,
+      highScore: update.next.highScore,
       seed: snap.stats.seed,
       modeLabel: DEFAULT_MODE.label,
       playerLabel: playerTag(snap.player) || this.playerId,
-      deviceHighScore,
+      deviceHighScore: this.skipRecords ? deviceHighScore : getDeviceHighScore(DEFAULT_MODE.id),
       rivalryLine: fact,
       playerId: this.playerId,
       modeId: DEFAULT_MODE.id,
@@ -811,6 +875,7 @@ export class GameScene extends Phaser.Scene {
     this.gameClock.setTimeScale(CONFIG.ankleBreakerTimeScale);
     this.tweens.timeScale = CONFIG.ankleBreakerTimeScale;
     this.anims.globalTimeScale = CONFIG.ankleBreakerTimeScale;
+    setPitchScale(0.7);
     this.slowMoUntilReal = this.time.now + CONFIG.ankleBreakerSlowMoMs;
   }
 
@@ -819,14 +884,75 @@ export class GameScene extends Phaser.Scene {
     this.gameClock.setTimeScale(1);
     this.tweens.timeScale = 1;
     this.anims.globalTimeScale = 1;
+    setPitchScale(1);
+  }
+
+  private onFlightContact(contact: FlightContact): void {
+    const map: Record<FlightContact['kind'], (typeof AudioContact)[keyof typeof AudioContact]> = {
+      rim: AudioContact.Rim,
+      board: AudioContact.Board,
+      net: AudioContact.Net,
+      floor: AudioContact.Floor,
+      blockHand: AudioContact.BlockHand,
+    };
+    emitAudioContact(this.game, { kind: map[contact.kind], hop: contact.hop });
+  }
+
+  /** Faster crowd bob for ~1 s after SWISH / ankle / record. */
+  private boostCrowd(): void {
+    if (prefersReducedMotion()) return;
+    const crowd = this.arena?.crowd;
+    if (!crowd) return;
+    this.crowdBoostUntil = this.time.now + 1000;
+    if (this.anims.exists('crowd-bob')) {
+      crowd.anims.play('crowd-bob');
+      crowd.anims.timeScale = 4;
+    }
+  }
+
+  private refreshCrowdBoost(realNow: number): void {
+    if (this.crowdBoostUntil <= 0) return;
+    if (realNow < this.crowdBoostUntil) return;
+    this.crowdBoostUntil = 0;
+    if (this.arena?.crowd.anims) this.arena.crowd.anims.timeScale = 1;
+  }
+
+  /** Tick once per whole second in the last 3 s of the action clock. */
+  private maybeClockTick(snap: RunSnapshot): void {
+    if (snap.phase === 'banner' || snap.phase === 'restart' || snap.phase === 'game_over') return;
+    if (snap.clockMs <= 0 || snap.clockMs > CONFIG.clockLowMs) {
+      this.lastClockTickSec = -1;
+      return;
+    }
+    const sec = Math.ceil(snap.clockMs / 1000);
+    if (sec === this.lastClockTickSec) return;
+    this.lastClockTickSec = sec;
+    playSfx(SfxId.ClockTick);
   }
 
   private showQuality(message: string): void {
     this.flashLabel(this.qualityText, message, 140, 130, undefined, undefined, resultHoldMs(message));
   }
 
+  /** First Money Ball in a game — caption via labelLayout (Etap 7d §1). */
+  private showMoneyBallCaption(): void {
+    const size = plateSize(MONEY_BALL_CAPTION);
+    const cy = pickLabelCenterY(size, this.courtObstacles({ moneyBadge: true }));
+    this.flashLabel(
+      this.resultText,
+      MONEY_BALL_CAPTION,
+      cy,
+      cy - 8,
+      undefined,
+      tintFor(TEXT_PAIRS.hud.fg),
+      MONEY_BALL_CAPTION_MS,
+    );
+  }
+
   private showResult(message: string): void {
     this.tipText?.setVisible(false);
+    // Result score plate replaces the release-quality flash (e.g. IDEALNIE).
+    this.hideCourtLabel(this.qualityText);
     const pudlo = /PUD/i.test(message);
     const size = plateSize(message);
     const cy = pickLabelCenterY(size, this.courtObstacles());
@@ -852,15 +978,19 @@ export class GameScene extends Phaser.Scene {
     if (!plate) return;
     this.tweens.killTweensOf(plate.root);
     plate.root.setAlpha(1);
+    plate.root.setScale(1);
     plate.setVisible(false);
   }
 
   /**
-   * HUD / attacker / defender / ball / OPEN / meter AABBs for court-label
-   * band picking (Etap 6d §6 / 6e clearance: ≥2 px).
+   * HUD / attacker / defender / ball / OPEN / meter / MONEY BALL badge AABBs
+   * for court-label band picking (Etap 6d §6 / 6e / 7d: ≥2 px).
    */
-  private courtObstacles(): Rect[] {
+  private courtObstacles(opts?: { moneyBadge?: boolean }): Rect[] {
     const out: Rect[] = [hudObstacleRect(GAME_WIDTH, HUD_BAND_H)];
+    if (opts?.moneyBadge || this.moneyBadgeActive()) {
+      out.push(moneyBadgeObstacleRect());
+    }
     if (!this.actors) return out;
     const p = this.actors.player;
     out.push({
@@ -894,6 +1024,12 @@ export class GameScene extends Phaser.Scene {
     return out;
   }
 
+  /** Same visibility rule as Hud: badge during live Money Ball possessions. */
+  private moneyBadgeActive(): boolean {
+    const snap = this.run.snapshot();
+    return snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner';
+  }
+
   /** Hide a lingering result the moment it sits within <2 px of OPEN. */
   private hideResultIfTooCloseToOpen(): void {
     const plate = this.resultText;
@@ -904,8 +1040,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * If a result plate is still up and now crowds the shot meter, move it to a
-   * free band or hide it. OPEN proximity always hides (see hideResultIfTooCloseToOpen).
+   * If a result plate is still up and now crowds the shot meter or MONEY BALL
+   * badge, move it to a free band or hide it. OPEN proximity always hides
+   * (see hideResultIfTooCloseToOpen).
    */
   private reflowOrHideResultLabel(): void {
     const plate = this.resultText;
@@ -913,26 +1050,23 @@ export class GameScene extends Phaser.Scene {
     this.hideResultIfTooCloseToOpen();
     if (!plate.isVisible()) return;
 
-    if (!this.meter?.isVisible()) return;
-    const bounds = plate.getBounds();
-    const meter = this.meter.getBounds();
-    if (!rectsTooClose(bounds, meter, LABEL_CLEARANCE_PX)) return;
+    const crowding: Rect[] = [];
+    if (this.meter?.isVisible()) crowding.push(this.meter.getBounds());
+    if (this.moneyBadgeActive()) crowding.push(moneyBadgeObstacleRect());
+    if (crowding.length === 0) return;
 
-    const size = { w: bounds.w, h: bounds.h };
-    const cy = pickLabelCenterY(size, this.courtObstacles());
-    const next: Rect = {
-      x: GAME_WIDTH / 2 - size.w / 2,
-      y: cy - size.h / 2,
-      w: size.w,
-      h: size.h,
-    };
-    if (rectsTooClose(next, meter, LABEL_CLEARANCE_PX) || next.y < LABEL_MIN_TOP) {
+    const bounds = plate.getBounds();
+    const decision = reflowOrHideResultCenterY(bounds, crowding, this.courtObstacles());
+    if (decision.action === 'keep') return;
+    if (decision.action === 'hide') {
       this.hideCourtLabel(plate);
       return;
     }
+    const cy = decision.cy;
     // Re-home on the free band and finish the fade from there.
     this.tweens.killTweensOf(plate.root);
     plate.root.setY(cy);
+    plate.root.setScale(1);
     plate.root.setAlpha(1);
     this.tweens.add({
       targets: plate.root,
@@ -942,6 +1076,7 @@ export class GameScene extends Phaser.Scene {
       delay: 500,
       onComplete: () => {
         plate.root.setY(cy);
+        plate.root.setScale(1);
         plate.setVisible(false);
       },
     });
@@ -949,6 +1084,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Shake only the court layer — HUD and buttons stay still. */
   private shakeCourt(): void {
+    if (prefersReducedMotion()) return;
     const root = this.arena?.root;
     if (!root) return;
     this.tweens.killTweensOf(root);
@@ -978,20 +1114,35 @@ export class GameScene extends Phaser.Scene {
     plate.setText(message);
     if (tint !== undefined) plate.setTint(tint);
     plate.setVisible(true);
-    plate.root.setY(startY);
+    // Hop in from slightly below, then fade while drifting up (Etap 7).
+    plate.root.setY(startY + 6);
     plate.root.setAlpha(1);
+    plate.root.setScale(1);
     const fade = Math.min(280, holdMs * 0.35);
-    const hold = Math.max(0, holdMs - fade);
+    const hopMs = 110;
+    const hold = Math.max(0, holdMs - fade - hopMs);
     this.tweens.add({
       targets: plate.root,
-      y: endY,
-      alpha: 0,
-      duration: fade,
-      delay: hold,
+      y: startY - 4,
+      scale: 1.12,
+      duration: hopMs,
+      ease: 'Quad.easeOut',
       onComplete: () => {
-        plate.root.setY(startY);
-        plate.setVisible(false);
-        onDone?.();
+        this.tweens.add({
+          targets: plate.root,
+          y: endY,
+          scale: 1,
+          alpha: 0,
+          duration: fade,
+          delay: hold,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            plate.root.setY(startY);
+            plate.root.setScale(1);
+            plate.setVisible(false);
+            onDone?.();
+          },
+        });
       },
     });
   }

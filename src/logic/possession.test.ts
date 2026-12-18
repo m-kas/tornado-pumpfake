@@ -72,6 +72,22 @@ describe('possession run', () => {
     expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
   });
 
+  it('can start at level N with full lives and a level banner', () => {
+    const dual = createDualRng(42);
+    const run = createRun({
+      mode: DEFAULT_MODE,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 42,
+      startLevel: 5,
+    });
+    const events = run.advance(0);
+    expect(run.snapshot().level).toBe(5);
+    expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
+    expect(run.snapshot().phase).toBe('banner');
+    expect(events.some((e) => e.type === 'level_banner' && e.level === 5)).toBe(true);
+  });
+
   it('emits shot_resolved for a made lay-up', () => {
     const dual = createDualRng(11);
     const run = createRun({
@@ -408,6 +424,70 @@ describe('possession run', () => {
     expect(CONFIG.shotAirMaxMs).toBe(CONFIG.releasePoseMs + CONFIG.followThroughMaxMs);
   });
 
+  it('labels contested sliding lay-ups with clear captions (Etap 7c §7)', () => {
+    const base = levelConfig(2);
+    const dual = createDualRng(77);
+    const reactionMs = 80;
+    const slideMs = 400;
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        hasTutorLevel: false,
+        makesToLevelUp: 99,
+        startingLives: 99,
+        levelTuning: () => ({
+          ...base,
+          defender: {
+            ...base.defender!,
+            reactionMs,
+            slideMs,
+            biteChance: 0,
+            blockChance: 0,
+            leanEnabled: false,
+            methodMemory: { ...base.defender!.methodMemory, enabled: false },
+          },
+        }),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 77,
+    });
+    run.advance(0);
+    let t = 50;
+    run.input('crossover', t);
+    t += CONFIG.crossoverAnimMs + reactionMs + 20;
+    run.advance(t);
+    expect(run.snapshot().defender.state).toBe('PRZESUWA_SIE');
+
+    const events: RunEvent[] = [...run.input('drive', t)];
+    expect(events.some((e) => e.type === 'drive_start' && e.contested === true)).toBe(
+      true,
+    );
+    const drained = drain(run, t, 80);
+    events.push(...drained.events);
+
+    const resolved = events.find((e) => e.type === 'shot_resolved');
+    expect(resolved).toMatchObject({
+      type: 'shot_resolved',
+      kind: 'layup',
+      contested: true,
+      blocked: false,
+    });
+    const result = events.find((e) => e.type === 'result');
+    expect(result).toBeDefined();
+    if (resolved && resolved.type === 'shot_resolved' && resolved.made) {
+      expect(result).toMatchObject({
+        type: 'result',
+        text: 'LAYUP MIMO OBROŃCY\n+2',
+      });
+    } else {
+      expect(result).toMatchObject({
+        type: 'result',
+        text: 'PUDŁO\nobrońca już dobiegał',
+      });
+    }
+  });
+
   it('emits ankle_breaker at drive_start when the verdict is already known', () => {
     const base = levelConfig(2);
     const dual = createDualRng(42);
@@ -475,5 +555,39 @@ describe('possession run', () => {
       expect(fill).toBeGreaterThanOrEqual(CONFIG.shotZones.greenStart - 0.001);
       expect(fill).toBeLessThanOrEqual(CONFIG.shotZones.greenStart + greenWidth + 0.001);
     }
+  });
+
+  it('flags only the first Money Ball in a game for the caption (Etap 7d)', () => {
+    const dual = createDualRng(7);
+    const alwaysMoney: GameMode = { ...DEFAULT_MODE, moneyBallChance: 1 };
+    const run = createRun({
+      mode: alwaysMoney,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 7,
+    });
+    const seen: boolean[] = [];
+    const opening = run.advance(0);
+    const startIdx = opening.findIndex((e) => e.type === 'possession_start');
+    const moneyIdx = opening.findIndex((e) => e.type === 'money_ball');
+    expect(startIdx).toBeGreaterThanOrEqual(0);
+    expect(moneyIdx).toBeGreaterThan(startIdx);
+    for (const ev of opening) {
+      if (ev.type === 'money_ball') seen.push(ev.first);
+    }
+    expect(seen).toEqual([true]);
+    expect(run.snapshot().moneyBall).toBe(true);
+
+    let t = 0;
+    for (let i = 0; i < 800 && seen.length < 3 && !run.snapshot().gameOver; i += 1) {
+      t += 50;
+      for (const ev of run.advance(t)) {
+        if (ev.type === 'money_ball') seen.push(ev.first);
+      }
+      if (run.snapshot().phase === 'banner') run.dismissBanner(t);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen[0]).toBe(true);
+    expect(seen.slice(1).every((first) => first === false)).toBe(true);
   });
 });

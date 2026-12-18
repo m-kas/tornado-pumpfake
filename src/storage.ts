@@ -19,6 +19,10 @@ export type RecordsByMode = Record<string, Record<string, PlayerRecord>>;
 
 const RECORDS_KEY = `${STORAGE_PREFIX}rekordy`;
 const SELECTED_KEY = `${STORAGE_PREFIX}zawodnik`;
+/** Sound on/off — Etap 7 (`tpf.v1.dzwiek`). Default unmuted. */
+export const SOUND_KEY = `${STORAGE_PREFIX}dzwiek`;
+/** Music on/off — Etap 7b (`tpf.v1.muzyka`). Default on. */
+export const MUSIC_KEY = `${STORAGE_PREFIX}muzyka`;
 
 function emptyRivalry(): RivalryStat {
   return { points: 0, blocks: 0, turnovers: 0 };
@@ -176,6 +180,30 @@ export function loadSelectedPlayerId(rosterIds: readonly string[]): string {
 
 export function saveSelectedPlayerId(playerId: string): boolean {
   return writeRaw(SELECTED_KEY, playerId);
+}
+
+/** `true` when the player muted sound (and vibrate). Default unmuted. */
+export function loadSoundMuted(): boolean {
+  const raw = readRaw(SOUND_KEY);
+  if (raw === null) return false;
+  return raw === '0' || raw === 'off' || raw === 'false';
+}
+
+/** Persist mute: stored value `1` = sound on, `0` = muted. */
+export function saveSoundMuted(muted: boolean): boolean {
+  return writeRaw(SOUND_KEY, muted ? '0' : '1');
+}
+
+/** `true` when the player muted music only. Default music on. */
+export function loadMusicMuted(): boolean {
+  const raw = readRaw(MUSIC_KEY);
+  if (raw === null) return false;
+  return raw === '0' || raw === 'off' || raw === 'false';
+}
+
+/** Persist music mute: `1` = music on, `0` = muted. */
+export function saveMusicMuted(muted: boolean): boolean {
+  return writeRaw(MUSIC_KEY, muted ? '0' : '1');
 }
 
 /** Mid-run check: would this score beat the stored high score? */

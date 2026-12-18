@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { installAudioBus } from './audio/bus';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { TEAM } from './data/team';
 import { BootScene } from './scenes/BootScene';
@@ -7,6 +8,7 @@ import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PaletteScene } from './scenes/PaletteScene';
 import { SelectScene } from './scenes/SelectScene';
+import { SfxScene } from './scenes/SfxScene';
 
 const parent = document.getElementById('game-container');
 if (!parent) {
@@ -19,7 +21,7 @@ document.body.style.backgroundColor = TEAM.kolory.ciemny;
 const theme = document.querySelector('meta[name="theme-color"]');
 if (theme) theme.setAttribute('content', TEAM.kolory.ciemny);
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent,
   backgroundColor: TEAM.kolory.ciemny,
@@ -37,5 +39,7 @@ new Phaser.Game({
   input: {
     activePointers: 4,
   },
-  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene, PaletteScene],
+  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene, PaletteScene, SfxScene],
 });
+
+installAudioBus(game);

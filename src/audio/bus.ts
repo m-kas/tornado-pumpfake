@@ -1,0 +1,67 @@
+import type Phaser from 'phaser';
+import { GAME_EVENT_NAMES, type GameEventName } from '../logic/events';
+import {
+  AUDIO_CONTACT_EVENT,
+  playContact,
+  type AudioContactPayload,
+} from './contact';
+import { applyStoredMute, unlockAudio } from './mute';
+import { applyReaction } from './reactions';
+import { resumeAudioIfNeeded } from './engine';
+import { onMusicDocumentHidden, onMusicDocumentVisible } from './music';
+
+let installed = false;
+
+/** Attach GameEvent + contact listeners and canvas / visibility audio resume. */
+export function installAudioBus(game: Phaser.Game): void {
+  if (installed) return;
+  installed = true;
+  applyStoredMute();
+
+  for (const name of GAME_EVENT_NAMES) {
+    game.events.on(name, (payload: Record<string, unknown>) => {
+      applyReaction(name as GameEventName, payload);
+    });
+  }
+
+  game.events.on(AUDIO_CONTACT_EVENT, (payload: AudioContactPayload) => {
+    playContact(payload);
+  });
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        onMusicDocumentHidden();
+      } else {
+        void resumeAudioIfNeeded();
+        void onMusicDocumentVisible();
+      }
+    });
+  }
+
+  const onPointerGesture = (): void => {
+    void unlockAudio();
+    void resumeAudioIfNeeded();
+  };
+
+  const bindCanvasResume = (): boolean => {
+    const canvas = game.canvas;
+    if (!canvas) return false;
+    // pointerdown + pointerup/touchend: iPhone often unlocks AudioContext on finger release.
+    canvas.addEventListener('pointerdown', onPointerGesture, { passive: true });
+    canvas.addEventListener('pointerup', onPointerGesture, { passive: true });
+    canvas.addEventListener('touchend', onPointerGesture, { passive: true });
+    return true;
+  };
+
+  if (!bindCanvasResume()) {
+    game.events.once('ready', () => {
+      bindCanvasResume();
+    });
+  }
+}
+
+/** Emit a visual-frame contact cue on the shared game bus. */
+export function emitAudioContact(game: Phaser.Game, payload: AudioContactPayload): void {
+  game.events.emit(AUDIO_CONTACT_EVENT, payload);
+}

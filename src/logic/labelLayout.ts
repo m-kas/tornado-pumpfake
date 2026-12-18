@@ -157,6 +157,27 @@ export function hudObstacleRect(width = GAME_WIDTH, height = 20): Rect {
 }
 
 /**
+ * MONEY BALL HUD badge AABB (matches Hud.MONEY_BADGE: 59×9, centre x 90, top 11).
+ * Result / caption plates must clear this by ≥ LABEL_CLEARANCE_PX (Etap 7d §5).
+ */
+export const MONEY_BADGE_LAYOUT = { w: 59, h: 9, cx: 90, top: 11 } as const;
+
+export function moneyBadgeObstacleRect(): Rect {
+  return {
+    x: MONEY_BADGE_LAYOUT.cx - MONEY_BADGE_LAYOUT.w / 2,
+    y: MONEY_BADGE_LAYOUT.top,
+    w: MONEY_BADGE_LAYOUT.w,
+    h: MONEY_BADGE_LAYOUT.h,
+  };
+}
+
+/** First Money Ball caption in a game (Etap 7d §1). Letter x — font has no ×. */
+export const MONEY_BALL_CAPTION = 'MONEY BALL · punkty x2';
+
+/** Hold time for the first Money Ball caption (~1.3 s). */
+export const MONEY_BALL_CAPTION_MS = 1300;
+
+/**
  * First band whose centred plate clears every obstacle by ≥ `gap` px and
  * stays at y ≥ LABEL_MIN_TOP; falls back to mid.
  */
@@ -179,6 +200,35 @@ export function pickLabelCenterY(
     return cy;
   }
   return bands[0] ?? 96;
+}
+
+/**
+ * When a new obstacle appears (shot meter, MONEY BALL badge), decide whether a
+ * hanging result plate should stay, move to a free band, or hide (Etap 6e / 7d §5).
+ * Returns the current centre Y (`keep`), a new centre Y (`move`), or `hide`.
+ */
+export function reflowOrHideResultCenterY(
+  plate: Rect,
+  crowding: readonly Rect[],
+  obstacles: readonly Rect[],
+  gap = LABEL_CLEARANCE_PX,
+): { action: 'keep'; cy: number } | { action: 'move'; cy: number } | { action: 'hide' } {
+  const currentCy = plate.y + plate.h / 2;
+  if (!crowding.some((o) => rectsTooClose(plate, o, gap))) {
+    return { action: 'keep', cy: currentCy };
+  }
+  const size = { w: plate.w, h: plate.h };
+  const cy = pickLabelCenterY(size, obstacles, GAME_WIDTH / 2, LABEL_BANDS_Y, gap);
+  const next: Rect = {
+    x: GAME_WIDTH / 2 - size.w / 2,
+    y: cy - size.h / 2,
+    w: size.w,
+    h: size.h,
+  };
+  if (crowding.some((o) => rectsTooClose(next, o, gap)) || next.y < LABEL_MIN_TOP) {
+    return { action: 'hide' };
+  }
+  return { action: 'move', cy };
 }
 
 /** Hold times for arcade result / quality plates (Etap 6c §8). */

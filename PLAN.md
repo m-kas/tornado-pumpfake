@@ -45,6 +45,8 @@ Każde posiadanie to krótka zagadka: najpierw stworzyć sobie otwartą pozycję
 **Boisko**
 
 - Widok zza pleców gracza: kosz u góry ekranu, gracz na dole, obrońca pomiędzy nimi.
+- Perspektywa „trzy czwarte”: podłogę widać z góry, a kosz, tablicę i zawodników od przodu. Parkiet to jedna płaska powierzchnia od linii końcowej do dołu ekranu. Ściana, bandy i trybuny zaczynają się dopiero nad linią końcową.
+- Gracz rzuca zza łuku za 3 punkty, bo rzut z gry daje 3 punkty. Obrońca stoi przed łukiem, między graczem a koszem.
 - Gracz ma dwie pozycje: LEWA i PRAWA. Obrońca też ma dwie i stara się stać naprzeciw gracza.
 - Wewnętrzna rozdzielczość 180 × 320 px: górne ok. 200 px to boisko, dolne ok. 120 px to przyciski. Skalowanie bez wygładzania, żeby piksele były ostre.
 
@@ -112,7 +114,7 @@ Gracz wybiera, którym zawodnikiem z drużyny gra, a obrońcą jest inny zawodni
 const ROSTER = [
   { id: "leon-k7",   nr: 7,  nazwa: "LEON K.",  skora: 1, wlosy: 0, wzrost: "sredni" },
   { id: "jakub-b28", nr: 28, nazwa: "JAKUB B.", skora: 2, wlosy: 3, wzrost: "wysoki" },
-  { id: "maksymilian-c99", nr: 99, nazwa: "MAKSYMILIAN C." }
+  { id: "maksymilian-c99", nr: 99, nazwa: "MAKS C." }
 ];
 ```
 
@@ -137,32 +139,58 @@ const ROSTER = [
 
 ## Barwy i logo drużyny
 
-Wszystkie kolory i logo drużyny są w jednym pliku `src/data/team.ts` i w folderze `public/team/`. Zmiana barw albo logo nie wymaga ruszania kodu gry.
+Wszystkie kolory i logo drużyny są w jednym pliku `src/data/team.ts` i w folderze `public/team/`. Zmiana barw albo logo nie wymaga ruszania kodu gry. Barwy Tornado Rzeszów to czarny, czerwony i biały, a paleta poniżej powstała z kolorów logo.
 
-**Co przygotować**
+**Logo i jego wersje**
 
-- Logo w oryginale (PNG z przezroczystym tłem albo SVG). Posłuży do favicony, ikony aplikacji i podglądu linku.
-- Logo w wersji pikselowej, z przezroczystym tłem: 64 × 64 px do menu i 24 × 24 px na boisko. Gra ma rozdzielczość 180 × 320, więc większe logo i tak zostałoby zmniejszone i rozmyte.
-- Najprościej zmniejszyć oryginał w edytorze grafiki metodą „najbliższy sąsiad” i ręcznie poprawić kilka pikseli. Agent może zrobić pierwszą wersję, ale zwykle trzeba ją poprawić.
-- Kolory drużyny w zapisie HEX (z księgi znaku albo odczytane z logo): główny, drugi i akcent. Do tego kolory dwóch kompletów strojów: domowego dla gracza i drugiego dla obrońcy.
+- Oryginał: [tornado\_logo.png](https://tornadorzeszow.pl/tornado_logo.png), PNG 1743 × 1620 px z przezroczystym tłem. Kolory logo: czarny #111214, biały #FFFFFF, czerwony #DA251D, pomarańcz piłki #E87C18 i #E46613, cień piłki #C84F1B, szare odłamki #C2C1C1.
+- Logo 64 × 64 px jest czytelne: widać napis TORNADO, piłkę i „Rzeszów”. Powstaje z oryginału wykadrowanego do kwadratu, potem trzeba ręcznie poprawić kilka pikseli.
+- W 24 × 24 px pełne logo zamienia się w tarczę w paski, a napisy znikają. Na parkiet, tablicę i do favicony idzie uproszczony znak: pomarańczowa piłka z czarnymi szwami w czerwono-białym wirze, rysowany ręcznie piksel po pikselu.
+- Kolory logo zostają bez zmian, bo to znak klubu. Jego czerwień ma być najmocniejszym kolorem na ekranie.
+- Przed publikacją potrzebna jest zgoda klubu na logo na publicznej stronie, razem ze zgodą na imiona zawodników.
 
 **Plik motywu (przykładowe wartości)**
 
 ```typescript
 export const TEAM = {
-  nazwa: "[NAZWA DRUŻYNY]",
+  nazwa: "Tornado Rzeszów",
+  skrot: "TOR",
+  // Pełna paleta. Etap 6 rysuje tylko tymi kolorami.
+  paleta: {
+    czerwony: { cien: "#7E1A1C", baza: "#C42420", swiatlo: "#E8503A" }, // czerwień z logo #DA251D zostaje tylko w logo
+    czarny:   { obrys: "#0B0B0D", baza: "#1C1D22", swiatlo: "#3A3C45" },
+    bialy:    { cien: "#C9C6BF", baza: "#F2F0EB", swiatlo: "#FFFFFF" },
+    parkiet:  { cien: "#9A6A3C", baza: "#B9844F", swiatlo: "#D3A06A" },
+    pole:     "#8E2A25",          // pole trzech sekund
+    pilka:    { baza: "#E87C18", cien: "#C84F1B", szwy: "#1F1A17" },
+    obrecz:   "#E46613",
+    srebrny:  "#C2C1C1",
+    skora:    ["#F3D2B5", "#E0AC85", "#B97A55", "#7A4A32"],            // ROSTER: skora 0–3
+    wlosy:    ["#1A1714", "#3B2618", "#6B4426", "#D9B05C", "#A9502C"]  // ROSTER: wlosy 0–4
+  },
+  // Role kolorów w interfejsie
   kolory: {
-    glowny: "#1B2A6B",
-    drugi:  "#F5C400",
-    akcent: "#E63946",
-    ciemny: "#0D1333",  // tło menu i HUD
-    jasny:  "#F4F1E8"   // napisy
+    ciemny:      "#141519", // tło menu, HUD i strefy przycisków
+    glowny:      "#24262D", // przyciski i karty
+    linia:       "#3A3D47", // obramowania
+    jasny:       "#F2F0EB", // napisy
+    przygaszony: "#9A9BA3", // napisy drugiego planu
+    akcent:      "#C42420", // SHOOT, GRAJ, zaznaczenie, serca
+    drugi:       "#F2F0EB"  // drugi przycisk (LOSUJ, ZMIEŃ), napis na nim ciemny
   },
   stroje: {
-    domowy: { koszulka: "#1B2A6B", spodenki: "#1B2A6B", wykonczenie: "#F5C400" },
-    drugi:  { koszulka: "#F4F1E8", spodenki: "#F4F1E8", wykonczenie: "#1B2A6B" }
+    domowy: { koszulka: "#1C1D22", paski: "#C42420", spodenki: "#1C1D22", swiatlo: "#3A3C45" }, // atakujący, pionowe paski po 2 px
+    drugi:  { koszulka: "#F2F0EB", paski: "#C42420", spodenki: "#F2F0EB", cien: "#C9C6BF" },    // obrońca
+    trener: { dres: "#1C1D22", lampasy: "#C42420", gwizdek: "#C2C1C1" }
   },
-  logo: { pelne: "team/logo.png", menu: "team/logo-64.png", male: "team/logo-24.png" }
+  // Sygnały gry, niezależne od barw drużyny
+  gra: {
+    strefaZielona: "#3DDC6E", krawedzZielonej: "#FFFFFF",
+    strefaZolta:   "#F4C430",
+    strefaSlaba:   "#7A2E2A",
+    open:          "#3DDC6E"
+  },
+  logo: { pelne: "team/logo.png", menu: "team/logo-64.png", znak: "team/znak-24.png" }
 };
 ```
 
@@ -170,31 +198,46 @@ export const TEAM = {
 
 | Miejsce | Wersja | Uwagi |
 | --- | --- | --- |
-| Ekran tytułowy | 64 × 64 px | Nad nazwą gry |
-| Środek parkietu | 24 × 24 px | Ok. 40% krycia, żeby nie przeszkadzało w czytaniu akcji |
-| Tablica za koszem | 24 × 24 px | Widoczne przy każdym rzucie |
-| Ekran końca gry | 64 × 64 px | Obok wyniku, ładnie wygląda na zrzucie ekranu wysyłanym na grupę |
-| Favicon, ikona aplikacji, podgląd linku | oryginał | Poza grą, więc w pełnej jakości |
+| Ekran tytułowy | logo 64 × 64 px | Nad nazwą gry |
+| Środek parkietu | znak 24 × 24 px | Ok. 40% krycia, spłaszczony w pionie do ok. 24 × 14 px, żeby leżał na podłodze |
+| Tablica za koszem | znak 24 × 24 px | Widoczny przy każdym rzucie |
+| Karta wyniku | logo 64 × 64 px | Obok wyniku, ładnie wygląda na zrzucie ekranu wysyłanym na grupę |
+| Favicon | znak w 16 i 32 px | Pełne logo w tym rozmiarze jest nieczytelne |
+| Ikona aplikacji, podgląd linku | oryginał | Poza grą, więc w pełnej jakości |
 
 **Gdzie są kolory**
 
-- Przyciski i HUD: tło w kolorze głównym, napisy w jasnym, SHOOT i licznik serii w akcencie.
-- Boisko: pole trzech sekund i koło środkowe w przygaszonym kolorze głównym, linie w jasnym.
-- Postacie: gracz w stroju domowym, obrońca w drugim komplecie.
-- Menu i wybór zawodnika: ciemne tło, karty w kolorze głównym, zaznaczona karta w akcencie.
-- Publiczność, cząsteczki przy SWISH i baner poziomu w barwach drużyny.
+- Tło menu, HUD i strefy przycisków: prawie czarne #141519. FAKE, CROSS i DRIVE mają tło #24262D i jasne napisy, SHOOT jest czerwony #C42420.
+- Boisko: u góry ciemna hala z publicznością w czerni i czerwieni, niżej drewniany parkiet w jednym tonie od linii końcowej do dołu ekranu. Trzy odcienie parkietu służą tylko do klepek i ich łączeń, nigdy do poziomych pasów. Pole trzech sekund jest ciemnoczerwone #8E2A25, linie w złamanej bieli, w polu trzech sekund znak spłaszczony do ok. 24 × 14 px.
+- Postacie: atakujący ma czarne spodenki i koszulkę w czarno-czerwone pionowe paski, obrońca białe spodenki i koszulkę w biało-czerwone paski. Paski mają po 2 px.
+- Trener: czarny dres z czerwonymi lampasami i srebrny gwizdek.
+- Menu i wybór zawodnika: ciemne tło, karty #24262D, zaznaczona karta z czerwoną ramką. GRAJ jest czerwony, LOSUJ jasny z ciemnym napisem.
+- Baner poziomu: czarny pas z czerwonymi liniami u góry i u dołu, biały napis, a pod nim mrugające DOTKNIJ, ABY GRAĆ w kolorze #9A9BA3.
+- Publiczność i cząsteczki przy SWISH w czerni, czerwieni i bieli.
 
-**Zasady.** Kolory pochodzą wyłącznie z `team.ts` i żaden inny plik nie wpisuje ich na sztywno. Ta zasada obowiązuje od etapu 0, wtedy jeszcze z kolorami zastępczymi. Wyjątkiem są kolory sygnałów gry: strefy paska (zielona, żółta, czerwona) i znacznik OPEN mają stałe kolory, niezależne od barw drużyny, żeby gra była czytelna. Napisy mają kontrast z tłem co najmniej 4,5:1, a gdy barwa drużyny jest zbyt jasna albo ciemna, gra sama przełącza tekst na jasny lub ciemny.
+**Zasady**
+
+- Kolory pochodzą wyłącznie z `team.ts` i żaden inny plik nie wpisuje ich na sztywno.
+- Czerwień z logo (#DA251D) zostaje tylko w logo. Duże powierzchnie mają ciemniejszą #C42420: biały napis ma na niej kontrast 5,1:1, a na czerwieni z logo tylko 4,3:1.
+- Napisy mają kontrast z tłem co najmniej 4,5:1. Gdy tło jest jasne, gra sama przełącza tekst na ciemny.
+- Kolory sygnałów gry są niezależne od barw drużyny. Zieleni nie ma w barwach, więc zawsze znaczy „dobrze” albo OPEN.
+- Zielona i żółta strefa paska mają prawie tę samą jasność (1,1:1), więc daltonista ich nie odróżni. Dlatego zielona strefa ma białe krawędzie, a słaba strefa jest przygaszona (#7A2E2A) i nie myli się z czerwienią drużyny.
+- Atakujący i obrońca różnią się jasnością stroju (czarny i biały), nie tylko barwą.
+- Postacie i piłka zawsze mają ciemny obrys 1 px. Piłka na parkiecie ma kontrast tylko 1,1:1 i bez obrysu znika, biały obrońca 2,9:1.
+
+*Diagram: Ekran gry w barwach Tornado Rzeszów (makieta ekranu gry · paleta Tornado Rzeszów)*
+
+Makieta pokazuje paletę i układ boiska z etapu 6: jeden ton parkietu z pionowymi klepkami, linia końcowa z bandami jako granica ściany, cienie pod obręczą i postaciami, gracz za łukiem za 3 punkty.
 
 ## Progresja i punktacja
 
-Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się kolejny poziom, a od poziomu 6 trudność rośnie już powoli i bez końca.
+Runda trwa, dopóki gracz ma życia (na start 4). Co 3 celne rzuty zaczyna się kolejny poziom. Każdy poziom do 6 wprowadza jedną nowość, a od poziomu 6 trudność rośnie stopniowo z każdym poziomem, aż do limitów z tabeli.
 
 **Życia**
 
 - Życie zabiera: pudło, blok, strata przy Drive albo koniec zegara akcji.
 - Na poziomie 1 żadna pomyłka nie zabiera życia, bo to nauka rzutu.
-- Seria 6 trafień z rzędu (wejście na mnożnik ×3) oddaje jedno życie, najwyżej do 3. Wartość jest w `CONFIG`, a 0 wyłącza tę zasadę.
+- Seria 6 trafień z rzędu (wejście na mnożnik ×3) oddaje jedno życie, najwyżej do 4. Wartość jest w `CONFIG`, a 0 wyłącza tę zasadę.
 - Gdy życia się skończą, gra pokazuje ekran wyniku z rekordem.
 
 **Punkty**
@@ -207,7 +250,7 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 **Bonusy**
 
 - **BUZZER BEATER:** rzut puszczony w ostatniej sekundzie zegara akcji, jeśli wpadnie, daje +1 pkt. Przez ostatnie 3 s zegar pulsuje na czerwono.
-- **MONEY BALL:** mniej więcej co piąte posiadanie (losowo, szansa w `CONFIG`) piłka ma inny kolor, docelowo barwy drużyny. Punkty za tę akcję liczą się podwójnie, jak kolorowe piłki w konkursie rzutów za 3.
+- **MONEY BALL:** mniej więcej co piąte posiadanie (losowo, szansa w `CONFIG`) piłka ma inny kolor, docelowo barwy drużyny. Punkty za tę akcję liczą się podwójnie, jak kolorowe piłki w konkursie rzutów za 3. Na starcie takiego posiadania dzwoni dzwonek kasy, przy pierwszym w grze pojawia się też napis „MONEY BALL · punkty x2”, a trafienie brzmi „cha-ching”.
 - Kolejność liczenia: (punkty za rzut + bonusy) × mnożnik serii × 2 za MONEY BALL.
 
 **Poziomy: wartości startowe do strojenia**
@@ -216,25 +259,28 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
 | 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
-| 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
-| 4 | szybszy, mniej czasu | 550 ms | 65% | 65% | 5 s | 18% |
-| 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
-| 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
+| 3 | pamięta powtórki | 600 ms | 72% | 42% | 8 s | 19% |
+| 4 | mniej czasu | 550 ms | 68% | 48% | 6,5 s | 18% |
+| 5 | zaczyna się wychylać | 500 ms | 64% | 52% | 6,5 s | 17% |
+| 6 i dalej | z każdym poziomem lepszy | −40 ms na poziom, min. 220 ms | −3 pkt proc. na poziom, min. 35% | +6 pkt proc. na poziom, maks. 88% | 5,5 s | −1,3 pkt proc. na poziom, min. 8% |
 
-Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
+Poziom 6 to więc 460 ms, 61%, 58% i 15,7%, a poziom 8 to 380 ms, 55%, 70% i 13,1%. Trudność dawnego poziomu 5 (reakcja 300 ms, blok 80%, zielona strefa 12%) pojawia się dopiero ok. poziomu 10. Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
 
-**Nowość na banerze poziomu.** Każdy poziom zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 szybszego obrońcę, poziom 4 krótszy zegar, poziom 5 wychylanie. Gracz uczy się w trakcie gry, bez osobnego samouczka:
+**Nowość na banerze poziomu.** Każdy poziom do 6 zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 obrońcę, który pamięta powtórki, poziom 4 krótszy zegar, poziom 5 wychylanie, poziom 6 szybszego obrońcę. Gracz uczy się w trakcie gry, bez osobnego samouczka:
 
 | Poziom | Napis na banerze |
 | --- | --- |
 | 2 | OBROŃCA! Zwód albo crossover, potem rzut |
-| 3 | Obrońca jest szybszy |
+| 3 | Obrońca pamięta: nie powtarzaj w kółko tego samego |
 | 4 | Mniej czasu na akcję |
 | 5 | Obrońca zgaduje: gdy się wychyla, wchodź pod kosz |
+| 6 | Obrońca jest szybszy |
+
+**Baner czeka na gracza.** Baner poziomu zostaje na ekranie, aż gracz dotknie ekranu albo naciśnie spację, więc każdy czyta go we własnym tempie. Do tego czasu zegar akcji stoi, a obrońca się nie rusza. Baner zamyka tylko tapnięcie zaczęte po jego pojawieniu się, najwcześniej 400 ms po nim, żeby drugie tapnięcie w trakcie animacji kosza go nie zamknęło. Po tych 400 ms pod banerem mruga napis DOTKNIJ, ABY GRAĆ. Tapnięcie zamykające baner nie uruchamia żadnej akcji. Z tego samego stanu zatrzymania korzystają plansze samouczka, pauza i wejście trenera.
 
 **Rekord w trakcie gry.** Gdy wynik przebije dotychczasowy rekord, na chwilę pojawia się REKORD POBITY!, a ekran końca gry pokazuje NOWY REKORD.
 
-**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja z etapu 3 sprawdza te liczby na botach, a test z drużyną na ludziach. Wynik symulacji z 17 grudnia 2026: dobry bot dochodzi do poziomu 8, przeciętny do 3, a żadne zagranie powtarzane w kółko nie przekracza 66% skuteczności. Do obserwacji w teście z drużyną: skok trudności na poziomie 5.
+**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja sprawdza to na trzech profilach graczy: okazjonalnym, średnim i dobrym, a test z drużyną na ludziach. Symulacja z 18 grudnia 2026: przy poprzedniej tabeli i 3 życiach gracze kończyli najczęściej na poziomach 4, 5 i 6, a poziom 5 był ścianą (crossover + rzut spadał z 74% do 10% skuteczności). Przy obecnej tabeli i 4 życiach kończą na poziomach 4, 6 i 8.
 
 ## Tryb trenera (easter egg)
 
@@ -268,7 +314,7 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 - Punkty liczone jak w zwykłej grze, ale z mnożnikiem ×2. Każdy zawodnik ma osobny rekord „z trenerem”.
 - Kto dojdzie do poziomu 5 trenera, dostaje na karcie zawodnika gwiazdkę TRENER POKONANY. Udostępniany tekst brzmi wtedy: „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
 
-**Wygląd.** Trener jest wyższy od zawodników, ma dres w ciemnym kolorze drużyny z akcentem i gwizdek. Wchodzi z banerem TRENER WCHODZI DO GRY i dźwiękiem gwizdka. Jego dane są w `src/data/roster.ts` jako osobny obiekt, a zamiast słowa TRENER można wpisać jego ksywkę, jeśli się zgodzi:
+**Wygląd.** Trener jest wyższy od zawodników, ma czarny dres z czerwonymi lampasami i srebrny gwizdek. Wchodzi z banerem TRENER WCHODZI DO GRY i dźwiękiem gwizdka. Jego dane są w `src/data/roster.ts` jako osobny obiekt, a zamiast słowa TRENER można wpisać jego ksywkę, jeśli się zgodzi:
 
 ```typescript
 export const COACH = { nazwa: "TRENER", wzrost: "wysoki", skora: 1, wlosy: 4 };
@@ -342,6 +388,20 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - **Dwa strumienie losowości.** Plan rundy losuje osobny generator, używany tylko na początku posiadania i poziomu: stronę startową każdego posiadania, MONEY BALL, później kolejność obrońców. Wyniki akcji (nabranie się, blok, trafienie) losuje drugi. Dwie osoby z tym samym ziarnem dostają wtedy ten sam układ gry, nawet gdy grają zupełnie inaczej. Na tym opiera się wyzwanie dnia i wyzwanie kolegi.
 - **Statystyki rundy.** Czysty moduł zbiera z dziennika i zdarzeń: rzuty, trafienia, skuteczność, SWISH-e, najdłuższą serię, ANKLE BREAKER-y, bloki, osiągnięty poziom, czas gry i sposoby zdobywania punktów. Korzysta z niego ekran końca gry, a później udostępnianie i tryb trenera.
 - **Rekordy według trybu i zawodnika.** Rekordy zapisują się w strukturze tryb → zawodnik → wynik. Do etapu 4 jest jeden domyślny zawodnik, więc dodanie listy drużyny nie zmienia formatu danych.
+
+**Fundamenty od etapu 4**
+
+- **Faza baneru w silniku posiadania.** Silnik ma fazę „banner”, w której zegar stoi, a akcje gracza są ignorowane. Kończy ją jedno wywołanie (dismissBanner). Samouczek, pauza i wejście trenera używają tej fazy zamiast własnych zatrzymań gry.
+- **Kolejność obrońców zależy od zawodnika.** Generator planu rundy losuje kolejność obrońców bez wybranego zawodnika, więc do odtworzenia gry potrzebne są kod gry i id zawodnika. Oba są w raporcie z trybu debug.
+- **Rekordy i rywalizacja po id zawodnika.** Zapis per zawodnik trzyma rekord, liczbę gier i statystyki przeciw każdemu obrońcy. Z tych danych skorzystają hasła, udostępnianie i tryb trenera.
+
+**Fundamenty od etapu 6: czytelny ekran**
+
+- **Jedna piłka na boisku.** W każdej chwili widać najwyżej jedną piłkę. Atakujący dostaje nową piłkę dopiero przy zmianie akcji, w tej samej chwili, w której znika stara.
+- **Przyciemnienie tylko przy zmianie pozycji.** Po końcu akcji zawodnicy zostają tam, gdzie skończyli, a piłka kończy lot i ląduje na parkiecie. Dopiero na końcu restartu boisko (bez HUD-u) ściemnia się na ok. 150 ms i pod przyciemnieniem zawodnicy wracają na pozycje. W chwili trafienia nie ma przyciemnienia.
+- **Napisy nie zasłaniają gry.** Napisy na boisku trzymają co najmniej 2 px odstępu od zawodników, piłki, znacznika OPEN, paska rzutu i HUD-u. Miejsce wybiera jedna funkcja w `src/logic/labelLayout.ts` spośród trzech pasów: nad koszem, środek i dół. Napis ma najwyżej 2 linie, a wynik akcji jest widoczny 1,1–1,5 s.
+- **Postacie wracają na ziemię.** Po każdej akcji (rzut, lay-up, blok, faul) zawodnik ląduje w ciągu 150 ms i opuszcza ręce. Każdy skok idzie po łuku, nikt nie wisi w powietrzu na stałej wysokości, a cień zawsze leży na parkiecie pod postacią.
+- **Komunikat mówi, dlaczego.** Akcja, która kosztuje życie, ma napis z przyczyną (np. „BLOCKED! / rzut bez OPEN”, „FAUL W ATAKU / obrońca stał przed tobą”), a tracone serce miga. Dwa sprzeczne napisy naraz (np. „IDEALNIE” przy bloku) nie pojawiają się.
 
 **Struktura repozytorium**
 
@@ -496,7 +556,7 @@ Cel: pełna runda od poziomu 1 do utraty żyć, z rekordem. Po tym etapie gra na
 ```text
 ETAP 3: poziomy, punktacja i koniec gry według sekcji „Progresja i punktacja”.
 1. Tabela poziomów 1–5 w src/config.ts (CONFIG.levels) oraz reguła skalowania od poziomu 6 z limitami. Punktacja i skalowanie mają testy w Vitest.
-2. Co 3 trafienia: baner LEVEL_UP na 1,5 s („POZIOM 3”) i nowe parametry obrońcy.
+2. Co 3 trafienia: baner LEVEL_UP („POZIOM 3”) widoczny do dotknięcia ekranu (zegar stoi) i nowe parametry obrońcy.
 3. Stan WYCHYLONY od poziomu 5: mniej więcej co 2–3 s, z szansą 30%, na 0,6 s. Crossover w tym stanie to pułapka (obrońca od razu GOTOWY), a shoot i drive są OPEN.
 4. Punkty: 3 za rzut, 2 za lay-up, +1 za SWISH, +2 za ANKLE BREAKER, mnożnik serii x1/x2/x3 (progi: 3 i 6 trafień z rzędu), seria zeruje się po stracie życia. Bonusy: BUZZER BEATER (+1 pkt za trafienie z rzutu puszczonego w ostatniej sekundzie zegara) i MONEY BALL (losowo ok. co 5. posiadanie, piłka w innym kolorze, punkty x2). Kolejność: (punkty + bonusy) x mnożnik serii x MONEY BALL.
 5. Życia: 3. Zabiera je pudło, blok, faul w ataku i koniec zegara, ale nie na poziomie 1.
@@ -541,7 +601,7 @@ ETAP 4: drużyna i wybór zawodnika według sekcji „Drużyna i wybór zawodnik
    kacper-p69 | 69 | KACPER P.
    jakub-k77 | 77 | JAKUB K.
    petro-k87 | 87 | PETRO K.
-   maksymilian-c99 | 99 | MAKSYMILIAN C.
+   maksymilian-c99 | 99 | MAKS C.
    Siatka posortowana po numerze. Dwóch zawodników ma nazwę JAKUB K.: rozróżnia ich numer, który zawsze stoi przy nazwie (karta, baner, HUD, karta wyniku). Nazwa ma do 14 znaków, na karcie może przejść do drugiej linii.
    Pola opcjonalne: skora (0–3), wlosy (0–4), wzrost (niski / sredni / wysoki). Brak pola = wartość domyślna.
 2. Scena SELECT po MENU: siatka kart (3 kolumny, przewijana). Na karcie duży numer, nazwa i rekord tego zawodnika. Dotknięcie zaznacza, GRAJ startuje, LOSUJ wybiera losowo. Ostatni wybór zapisany w localStorage.
@@ -551,7 +611,7 @@ ETAP 4: drużyna i wybór zawodnika według sekcji „Drużyna i wybór zawodnik
 6. Bez grafiki postaci: na razie wystarczą numery na prostokątach gracza i obrońcy. Sprite'y w koszulkach z numerami dojdą w etapie 6.
 7. Zdarzenia gry niosą id obrońcy (possessionStart, blocked, fakeBitten, ankleBreaker, turnover, shotResolved), żeby statystyki, hasła i tryb trenera wiedziały, z kim gracz gra.
 8. Rywalizacja: statystyki rundy i zapis per zawodnik liczą punkty zdobyte przeciw każdemu obrońcy oraz bloki i straty od każdego. Karta wyniku pokazuje jedną ciekawostkę, np. „Najczęściej blokował cię #12 MAREK” albo „Najwięcej punktów na #7 KUBA”.
-9. Zmiany listy: jeśli zapamiętany zawodnik zniknął z ROSTER, wybór wraca do pierwszego na liście. Rekordy usuniętych zawodników zostają w zapisie.
+9. Zmiany listy: jeśli zapamiętany zawodnik zniknął z ROSTER, wybór wraca do pierwszego na liście. Rekordy usuniętych zawodników zostają w zapisie. Po publikacji gry id zawodnika się nie zmienia, bo jest kluczem rekordów. Zmiana wyświetlanej nazwy jest bezpieczna.
 10. Narzędzie do testów: w trybie ?debug=1 karta wyniku ma przycisk „Kopiuj raport” (kod gry, poziom, statystyki, dziennik akcji z czasami jako JSON do schowka).
 Postacie różnią się tylko wyglądem. Nie zmieniaj balansu gry.
 ```
@@ -565,25 +625,29 @@ Gotowe, gdy:
 
 ### Etap 5 · Barwy i logo drużyny (ok. 30 min)
 
-Cel: gra w barwach drużyny, z logo w menu i na boisku. Przed wysłaniem wpisz w polecenie kolory HEX i wgraj logo do folderu public/team/.
+Cel: gra w barwach drużyny, z logo w menu i na boisku. Kolory są już w poleceniu i w sekcji „Barwy i logo drużyny”. Przed wysłaniem wgraj oryginał logo jako public/team/logo.png.
 
 ```text
 ETAP 5: barwy i logo drużyny według sekcji „Barwy i logo drużyny”.
-1. Uzupełnij src/data/team.ts. Nazwa: [WPISZ]. Kolory główny, drugi i akcent: [WPISZ HEX]. Strój domowy i drugi komplet: [WPISZ HEX]. Kolory ciemny i jasny dobierz sam do barw drużyny.
-2. Logo: pliki w public/team/ (logo.png, logo-64.png, logo-24.png). Jeśli jest tylko oryginał, przygotuj wersje 64x64 i 24x24 przez skalowanie metodą najbliższego sąsiada i pokaż mi je do akceptacji.
-3. Logo 64x64 na ekranie tytułowym nad nazwą gry i na ekranie końca gry. Logo 24x24 na środku parkietu (ok. 40% krycia) i na tablicy za koszem.
-4. Kolory z team.ts w przyciskach, HUD, menu, ekranie wyboru zawodnika, banerze poziomu i na boisku (pole trzech sekund, koło środkowe). Przejrzyj cały kod: żadnych kolorów wpisanych na sztywno poza team.ts. Kolory sygnałów gry (strefy paska, znacznik OPEN) zostają stałe.
-5. Funkcja dobierająca kolor tekstu (jasny albo ciemny) tak, żeby kontrast z tłem wynosił co najmniej 4,5:1. Test w Vitest.
-6. Favicon i ikona aplikacji z oryginalnego logo.
-Prostokąty postaci przemaluj na kolory strojów. Właściwe sprite'y dojdą w etapie 6.
+1. Przepisz src/data/team.ts na obiekt TEAM z tej sekcji: nazwa Tornado Rzeszów, skrót TOR, paleta, role kolorów, stroje i sygnały gry. Zaktualizuj miejsca, które używają starych kluczy.
+2. Logo: oryginał w public/team/logo.png (PNG 1743x1620 z przezroczystym tłem). Przygotuj logo-64.png: wykadruj do kwadratu, zmniejsz z wygładzaniem, potem ogranicz do kolorów logo. Pokaż mi je do akceptacji.
+3. Znak 24x24 (public/team/znak-24.png): pełne logo w tym rozmiarze jest nieczytelne. Narysuj uproszczony znak: pomarańczowa piłka z czarnymi szwami w czerwono-białym wirze, tylko kolory z palety. Pokaż mi go do akceptacji.
+4. Logo 64x64 na ekranie tytułowym nad nazwą gry i na karcie wyniku. Znak 24x24 na środku parkietu (ok. 40% krycia) i na tablicy za koszem.
+5. Kolory z team.ts w przyciskach, HUD, menu, ekranie wyboru zawodnika, karcie wyniku, banerze poziomu i na boisku, według listy „Gdzie są kolory”. Przejrzyj cały kod: żadnych kolorów wpisanych na sztywno poza team.ts.
+6. Sygnały gry z TEAM.gra: zielona strefa paska z białymi krawędziami 1 px, słaba strefa przygaszona (#7A2E2A), napis OPEN zielony z ciemnym obrysem.
+7. Funkcja dobierająca kolor tekstu (jasny albo ciemny) tak, żeby kontrast z tłem wynosił co najmniej 4,5:1. Test w Vitest dla wszystkich par tło i napis używanych w grze. Drugi test: stroje atakującego i obrońcy różnią się jasnością co najmniej 3:1.
+8. Podgląd palety w trybie ?debug=1&paleta=1: wszystkie kolory z nazwami, napisy na każdym tle z wartością kontrastu, atakujący obok obrońcy, pasek rzutu i piłka na parkiecie.
+9. Favicon 16 i 32 px ze znaku, ikona aplikacji i podgląd linku z oryginału. Kolor paska przeglądarki (meta theme-color) i kolory manifestu z team.ts.
+Prostokąty postaci przemaluj: atakujący czarny z czerwonymi pionowymi paskami, obrońca biały z czerwonymi paskami, paski po 2 px. Właściwe sprite'y dojdą w etapie 6.
 ```
 
 Gotowe, gdy:
 
-- [ ] Logo widać w menu i na boisku, a na telefonie jest ostre.
+- [ ] Logo 64 px w menu i na karcie wyniku jest ostre, a znak 24 px na parkiecie da się rozpoznać.
 - [ ] Zmiana jednego koloru w team.ts zmienia go w całej grze.
 - [ ] Napisy na przyciskach i w HUD są czytelne także w słońcu.
-- [ ] Gracza i obrońcę od razu rozróżnisz po kolorach strojów.
+- [ ] Atakującego i obrońcę rozróżnisz od razu, nawet na zrzucie ekranu w odcieniach szarości.
+- [ ] Podgląd ?debug=1&paleta=1 pokazuje wszystkie kolory i kontrasty.
 
 ### Etap 6 · Pixel art i animacje (ok. 60 min)
 
@@ -591,14 +655,23 @@ Cel: gra wygląda jak gra. Logika się nie zmienia. Kolory i logo biorą się z 
 
 ```text
 ETAP 6: pixel art. Zastąp prostokąty sprite'ami: tablice znaków + paleta w src/gfx/, zamieniane na tekstury przy starcie (textures.generate), animacje przez system animacji Phasera. Nie zmieniaj logiki gry.
-1. Paleta: maksymalnie 16 kolorów, zbudowana z barw w src/data/team.ts. Gracz w stroju domowym, obrońca w drugim komplecie. Obie postacie biorą z ROSTER numer na koszulkę, kolor skóry, kolor włosów i wzrost (22, 24 albo 26 px).
+1. Paleta: tylko kolory z TEAM.paleta i TEAM.stroje w src/data/team.ts (ok. 32 kolory razem ze skórą i włosami). Atakujący w czarnych spodenkach i koszulce w czarno-czerwone pionowe paski, obrońca w białych spodenkach i biało-czerwonych paskach, paski po 2 px. Postacie i piłka mają ciemny obrys 1 px, bo piłka na parkiecie bez obrysu znika. Obie postacie biorą z ROSTER numer na koszulkę, kolor skóry, kolor włosów i wzrost (22, 24 albo 26 px).
 2. Gracz ok. 16x24 px: kozłowanie (2 klatki), crossover (2), fake (1), rzut (2), lay-up (2).
 3. Obrońca ok. 16x24 px: GOTOWY (2 klatki), przesuwanie (2), skok i blok (2), WYCHYLONY (1), ZACHWIANY i upadek (2).
-4. Piłka 4x4 z cieniem, kosz z tablicą i siatką (siatka drga po trafieniu), parkiet z linią za 3, polem trzech sekund i logo z etapu 5, prosta publiczność w tle (2 klatki).
+4. Boisko w perspektywie „trzy czwarte” (podłoga z góry, kosz i postacie od przodu) według zasad z punktu 8: parkiet, linie, pole trzech sekund, znak klubu, kosz z tablicą i siatką (siatka drga po trafieniu), bandy i prosta publiczność w tle (2 klatki).
 5. Ikony na przyciskach i małe portrety na kartach wyboru zawodnika w tym samym stylu.
 6. Pikselowa czcionka bitmapowa (BitmapText) 5x7 z polskimi znakami dla HUD i napisów.
 7. Efekty: lekkie trzęsienie kamery przy bloku, pikselowe cząsteczki przy SWISH (wbudowane w Phasera).
-Każdy stan obrońcy ma być czytelny na pierwszy rzut oka, bez napisów.
+8. Zasady boiska, żeby parkiet był podłogą pod koszem, a nie ścianą:
+   a) Parkiet ma jeden ton od linii końcowej do dołu ekranu. Żadnych poziomych pasów jaśniejszego ani ciemniejszego drewna. Trzy odcienie parkietu służą tylko do klepek: pionowe szczeliny co ok. 8 px (biegną w stronę kosza) i krótkie poziome łączenia rozrzucone na przemian.
+   b) Granica podłogi i ściany to biała linia końcowa tuż pod tablicą. Nad nią czerwony pas band reklamowych i ciemne trybuny. Wszystko, co pionowe, stoi nad linią końcową.
+   c) Kosz stoi nad podłogą: obręcz nad górną częścią pola trzech sekund, kilka pikseli poniżej linii końcowej. Na parkiecie pod obręczą mały ciemny cień (elipsa ok. 16x5 px), kilkanaście pikseli niżej niż obręcz.
+   d) Linie leżą na podłodze: wszystkie białe (TEAM.paleta.bialy.baza), grubości 1 px. Pole trzech sekund lekko zwęża się ku koszowi (np. 52 px przy linii końcowej i 60 px przy linii rzutów wolnych). Półkole rzutów wolnych i łuk za 3 punkty to spłaszczone elipsy. Poza linią końcową żadna linia nie biegnie przez całą szerokość ekranu.
+   e) Gracz stoi za łukiem za 3 punkty, obrońca przed łukiem, między graczem a koszem.
+   f) Znak klubu na parkiecie spłaszczony w pionie do ok. 24x14 px (ok. 40% krycia), żeby wyglądał na namalowany na podłodze.
+   g) Każda postać i piłka rzuca na parkiet mały ciemny cień (elipsa). W locie piłki cień zostaje na podłodze i pokazuje wysokość rzutu.
+   h) Jaśniej może być tylko pod koszem (światło lamp), jako delikatny owal, nigdy jako pas na całą szerokość.
+Wzór układu: makieta w sekcji „Barwy i logo drużyny”. Każdy stan obrońcy ma być czytelny na pierwszy rzut oka, bez napisów.
 ```
 
 Gotowe, gdy:
@@ -606,25 +679,155 @@ Gotowe, gdy:
 - [ ] Na telefonie wszystko jest ostre, bez rozmycia, także po obróceniu ekranu.
 - [ ] Każdy stan obrońcy rozpoznasz po samej sylwetce.
 - [ ] Gracza i obrońcę łatwo odróżnić po koszulkach, a numery da się przeczytać.
+- [ ] Parkiet wygląda jak podłoga pod koszem: kosz rzuca cień na parkiet, a ściana zaczyna się dopiero nad linią końcową.
 - [ ] Gra działa płynnie na starszym telefonie.
 
-### Etap 7 · Dźwięk i reakcje (ok. 30 min)
+### Etap 7 · Dźwięk i reakcje (ok. 60 min)
 
 Cel: każda akcja ma swój dźwięk i krótką reakcję na ekranie.
 
 ```text
-ETAP 7: dźwięk i reakcje. Bez plików audio: efekty generowane przez ZzFX, parametry wszystkich dźwięków w src/audio/sfx.ts.
-1. Efekty: kozłowanie, crossover (pisk butów), rzut, swish, obręcz, blok, buzzer końca zegara, nowy poziom, koniec gry, „uuu” publiczności przy ANKLE BREAKER.
-2. AudioContext startuje po pierwszym dotknięciu na ekranie MENU.
-3. Przycisk wyciszenia w rogu, stan zapisany w localStorage.
-4. Wibracja (navigator.vibrate) przy koszu i bloku, jeśli przeglądarka ją obsługuje.
-5. Napisy akcji z krótką animacją (podskok i zanik). Licznik serii pulsuje przy x2 i x3.
+ETAP 7: dźwięk i reakcje. Bez plików audio: efekty generuje ZzFX (dodaj paczkę zzfx albo własną kopię, ok. 1 KB, licencja MIT). Parametry wszystkich dźwięków są w src/audio/sfx.ts, każdy z komentarzem, co to za dźwięk. W src/logic nie ma kodu audio: dźwięk tylko nasłuchuje zdarzeń gry i sygnałów z animacji. Zasady z „Fundamenty od etapu 6” obowiązują dalej.
+1. Dźwięki (moment → dźwięk → skąd sygnał):
+   - kozioł i bieg pod kosz → cichy „tup” przy każdym kontakcie piłki z parkietem → animacja
+   - crossover → pisk butów → zdarzenie crossover
+   - obrońca się nabiera (NABRAŁ SIĘ!) → pisk butów obrońcy i krótkie „ooo” trybun → fakeBitten
+   - PRZEJRZAŁ CIĘ! → krótki niski „bzzt” → methodRead
+   - wypuszczenie rzutu → „fiuu”, przy IDEALNIE dodatkowo jasne „ding” → shotReleased
+   - piłka o obręcz → metaliczny „klang”, o tablicę → głuche „łup” → animacja lotu, w klatce kontaktu
+   - SWISH → szum siatki → animacja, gdy piłka przechodzi przez siatkę
+   - piłka o parkiet → „tup”, każde kolejne odbicie ciszej → animacja
+   - blok → „plask” i „ooo” trybun → w chwili kontaktu ręki obrońcy z piłką
+   - faul w ataku → gwizdek sędziego (ten sam dźwięk dostanie trener w etapie 9) → turnover
+   - ANKLE BREAKER → „uuu” trybun → ankleBreaker
+   - ostatnie 3 s zegara → tyknięcie co pełną sekundę; zegar dobiega zera → buzzer; trafienie z BUZZER! → buzzer i okrzyk trybun
+   - pojawienie się MONEY BALL → „ching” dzwonka starej kasy; trafienie za MONEY BALL → „cha-ching” (szczegóły w etapie 7d)
+   - utrata życia → niskie „bum”; +1 ŻYCIE → krótkie arpeggio w górę
+   - rekord pobity → krótka fanfara
+   - nowy poziom → fanfara, gdy pojawia się baner; zamknięcie baneru → cichy klik. Dopóki baner wisi, zegar stoi, więc nie ma tykania ani buzzera.
+   - koniec gry → krótka melodia w dół
+   - przyciski w menu, karty zawodników, ZAGRAJ i ZMIEŃ → cichy klik
+   Ładowanie rzutu nie ma dźwięku: pasek zostaje jedyną wskazówką czasu, żeby gra z wyciszonym telefonem nie była trudniejsza.
+2. Dźwięk kontaktu gra w klatce, w której widać kontakt. Lot piłki i animacje postaci wysyłają do tego własne sygnały (obręcz, tablica, siatka, parkiet, kozioł, ręka przy bloku). Zdarzenia gry wystarczą dla reszty.
+3. Miks: jedna głośność główna, kozioł najcichszy, najwyżej 6 dźwięków naraz, ten sam dźwięk nie częściej niż co 60 ms. W zwolnionym tempie (ANKLE BREAKER) dźwięki grają niżej (wysokość ×0,7). W restarcie, w banerze i po końcu gry kozioł milknie.
+4. Wszystkie dźwięki generuj raz, zaraz po odblokowaniu dźwięku, a potem odtwarzaj gotowe bufory.
+5. AudioContext startuje przy pierwszym dotknięciu (pointerup) na ekranie MENU. Gdy przeglądarka wstrzyma dźwięk (aplikacja w tle, połączenie telefoniczne), wznów go przy następnym dotknięciu. Gdy karta jest ukryta, nie kolejkuj dźwięków.
+6. Wyciszenie: ikona głośnika w prawym górnym rogu menu, wyboru zawodnika i ekranu końca gry oraz klawisz M. Na ekranie gry nie ma na nią miejsca; od etapu 8 dochodzi pauza. Stan w tpf.v1.dzwiek przez moduł storage, domyślnie dźwięk włączony. Jeden przełącznik wycisza dźwięk i wibracje.
+7. Wibracje (navigator.vibrate, tylko gdy przeglądarka je obsługuje; Safari na iPhonie nie obsługuje): 15 ms przy koszu, 30 ms przy bloku i utracie życia.
+8. Plansza dźwięków: adres z ?sfx otwiera ekran z listą wszystkich dźwięków i przyciskiem „graj” przy każdym, do strojenia na ucho. Parametry można wkleić z projektanta ZzFX.
+9. Reakcje na ekranie: licznik PKT nabija nową wartość w ok. 300 ms, seria pulsuje przy x2 i x3, trybuny podskakują przez ok. 1 s po SWISH, ANKLE BREAKER i rekordzie (szybsza animacja 2 klatek trybun). Przy systemowym ustawieniu „ogranicz ruch” (prefers-reduced-motion) bez trzęsienia boiska i pulsowania.
+10. Testy: każde zdarzenie z src/logic/events.ts ma przypisany dźwięk albo jawnie „cisza”; żaden plik w src/logic nie importuje z src/audio; stan wyciszenia zapisuje moduł storage.
 ```
 
 Gotowe, gdy:
 
 - [ ] Dźwięk działa na iPhonie po pierwszym dotknięciu.
 - [ ] Wyciszenie działa i zostaje po odświeżeniu strony.
+- [ ] Dźwięki obręczy, tablicy, parkietu i bloku grają w klatce, w której widać kontakt.
+- [ ] Po powrocie z tła dźwięk wraca przy następnym dotknięciu i nie gra nic zaległego.
+- [ ] Plansza ?sfx odtwarza każdy dźwięk z listy.
+- [ ] Przy włączonym przełączniku wyciszenia iPhone milczy, a gra działa normalnie (tak ma być).
+
+### Etap 7b · Muzyka w tle (ok. 45 min)
+
+Cel: w tle gra prosta pętla w stylu retro hip-hopu, która nie zagłusza efektów i nie przycina gry. Brzmienie jest ustalone: prototyp `muzyka-prototyp-90bpm.wav` z 18 grudnia, odtwarzany skryptem `tools/muzyka-prototyp.mjs`.
+
+```text
+ETAP 7b: muzyka w tle. Bez plików audio: pętla składana z jednorazowych dźwięków ZzFX, w src/audio/music.ts. Wzór taktów i instrumenty są czytelnymi danymi (kroki 16-tkowe, parametry ZzFX jak w sfx.ts). Wzorzec brzmienia: tools/muzyka-prototyp.mjs (renderuje tę samą pętlę do WAV). Zasady z etapu 7 i z „Fundamenty od etapu 6” obowiązują dalej.
+1. Tempo 90 BPM, siatka 16-tek, swing 60% (co druga 16-tka później o 0,2 kroku). Pętla 8 taktów, ok. 21,3 s. Łączy się bez szwu: ogony dźwięków z końca pętli dopisz na jej początek.
+2. Instrumenty (parametry ZzFX):
+   - stopa: [0.9, 0, 120, 0.002, 0.03, 0.17, 0, 1, -1.2] i klik [0.35, 0, 3000, 0.001, 0, 0.006, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1500]
+   - werbel: ciało [0.5, 0, 190, 0.001, 0.01, 0.08, 1, 1, -0.5] i szum [0.5, 0, 1000, 0.001, 0.01, 0.16, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 600]
+   - hi-hat zamknięty [0.22, 0, 3000, 0.001, 0, 0.035, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3500], otwarty [0.18, 0, 3000, 0.002, 0.02, 0.18, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3500]
+   - bas (piła z filtrem, o oktawę wyżej niż nuty niżej): [0.2, 0, f, 0.005, długość − 0.06, 0.05, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, -450]
+   - klawisze lo-fi, każda nuta akordu osobno: [0.09, 0, f, 0.012, długość, 0.45, 0, 1, 0, 0, 0, 0, 0.21, 0, 0, 0.03, 0, 1, 0, 0.12]
+3. Wzór taktu (kroki 0–15; takty 5–8 powtarzają 1–4):
+   - stopa: 0, 7, 10; w taktach 2, 4, 6, 8: 0, 7, 10 i 11 (70%)
+   - werbel: 4 i 12; w taktach 1, 3, 5, 7 cichy duch na 9 (sam szum, 18%); w takcie 8 przejście na 13, 14, 15 (25%, 37%, 49%)
+   - hi-hat: ósemki, akcent na 0, 4, 8, 12 (100%), reszta 60%; w taktach parzystych dodatkowa 16-tka na 15 (35%); w taktach 4 i 8 na kroku 14 otwarty zamiast zamkniętego
+   - akordy: Am7 (A3 C4 E4 G4) – Fmaj7 (F3 A3 C4 E4) – Dm7 (F3 A3 C4 D4) – E7 (E3 G#3 B3 D4), po jednym na takt; uderzenie na kroku 0 (5 kroków) i ponownie na 10 (2 kroki, 70%)
+   - bas (nuta/krok/długość w krokach): Am7: A1 0/6, E2 7/2, G1 10/3, A1 14/2; Fmaj7: F1 0/6, C2 7/2, E1 10/3, F1 14/2; Dm7: D2 0/6, A1 7/2, C2 10/3, D2 14/2; E7: E1 0/6, B1 7/2, D2 10/3, E1 14/2
+   - trzaski winylu: ok. 7 krótkich trzasków na sekundę, amplituda 1,5–4,5%, z osobnego generatora losowości (nie tego z gry)
+4. Miks: pętla znormalizowana, w grze muzyka ok. 30–40% głośności efektów. Głośnik telefonu nie odda basu poniżej ok. 150 Hz: dodaj trochę średnich (np. stopa startuje ze 150 Hz, mocniejszy klik) i porównaj na telefonie i na słuchawkach.
+5. Generowanie: bufor pętli renderuj raz, po odblokowaniu dźwięku, w kawałkach (np. jeden takt na klatkę) albo w Web Workerze, żeby nic się nie przycięło. Odtwarzanie: jedno AudioBufferSourceNode z loop = true przez osobny węzeł głośności muzyki.
+6. Kiedy gra: start w menu po pierwszym dotknięciu, potem bez przerwy przez wybór zawodnika, grę i koniec gry, bez restartu przy zmianie sceny. W banerze poziomu i w pauzie (etap 8) ściszona do ok. 50%. Na planszy ?sfx cicho. Ukryta karta: muzyka stoi i wraca po powrocie, bez drugiej kopii.
+7. Przełączniki: ikona nuty obok ikony głośnika (menu, wybór zawodnika, koniec gry) i klawisz N. Nuta wycisza tylko muzykę, głośnik wycisza wszystko. Stan nuty w tpf.v1.muzyka przez moduł storage, domyślnie muzyka włączona.
+8. Opcjonalnie: od poziomu 5 gęstszy hi-hat (wszystkie 16-tki, nieakcentowane 40%). Druga wersja pętli generowana z góry i przełączana na granicy taktu, bez przerwy.
+9. Testy: dane wzoru mają 8 taktów po 16 kroków; długość bufora odpowiada 8 taktom przy 90 BPM; muzyka nie startuje przed odblokowaniem dźwięku; stan nuty zapisuje moduł storage; żaden plik w src/logic nie importuje z src/audio.
+```
+
+Gotowe, gdy:
+
+- [ ] Pętla brzmi jak prototyp i nie ma słyszalnego szwu przy powtórzeniu.
+- [ ] Muzyka nie przycina gry przy starcie ani przy zmianie ekranu.
+- [ ] Swish, buzzer i gwizdek są wyraźnie słyszalne na tle muzyki.
+- [ ] Nuta wycisza tylko muzykę, głośnik wszystko; oba stany zostają po odświeżeniu.
+- [ ] Po powrocie z tła gra jedna kopia muzyki, nigdy dwie.
+
+### Etap 7c · Balans poziomów i 4 życia (ok. 30 min)
+
+Cel: trudność rośnie równo, bez ściany na poziomie 5, a gracz ma 4 życia. Zrobić przed scaleniem etapu 7. Powód: poziom 5 zmieniał naraz reakcję obrońcy, szansę bloku, zieloną strefę i wychylanie, więc nawet doświadczony gracz rzadko dochodził dalej niż do poziomu 5. Przy okazji napisy po lay-upie z dosuwającym się obrońcą mówią, co się stało, bo samo „KONTEST” było niejasne.
+
+```text
+ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb debug i symulację balansu oraz dwa komunikaty po lay-upie. Zasady gry zostają bez zmian.
+1. Tabela poziomów (CONFIG.levels):
+   - 1: bez obrońcy, zielona strefa 0.25, zegar 8000 ms (bez zmian)
+   - 2: reactionMs 700, biteChance 0.8, blockChance 0.35, greenWidth 0.2, zegar 8000 ms, bez pamięci powtórek i bez wychylania (bez zmian)
+   - 3: reactionMs 600, biteChance 0.72, blockChance 0.42, greenWidth 0.19, zegar 8000 ms, pamięć powtórek włączona
+   - 4: reactionMs 550, biteChance 0.68, blockChance 0.48, greenWidth 0.18, zegar 6500 ms
+   - 5: reactionMs 500, biteChance 0.64, blockChance 0.52, greenWidth 0.17, zegar 6500 ms, wychylanie włączone
+   - levelScale od poziomu 6: reactionMsDelta −40 (min. 220), biteChanceDelta −0.03 (min. 0.35), blockChanceDelta +0.06 (maks. 0.88), greenWidthDelta −0.013 (min. 0.08), actionClockMs 5500
+2. Banery: poziom 3 „Obrońca pamięta: nie powtarzaj w kółko tego samego”, poziom 6 „Obrońca jest szybszy”. Banery poziomów 2, 4 i 5 zostają bez zmian, a od poziomu 7 nie ma napisu.
+3. Życia: CONFIG.lives 3 → 4. Seria 6 trafień oddaje życie najwyżej do 4. HUD: 4 serca, a „POZ” przesuń w prawo tak, żeby od ostatniego serca dzielił go co najmniej 2 px. Dodaj test układu HUD: żaden napis ani serce nie nachodzi na inny element.
+4. Tryb debug: adres z ?debug=1&poziom=N zaczyna grę od poziomu N, z pełnymi życiami i banerem poziomu N. Bez debug=1 parametr nic nie robi, a gra zaczęta od poziomu N nie zapisuje rekordów.
+5. Symulacja balansu (balanceSim): dodaj bota średniego obok przeciętnego i dobrego. Decyzje podejmuje jak dobry bot, ale reaguje po 400–650 ms i puszcza rzut z rozrzutem ok. 35 ms wokół środka zielonej strefy, więc szansa na zieloną zależy od jej szerokości na danym poziomie. W 15% posiadań na starcie, zanim pomyśli, rzuca pod kryjącego obrońcę albo w niego wbiega. Raport pokazuje dla każdego bota medianę poziomu i odsetek gier, które dochodzą do poziomu 6.
+6. Cele w teście balansu: mediana średniego bota 5–7, mediana dobrego co najmniej 7; żadna sztywna strategia przy włączonej pamięci powtórek nie przekracza 85% skuteczności (jak dziś).
+7. Komunikaty po lay-upie, gdy obrońca już się dosuwał (lay-up ze skutecznością ×0,5): pudło pokazuje „PUDŁO” z drugą linią „obrońca już dobiegał” zamiast „KONTEST”, a trafienie „LAYUP MIMO OBROŃCY” z punktami zamiast „LAYUP*”. Zasady, czasy i znacznik OPEN zostają bez zmian (OPEN dotyczy rzutu: rzut w trakcie dosuwania nie może zostać zablokowany). Test: oba napisy mają najwyżej 2 linie, a pierwsza mieści się w RESULT_LINE1_MAX_PX, także z BUZZER!.
+```
+
+Gotowe, gdy:
+
+- [ ] Adres z ?debug=1&poziom=5 startuje od poziomu 5, z 4 życiami.
+- [ ] Na poziomie 5 da się trafić po crossoverze, a przejście z poziomu 4 nie jest ścianą.
+- [ ] HUD mieści 4 serca i nic w nim na siebie nie nachodzi.
+- [ ] Raport balansu pokazuje trzy boty i spełnia cele z punktu 6.
+- [ ] Pudło lay-upu przy dosuwającym się obrońcy pokazuje „PUDŁO / obrońca już dobiegał”, a trafienie „LAYUP MIMO OBROŃCY / +2”.
+- [ ] Po kilku grach Marcin dochodzi zwykle do poziomu 6.
+
+### Etap 7d · Money Ball widoczny i słyszalny (ok. 30 min)
+
+Cel: gracz wie, że trwa Money Ball, zanim odda rzut, a trafienie brzmi jak stara kasa. Zrobić razem z poprawkami etapu 7, przed scaleniem. Powód: plakietka w HUD jest mała, a Money Ball pojawiał się bez dźwięku, więc łatwo go przeoczyć.
+
+```text
+ETAP 7d: Money Ball widoczny i słyszalny. Zasady i szansa Money Ballu (20% na posiadanie, losowane na starcie posiadania) zostają bez zmian.
+1. Napis przy pierwszym Money Ballu w każdej grze: „MONEY BALL · punkty x2” (litera x, bo czcionka nie ma znaku ×) przez ok. 1,3 s od chwili, gdy piłka Money Ball pojawia się u gracza. Pozycję wybiera labelLayout według zasad z etapu 6 (co najmniej 2 px od postaci, piłki, OPEN, paska i HUD). Kolejne Money Balle w tej samej grze nie mają napisu, tylko plakietkę i dźwięk.
+2. Dźwięk „ching” przy każdym pojawieniu się Money Ballu: sam dzwonek starej kasy. Gra, gdy piłka pojawia się u gracza (po przyciemnieniu przy zmianie pozycji). Jeśli posiadanie zaczyna się banerem poziomu, „ching” gra po jego zamknięciu.
+3. Dźwięk „cha-ching” przy trafieniu Money Ballem zamiast obecnego MoneyBall: mechanizm kasy („cha”), a po 85 ms ten sam dzwonek, dłużej wybrzmiewający. Pudło Money Ballem nie ma osobnego dźwięku.
+4. Silnik: dźwięk może się składać z kilku warstw ZzFX z przesunięciem w czasie. Warstwy miksują się raz, po odblokowaniu dźwięku, do jednego bufora (jak reszta dźwięków), więc taki dźwięk zajmuje jeden z 6 głosów. Parametry (losowość 0):
+   ching, wszystkie warstwy od 0 ms:
+   - klik [0.22,0,6000,0,0,0.012,4,1,0,0,0,0,0,0,0,0,0,1,0,0,3000]
+   - ton 1 [0.41,0,2200,0.001,0,0.55,0,1,0,0,0,0,0,0,0,0,0,0.45,0.07,0,0]
+   - ton 2 [0.34,0,2206,0.001,0,0.6,0,1,0,0,0,0,0,0,0,0,0,0.45,0.07,0,0]
+   - alikwot [0.22,0,6072,0.001,0,0.25,0,1,0,0,0,0,0,0,0,0,0,0.4,0.04,0,0]
+   - połysk [0.09,0,11880,0.001,0,0.08,0,1,0,0,0,0,0,0,0,0,0,0.4,0.02,0,0]
+   cha-ching:
+   - 0 ms grzechotka [0.55,0,900,0.002,0.03,0.05,4,1,0,0,0,0,0.011,0,0,0,0,1,0,0.85,1400]
+   - 0 ms stuk [0.6,0,130,0.001,0.01,0.07,0,1,-2,0,0,0,0,0,0,0,0,1,0,0,0]
+   - 85 ms klik [0.3,0,6000,0,0,0.012,4,1,0,0,0,0,0,0,0,0,0,1,0,0,3000]
+   - 85 ms ton 1 [0.6,0,2200,0.001,0,0.7,0,1,0,0,0,0,0,0,0,0,0,0.45,0.08,0,0]
+   - 85 ms ton 2 [0.5,0,2206,0.001,0,0.75,0,1,0,0,0,0,0,0,0,0,0,0.45,0.08,0,0]
+   - 85 ms alikwot [0.32,0,6072,0.001,0,0.3,0,1,0,0,0,0,0,0,0,0,0,0.4,0.04,0,0]
+   - 85 ms połysk [0.12,0,11880,0.001,0,0.1,0,1,0,0,0,0,0,0,0,0,0,0.4,0.02,0,0]
+5. Napis wyniku w górnym pasie ma co najmniej 2 px odstępu od plakietki MONEY BALL. Dziś dwulinijkowy wynik (np. „ANKLE BREAKER! SWISH”) zaczyna się tuż pod plakietką, bez odstępu. labelLayout traktuje widoczną plakietkę jak przeszkodę.
+6. Tablica ?sfx: dodaj „ching” i „cha-ching”. Testy: napis tylko przy pierwszym Money Ballu w grze; „ching” przy każdym Money Ballu, „cha-ching” tylko przy trafieniu; bufor z warstw ma długość najdłuższej warstwy razem z jej przesunięciem.
+```
+
+Gotowe, gdy:
+
+- [ ] Przy pierwszym Money Ballu w grze widać napis „MONEY BALL · punkty x2” i słychać „ching”, a przy kolejnych tylko plakietkę i „ching”.
+- [ ] Trafienie Money Ballem brzmi „cha-ching”, a pudło nie ma osobnego dźwięku.
+- [ ] Napis Money Ball i napisy wyników nie dotykają plakietki ani innych napisów (co najmniej 2 px).
+- [ ] Oba dźwięki są na tablicy ?sfx.
 
 ### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
 
@@ -634,9 +837,9 @@ Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny
 ETAP 8: menu, samouczek i udostępnianie.
 1. Ekran tytułowy: logo drużyny z etapu 5 i napis „TORNADO PUMPFAKE” w pixel arcie, przycisk GRAJ prowadzący do wyboru zawodnika i rekord urządzenia.
 2. Dopracuj ekran wyboru zawodnika z etapu 4: podświetlona zaznaczona karta, większy portret wybranego zawodnika i krótka prezentacja (portret, numer, nazwa) przed startem gry.
-3. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem jest dostępny z menu.
+3. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem jest dostępny z menu. Plansze samouczka korzystają z fazy baneru: zegar stoi, a zamyka je tapnięcie, tak jak baner poziomu.
 4. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
-5. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD.
+5. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD. Pauza zatrzymuje grę tak jak baner (zegar akcji stoi, obrońca się nie rusza), a gra rusza dalej po tapnięciu.
 ```
 
 Gotowe, gdy:
@@ -656,7 +859,7 @@ ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”.
 4. „Rozgryzł cię”: zapamiętuj sposób zdobycia punktów (akcja otwierająca: fake, crossover albo ich kombinacja, plus akcja kończąca: shoot albo drive). Po dwóch trafieniach z rzędu tym samym sposobem przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ!
 5. Logika w src/logic/, bez importów z Phasera. Testy w Vitest dla krzywej trudności trenera i reguły „rozgryzł cię”.
 6. Wynik: mnożnik x2, osobny rekord „z trenerem” dla każdego zawodnika. Poziom 5 trenera = gwiazdka TRENER POKONANY na karcie zawodnika i tekst udostępniania „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
-7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, dres w ciemnym kolorze z team.ts z akcentem, gwizdek. Wejście z banerem TRENER WCHODZI DO GRY i gwizdkiem z ZzFX.
+7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, czarny dres z czerwonymi lampasami i srebrny gwizdek (TEAM.stroje.trener). Wejście z banerem TRENER WCHODZI DO GRY (czeka na tapnięcie, jak baner poziomu) i gwizdkiem z ZzFX.
 Nie zmieniaj balansu zwykłej gry.
 ```
 
