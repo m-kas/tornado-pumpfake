@@ -235,6 +235,69 @@ describe('possession run', () => {
     expect(readEvents.some((e) => e.type === 'method_read' && e.text === 'PRZEJRZAŁ CIĘ!')).toBe(true);
   });
 
+  it('suppresses PRZEJRZAŁ CIĘ! text while the defender is W_POWIETRZU or ZACHWIANY', () => {
+    const base = levelConfig(3);
+    const memMode: GameMode = {
+      ...DEFAULT_MODE,
+      hasTutorLevel: false,
+      makesToLevelUp: 99,
+      startingLives: 99,
+      levelTuning: () => ({
+        ...base,
+        defender: {
+          ...base.defender!,
+          reactionMs: 10_000,
+          blockChance: 0,
+          biteChance: 1,
+        },
+      }),
+    };
+    const dual = createDualRng(303);
+    const run = createRun({
+      mode: memMode,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 303,
+    });
+    run.advance(0);
+
+    let t = 50;
+    let identicalMakes = 0;
+    for (let attempt = 0; attempt < 40 && identicalMakes < 2; attempt += 1) {
+      run.input('crossover', t);
+      t = waitIdle(run, t);
+      const before = run.snapshot().score;
+      const shot = shootGreen(run, dual.actionRng, t + 20);
+      t = shot.t + 50;
+      if (run.snapshot().score > before) identicalMakes += 1;
+    }
+    expect(identicalMakes).toBeGreaterThanOrEqual(2);
+
+    // Fake first (different opening → no announce) so the defender is airborne
+    // before the learned crossover opening fires.
+    const fakeEvents = run.input('fake', t);
+    expect(fakeEvents.some((e) => e.type === 'method_read')).toBe(false);
+    t += 40;
+    run.advance(t);
+    expect(run.snapshot().defender.state).toBe('W_POWIETRZU');
+    t += CONFIG.fakeAnimMs;
+    run.advance(t);
+    const whileAir = run.input('crossover', t);
+    expect(whileAir.some((e) => e.type === 'method_read')).toBe(false);
+
+    // Land into ZACHWIANY — still no banner on drive.
+    for (let i = 0; i < 80; i += 1) {
+      t += 16;
+      run.advance(t);
+      if (run.snapshot().defender.state === 'ZACHWIANY') break;
+    }
+    expect(run.snapshot().defender.state).toBe('ZACHWIANY');
+    t = waitIdle(run, t);
+    expect(run.snapshot().defender.state).toBe('ZACHWIANY');
+    const whileStunned = run.input('drive', t + 20);
+    expect(whileStunned.some((e) => e.type === 'method_read')).toBe(false);
+  });
+
   it('gives each level from 2 a different teammate, never the player', () => {
     const roster: RosterPlayer[] = [
       { id: 'a', nr: 1, nazwa: 'A A.' },
@@ -292,7 +355,12 @@ describe('possession run', () => {
     });
     run.advance(0);
     const shot = shootGreen(run, dual.actionRng, 80);
+    // Banner waits for possessionRestartMs so the make result stays readable (Etap 6c §5).
     expect(shot.events.some((e) => e.type === 'level_banner' && e.level === 2)).toBe(true);
+    expect(shot.events.some((e) => e.type === 'possession_end' && e.reason === 'make')).toBe(true);
+    const endIdx = shot.events.findIndex((e) => e.type === 'possession_end' && e.reason === 'make');
+    const bannerIdx = shot.events.findIndex((e) => e.type === 'level_banner' && e.level === 2);
+    expect(bannerIdx).toBeGreaterThan(endIdx);
 
     const parked = createRun({
       mode: {
@@ -327,6 +395,75 @@ describe('possession run', () => {
     expect(parked.snapshot().phase).toBe('idle');
     expect(parked.snapshot().level).toBe(2);
     expect(after).toBeGreaterThan(t);
+  });
+
+  it('keeps possessionRestartMs at 700 so the ball can land before tip-off', () => {
+    expect(CONFIG.possessionRestartMs).toBe(700);
+  });
+
+  it('keeps shot hang ≤ 300 ms (release + follow-through)', () => {
+    expect(CONFIG.followThroughMaxMs).toBe(120);
+    expect(CONFIG.releasePoseMs + CONFIG.followThroughMaxMs).toBeLessThanOrEqual(300);
+    expect(CONFIG.shotAirMaxMs).toBeLessThanOrEqual(300);
+    expect(CONFIG.shotAirMaxMs).toBe(CONFIG.releasePoseMs + CONFIG.followThroughMaxMs);
+  });
+
+  it('emits ankle_breaker at drive_start when the verdict is already known', () => {
+    const base = levelConfig(2);
+    const dual = createDualRng(42);
+    const airMs = base.defender!.airMs;
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        hasTutorLevel: false,
+        makesToLevelUp: 99,
+        startingLives: 99,
+        levelTuning: () => ({
+          ...base,
+          defender: {
+            ...base.defender!,
+            reactionMs: 10_000,
+            biteChance: 1,
+            blockChance: 0,
+          },
+        }),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 42,
+    });
+    run.advance(0);
+    let t = 50;
+    // Fake bite → air → crossover while airborne → land into ZACHWIANY.
+    run.input('fake', t);
+    t += 40;
+    run.advance(t);
+    expect(run.snapshot().defender.state).toBe('W_POWIETRZU');
+    const side = run.snapshot().playerSide === 'left' ? 'right' : 'left';
+    // Crossover flips the player; buffer after fake anim if needed.
+    t = Math.max(t, 50 + CONFIG.fakeAnimMs);
+    run.advance(t);
+    run.input('crossover', t);
+    t += CONFIG.crossoverAnimMs + 20;
+    run.advance(t);
+    // Wait until airborne defender lands stunned.
+    for (let i = 0; i < Math.ceil(airMs / 16) + 20; i += 1) {
+      t += 16;
+      run.advance(t);
+      if (run.snapshot().defender.state === 'ZACHWIANY') break;
+    }
+    expect(run.snapshot().defender.state).toBe('ZACHWIANY');
+    void side;
+    const events = run.input('drive', t + 20);
+    const ankleIdx = events.findIndex((e) => e.type === 'ankle_breaker');
+    const driveIdx = events.findIndex((e) => e.type === 'drive_start');
+    expect(ankleIdx).toBeGreaterThanOrEqual(0);
+    expect(driveIdx).toBeGreaterThanOrEqual(0);
+    expect(ankleIdx).toBeLessThan(driveIdx);
+    // No second ankle_breaker when the lay-up resolves.
+    const after = drain(run, t + 20, 80);
+    const ankles = after.events.filter((e) => e.type === 'ankle_breaker');
+    expect(ankles.length).toBe(0);
   });
 
   it('holdMsForZone lands in the requested band', () => {

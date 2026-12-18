@@ -12,6 +12,7 @@ describe('ROSTER', () => {
     const jakubs = ROSTER.filter((player) => player.nazwa === 'JAKUB K.');
     expect(jakubs.map((player) => player.nr).sort((a, b) => a - b)).toEqual([33, 77]);
     expect(playerTag(jakubs[0])).not.toBe(playerTag(jakubs[1]));
+    expect(ROSTER.some((player) => player.id === 'maksymilian-c99' && player.nazwa === 'MAKS C.')).toBe(true);
   });
 
   it('uses appearance defaults when optional fields are omitted', () => {

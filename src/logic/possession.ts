@@ -48,6 +48,7 @@ import {
   setLevelReached,
   type RunStats,
 } from './runStats';
+import { formatScoreResult } from './labelLayout';
 import { computeScore, isBuzzerBeater, shouldRestoreLife } from './scoring';
 import {
   meterFromTimestamps,
@@ -118,6 +119,7 @@ export type RunEvent =
       defenderLabel: string;
     }
   | { type: 'life_restored'; lives: number }
+  | { type: 'life_lost'; lives: number }
   | { type: 'record_broken'; score: number }
   | { type: 'money_ball' }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
@@ -263,9 +265,17 @@ export function createRun(opts: CreateRunOptions): Run {
       profile?.methodMemory,
       probe,
     );
-    methodMemory = nextState;
-    if (modifiers.announce) {
-      push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+    // Keep the logic penalty, but hide the banner while the defender is mid-air
+    // or staggered / on the floor (Etap 6c §9). Defer signalShown so it can
+    // still flash once the defender settles.
+    const hideRead = defender.state === 'W_POWIETRZU' || defender.state === 'ZACHWIANY';
+    if (modifiers.announce && hideRead) {
+      methodMemory = { ...nextState, signalShown: false };
+    } else {
+      methodMemory = nextState;
+      if (modifiers.announce) {
+        push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+      }
     }
     return modifiers;
   };
@@ -323,8 +333,13 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const applyLifeLoss = () => {
     if (level === 1 && mode.hasTutorLevel) return;
+    const before = lives;
     lives = Math.max(0, lives - 1);
+    if (lives < before) push({ type: 'life_lost', lives });
   };
+
+  /** After a level-up make, show the result during restart, then the banner. */
+  let pendingLevelBanner = false;
 
   const armRestart = (now: number, reason: PossessionEndReason) => {
     push({ type: 'possession_end', reason });
@@ -401,6 +416,13 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const showLevelBanner = () => {
     phase = 'banner';
+    // Clock shows the full upcoming action time, not leftover from the last play.
+    clockMs = tuning().actionClockMs;
+    clockLowEmitted = false;
+    profile = tuning().defender;
+    // New defender already on the wing in GOTOWY while the banner is up.
+    defender = createDefender(profile, playerSide, lastAdvance, log, actionRng);
+    emitDefender();
     const tip = tuning().bannerTip;
     push({
       type: 'level_banner',
@@ -441,10 +463,8 @@ export function createRun(opts: CreateRunOptions): Run {
       actionRng,
     );
 
-    push({ type: 'quality', quality: result.quality });
-    if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
-
     if (result.blocked) {
+      // No release-quality flash on a block — the cause is "no OPEN" (Etap 6c §9).
       const id = rivalId();
       addRivalry(stats, id, { blocks: 1 });
       push({ type: 'blocked', defenderId: id });
@@ -456,13 +476,16 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: true,
         defenderId: id,
       });
-      push({ type: 'result', text: 'BLOCKED!' });
+      push({ type: 'result', text: 'BLOCKED!\nrzut bez OPEN' });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
       applyLifeLoss();
       armRestart(now, 'block');
       return;
     }
+
+    push({ type: 'quality', quality: result.quality });
+    if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
 
     // Perfect freeze is visual-only (scene holds the game clock). Flight uses game time.
     const flightMs = CONFIG.ballFlightMs[result.kind];
@@ -501,14 +524,19 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: false,
         defenderId: id,
       });
-      const head = result.ankleBreaker
-        ? `ANKLE BREAKER!\n${KIND_LABEL[result.kind]}`
-        : KIND_LABEL[result.kind];
-      const buzz = isBuzzerBeater(clockAtRelease) ? '\nBUZZER!' : '';
-      push({ type: 'result', text: `${head}${buzz}\n+${gained}` });
+      push({
+        type: 'result',
+        text: formatScoreResult({
+          kind: KIND_LABEL[result.kind],
+          points: gained,
+          ankleBreaker: result.ankleBreaker,
+          buzzer: isBuzzerBeater(clockAtRelease),
+        }),
+      });
       if (leveled) {
         assignOpponent();
-        showLevelBanner();
+        pendingLevelBanner = true;
+        armRestart(now, 'make');
         return;
       }
       armRestart(now, 'make');
@@ -538,7 +566,7 @@ export function createRun(opts: CreateRunOptions): Run {
       const id = rivalId();
       addRivalry(stats, id, { turnovers: 1 });
       push({ type: 'turnover', defenderId: id });
-      push({ type: 'result', text: 'FAUL W ATAKU' });
+      push({ type: 'result', text: 'FAUL W ATAKU\nobrońca stał przed tobą' });
       streak = 0;
       recordTurnover(stats);
       applyLifeLoss();
@@ -554,7 +582,7 @@ export function createRun(opts: CreateRunOptions): Run {
     );
     if (layup.made) {
       const id = rivalId();
-      if (layup.ankleBreaker) push({ type: 'ankle_breaker', defenderId: id });
+      // ankle_breaker event already fired at drive_start when known; label stays here.
       const { gained, leveled } = registerMake({
         basePoints: CONFIG.points.layup,
         swish: false,
@@ -571,11 +599,19 @@ export function createRun(opts: CreateRunOptions): Run {
         defenderId: id,
       });
       const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
-      const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `${head}\n+${gained}`;
-      push({ type: 'result', text: label });
+      push({
+        type: 'result',
+        text: formatScoreResult({
+          kind: head,
+          points: gained,
+          ankleBreaker: layup.ankleBreaker,
+          buzzer: isBuzzerBeater(pending.clockAtStart),
+        }),
+      });
       if (leveled) {
         assignOpponent();
-        showLevelBanner();
+        pendingLevelBanner = true;
+        armRestart(now, 'make');
         return;
       }
       armRestart(now, 'make');
@@ -674,6 +710,10 @@ export function createRun(opts: CreateRunOptions): Run {
         clockAtStart: clockMs,
         resolveAt: now + duration,
       };
+      // Slow-mo starts at drive start when ankleBreaker is already known.
+      if (verdict.ankleBreaker) {
+        push({ type: 'ankle_breaker', defenderId: rivalId() });
+      }
       push({
         type: 'drive_start',
         kind: 'layup',
@@ -833,7 +873,12 @@ export function createRun(opts: CreateRunOptions): Run {
           endGame();
           return take();
         }
-        startPossession(now);
+        if (pendingLevelBanner) {
+          pendingLevelBanner = false;
+          showLevelBanner();
+        } else {
+          startPossession(now);
+        }
       }
 
       // Shot clock only while playable.

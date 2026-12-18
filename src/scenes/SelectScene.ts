@@ -3,14 +3,27 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { portraitKey } from '../gfx/actors';
+import { FONT_LINE_GAP } from '../gfx/fontGlyphs';
+import { FONT_DARK } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
+import {
+  CARD_H,
+  CARD_META_BOTTOM,
+  CARD_META_SIZE,
+  CARD_NAME_Y,
+  CARD_NUMBER_SIZE,
+  CARD_NUMBER_Y,
+  CARD_W,
+  SELECT_COLS,
+  SELECT_GAP,
+  SELECT_PAD,
+  cardMetaLine,
+  cardNameLines,
+} from '../ui/selectLayout';
 
-const COLS = 3;
-const PAD = 6;
-const GAP = 4;
-const CARD_W = Math.floor((GAME_WIDTH - PAD * 2 - GAP * (COLS - 1)) / COLS);
-const CARD_H = 78;
 const GRID_TOP = 26;
 const GRID_BOTTOM = GAME_HEIGHT - 48;
 
@@ -41,18 +54,18 @@ export class SelectScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
-    const rows = Math.ceil(ROSTER.length / COLS);
-    const contentH = rows * CARD_H + Math.max(0, rows - 1) * GAP;
+    const rows = Math.ceil(ROSTER.length / SELECT_COLS);
+    const contentH = rows * CARD_H + Math.max(0, rows - 1) * SELECT_GAP;
     const viewH = GRID_BOTTOM - GRID_TOP;
     this.maxScroll = Math.max(0, contentH - viewH);
 
     this.grid = this.add.container(0, GRID_TOP).setDepth(1);
 
     ROSTER.forEach((player, index) => {
-      const col = index % COLS;
-      const row = Math.floor(index / COLS);
-      const x = PAD + col * (CARD_W + GAP);
-      const y = row * (CARD_H + GAP);
+      const col = index % SELECT_COLS;
+      const row = Math.floor(index / SELECT_COLS);
+      const x = SELECT_PAD + col * (CARD_W + SELECT_GAP);
+      const y = row * (CARD_H + SELECT_GAP);
       this.addCard(player, x, y);
     });
 
@@ -100,31 +113,32 @@ export class SelectScene extends Phaser.Scene {
       .rectangle(x + CARD_W / 2, y + CARD_H / 2, CARD_W, CARD_H, hexToNumber(TEXT_PAIRS.card.bg))
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
-    const number = this.add
-      .text(x + CARD_W / 2, y + 6, String(player.nr), {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: TEXT_PAIRS.card.fg,
-      })
-      .setOrigin(0.5, 0);
-    const name = this.add
-      .text(x + CARD_W / 2, y + 26, player.nazwa, {
-        fontFamily: 'monospace',
-        fontSize: '6px',
-        color: TEXT_PAIRS.card.fg,
+    const portrait = this.add.image(x + CARD_W / 2, y + 2, portraitKey(player.id)).setOrigin(0.5, 0);
+    const number = pixelText(this, x + CARD_W / 2, y + CARD_NUMBER_Y, String(player.nr), {
+      size: CARD_NUMBER_SIZE,
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.card.fg),
+    });
+    const name = pixelText(this, x + CARD_W / 2, y + CARD_NAME_Y, cardNameLines(player.nazwa), {
+      origin: [0.5, 0],
+      align: 'center',
+      lineSpacing: FONT_LINE_GAP,
+      tint: tintFor(TEXT_PAIRS.card.fg),
+    });
+    const meta = pixelText(
+      this,
+      x + CARD_W / 2,
+      y + CARD_META_BOTTOM,
+      cardMetaLine(record.highScore, record.gamesPlayed),
+      {
+        size: CARD_META_SIZE,
+        origin: [0.5, 1],
         align: 'center',
-        wordWrap: { width: CARD_W - 6 },
-      })
-      .setOrigin(0.5, 0);
-    const meta = this.add
-      .text(x + CARD_W / 2, y + CARD_H - 18, `rek ${record.highScore}\ngry ${record.gamesPlayed}`, {
-        fontFamily: 'monospace',
-        fontSize: '6px',
-        color: TEXT_PAIRS.cardMeta.fg,
-        align: 'center',
-      })
-      .setOrigin(0.5, 0);
-    this.grid?.add([rect, number, name, meta]);
+        tint: tintFor(TEXT_PAIRS.cardMeta.fg),
+      },
+    );
+    this.grid?.add([rect, portrait, number, name, meta]);
     this.cards.push({ id: player.id, rect });
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
       if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
@@ -150,14 +164,12 @@ export class SelectScene extends Phaser.Scene {
     this.add
       .rectangle(GAME_WIDTH / 2, GRID_TOP / 2, GAME_WIDTH, GRID_TOP, bg)
       .setDepth(10);
-    this.add
-      .text(GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.hud.fg,
-      })
-      .setOrigin(0.5)
-      .setDepth(11);
+    pixelText(this, GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
+      origin: [0.5, 0.5],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 11,
+    });
     this.add
       .rectangle(GAME_WIDTH / 2, GRID_BOTTOM + bottomH / 2, GAME_WIDTH, bottomH, bg)
       .setDepth(10);
@@ -201,14 +213,14 @@ export class SelectScene extends Phaser.Scene {
       .rectangle(x, y, width, height, hexToNumber(fill))
       .setDepth(11)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(x, y, label, {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: ink,
-      })
-      .setOrigin(0.5)
-      .setDepth(12);
+    const onLight = ink === TEXT_PAIRS.lightButton.fg;
+    pixelText(this, x, y, label, {
+      origin: [0.5, 0.5],
+      align: 'center',
+      font: onLight ? FONT_DARK : undefined,
+      tint: onLight ? undefined : tintFor(ink),
+      depth: 12,
+    });
     rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
   }
 
@@ -224,8 +236,8 @@ export class SelectScene extends Phaser.Scene {
   private scrollToSelected(): void {
     const index = ROSTER.findIndex((player) => player.id === this.selectedId);
     if (index < 0) return;
-    const row = Math.floor(index / COLS);
-    const y = row * (CARD_H + GAP);
+    const row = Math.floor(index / SELECT_COLS);
+    const y = row * (CARD_H + SELECT_GAP);
     this.scroll = Math.min(this.maxScroll, Math.max(0, y - 8));
     this.grid?.setY(GRID_TOP - this.scroll);
   }

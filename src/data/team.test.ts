@@ -48,9 +48,11 @@ describe('TEAM', () => {
     );
   });
 
-  it('keeps the miss zone a bright signal red, apart from the kit', () => {
-    const miss = TEAM.gra.strefaSlaba;
-    const channels = hexToNumber(miss);
+  it('keeps the miss zone on the planned muted red and a bright PUDŁO signal apart', () => {
+    const plannedMiss = ['#', '7A', '2E', '2A'].join('');
+    expect(TEAM.gra.strefaSlaba.toUpperCase()).toBe(plannedMiss);
+    const signal = TEAM.gra.napisPudlo;
+    const channels = hexToNumber(signal);
     const red = (channels >> 16) & 255;
     const green = (channels >> 8) & 255;
     const blue = channels & 255;
@@ -58,14 +60,15 @@ describe('TEAM', () => {
     expect(green).toBeLessThan(90);
     expect(blue).toBeLessThan(90);
     expect(Math.abs(green - blue)).toBeLessThanOrEqual(8);
-    expect(relativeLuminance(miss)).toBeGreaterThan(relativeLuminance(TEAM.kolory.akcent));
-    expect(contrastRatio(miss, TEAM.kolory.ciemny)).toBeGreaterThanOrEqual(4.5);
+    expect(relativeLuminance(signal)).toBeGreaterThan(relativeLuminance(TEAM.kolory.akcent));
+    expect(contrastRatio(signal, TEAM.kolory.ciemny)).toBeGreaterThanOrEqual(4.5);
     const brandReds = [
       TEAM.kolory.akcent,
       TEAM.paleta.czerwony.cien,
       TEAM.paleta.czerwony.baza,
       TEAM.paleta.czerwony.swiatlo,
+      TEAM.gra.strefaSlaba,
     ];
-    expect(brandReds.map((hex) => hex.toUpperCase())).not.toContain(miss.toUpperCase());
+    expect(brandReds.map((hex) => hex.toUpperCase())).not.toContain(signal.toUpperCase());
   });
 });

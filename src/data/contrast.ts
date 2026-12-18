@@ -59,7 +59,7 @@ export const TEXT_PAIRS = {
   defenderNumber: {
     id: 'defender-number',
     bg: TEAM.stroje.drugi.koszulka,
-    fg: textOn(TEAM.stroje.drugi.koszulka),
+    fg: TEAM.paleta.czerwony.cien,
   },
 } as const satisfies Record<string, TextPair>;
 

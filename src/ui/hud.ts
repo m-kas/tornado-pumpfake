@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { CONFIG, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 
 export type HudState = {
   score: number;
@@ -10,49 +12,89 @@ export type HudState = {
   clockMs: number;
   streak: number;
   clockLow: boolean;
+  moneyBall: boolean;
   /** "#28 · #7" or just the player when nobody is defending yet. */
   matchup: string;
 };
 
-/** Top HUD strip: score, lives, level, clock, streak. */
+/** Height of the dark band covering both HUD rows. */
+export const HUD_BAND_H = 20;
+
+/** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6). */
+export const MONEY_BADGE = { w: 59, h: 9, x: 90, top: 11 } as const;
+
+/** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {
-  private readonly scoreText: Phaser.GameObjects.Text;
-  private readonly hearts: Phaser.GameObjects.Graphics;
-  private readonly levelText: Phaser.GameObjects.Text;
-  private readonly clockText: Phaser.GameObjects.Text;
-  private readonly streakText: Phaser.GameObjects.Text;
-  private readonly matchupText: Phaser.GameObjects.Text;
+  private readonly scene: Phaser.Scene;
+  private readonly scoreText: Phaser.GameObjects.BitmapText;
+  private readonly hearts: Phaser.GameObjects.Image[];
+  private readonly levelText: Phaser.GameObjects.BitmapText;
+  private readonly clockText: Phaser.GameObjects.BitmapText;
+  private readonly streakText: Phaser.GameObjects.BitmapText;
+  private readonly matchupText: Phaser.GameObjects.BitmapText;
+  private readonly moneyBadge: Phaser.GameObjects.Container;
+  private readonly moneyBg: Phaser.GameObjects.Rectangle;
+  private readonly moneyLabel: Phaser.GameObjects.BitmapText;
   private pulsing = false;
+  /** Heart indices mid life-lost blink / life-restored pop. */
+  private readonly busyHearts = new Set<number>();
 
   constructor(scene: Phaser.Scene) {
-    const style = {
-      fontFamily: 'monospace',
-      fontSize: '8px',
-      color: TEXT_PAIRS.hud.fg,
-    } as const;
+    this.scene = scene;
+    scene.add
+      .rectangle(GAME_WIDTH / 2, HUD_BAND_H / 2, GAME_WIDTH, HUD_BAND_H, hexToNumber(TEAM.kolory.ciemny))
+      .setDepth(49)
+      .setScrollFactor(0);
 
-    this.scoreText = scene.add.text(4, 2, '', style).setDepth(50);
-    this.hearts = scene.add.graphics().setDepth(50);
-    this.levelText = scene.add.text(84, 2, '', style).setDepth(50);
-    this.clockText = scene.add.text(GAME_WIDTH - 4, 2, '', style).setOrigin(1, 0).setDepth(50);
-    this.streakText = scene.add.text(4, 12, '', style).setDepth(50);
-    this.matchupText = scene.add
-      .text(GAME_WIDTH - 4, 12, '', style)
-      .setOrigin(1, 0)
-      .setDepth(50);
+    const ink = tintFor(TEXT_PAIRS.hud.fg);
+    this.scoreText = pixelText(scene, 2, 1, '', { tint: ink, depth: 50 });
+    this.hearts = [];
+    for (let i = 0; i < CONFIG.lives; i += 1) {
+      this.hearts.push(scene.add.image(46 + i * 7, 2, TEX_HEART).setOrigin(0, 0).setDepth(50));
+    }
+    this.levelText = pixelText(scene, 70, 1, '', { tint: ink, depth: 50 });
+    this.clockText = pixelText(scene, GAME_WIDTH - 2, 1, '', { tint: ink, origin: [1, 0], depth: 50 });
+    this.streakText = pixelText(scene, 2, 10, '', { tint: ink, depth: 50 });
+    this.matchupText = pixelText(scene, GAME_WIDTH - 2, 10, '', {
+      tint: ink,
+      origin: [1, 0],
+      depth: 50,
+    });
+
+    this.moneyBg = scene.add
+      .rectangle(0, 0, MONEY_BADGE.w, MONEY_BADGE.h, hexToNumber(TEAM.kolory.akcent))
+      .setOrigin(0.5, 0);
+    this.moneyLabel = pixelText(scene, 0, MONEY_BADGE.h / 2, 'MONEY BALL', {
+      tint: tintFor(TEAM.paleta.bialy.swiatlo),
+      origin: [0.5, 0.5],
+      align: 'center',
+    });
+    this.moneyBadge = scene.add
+      .container(MONEY_BADGE.x, MONEY_BADGE.top, [this.moneyBg, this.moneyLabel])
+      .setDepth(51)
+      .setVisible(false);
   }
 
   update(state: HudState): void {
     this.scoreText.setText(`PKT ${state.score}`);
-    this.drawHearts(state.lives);
+    this.hearts.forEach((heart, index) => {
+      if (this.busyHearts.has(index)) return;
+      heart.setTexture(index < state.lives ? TEX_HEART : TEX_HEART_EMPTY);
+    });
     this.levelText.setText(`POZ ${state.level}`);
     this.streakText.setText(state.streak > 0 ? `SERIA ${state.streak}` : '');
     this.matchupText.setText(state.matchup);
+    this.moneyBadge.setVisible(state.moneyBall);
+    // Keep the label fully inside the 59×9 plate.
+    if (this.moneyLabel.width > MONEY_BADGE.w - 2) {
+      this.moneyLabel.setScale((MONEY_BADGE.w - 2) / this.moneyLabel.width);
+    } else {
+      this.moneyLabel.setScale(1);
+    }
 
     const secs = Math.max(0, state.clockMs / 1000);
     this.clockText.setText(secs.toFixed(1));
-    this.clockText.setColor(state.clockLow ? TEXT_PAIRS.accentButton.fg : TEXT_PAIRS.hud.fg);
-    this.clockText.setBackgroundColor(state.clockLow ? TEXT_PAIRS.accentButton.bg : '');
+    this.clockText.setTint(tintFor(state.clockLow ? TEAM.kolory.akcent : TEXT_PAIRS.hud.fg));
 
     if (state.clockLow && !this.pulsing) {
       this.pulsing = true;
@@ -70,21 +112,58 @@ export class Hud {
     }
   }
 
-  private drawHearts(lives: number): void {
-    const g = this.hearts;
-    g.clear();
-    const filled = hexToNumber(TEAM.kolory.akcent);
-    const empty = hexToNumber(TEAM.kolory.przygaszony);
-    for (let i = 0; i < CONFIG.lives; i += 1) {
-      const on = i < lives;
-      g.fillStyle(on ? filled : empty, on ? 1 : 0.45);
-      paintHeart(g, 52 + i * 9, 6);
-    }
+  /** Lost heart blinks 3× every 100 ms (Etap 6c §9). */
+  flashLifeLost(livesAfter: number): void {
+    const index = livesAfter;
+    const heart = this.hearts[index];
+    if (!heart) return;
+    this.scene.tweens.killTweensOf(heart);
+    this.busyHearts.add(index);
+    heart.setTexture(TEX_HEART);
+    heart.setAlpha(1);
+    this.scene.tweens.add({
+      targets: heart,
+      alpha: 0.15,
+      duration: 100,
+      yoyo: true,
+      repeat: 2,
+      onComplete: () => {
+        heart.setAlpha(1);
+        heart.setTexture(TEX_HEART_EMPTY);
+        this.busyHearts.delete(index);
+      },
+    });
   }
-}
 
-function paintHeart(g: Phaser.GameObjects.Graphics, x: number, y: number): void {
-  g.fillCircle(x - 1.3, y, 1.6);
-  g.fillCircle(x + 1.3, y, 1.6);
-  g.fillTriangle(x - 2.6, y + 0.4, x + 2.6, y + 0.4, x, y + 3.4);
+  /** Restored heart pops in with a brief flash (Etap 6c §9). */
+  flashLifeRestored(livesAfter: number): void {
+    const index = livesAfter - 1;
+    const heart = this.hearts[index];
+    if (!heart) return;
+    this.scene.tweens.killTweensOf(heart);
+    this.busyHearts.add(index);
+    heart.setTexture(TEX_HEART);
+    heart.setAlpha(0.2);
+    heart.setScale(1.6);
+    this.scene.tweens.add({
+      targets: heart,
+      alpha: 1,
+      scale: 1,
+      duration: 220,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        this.busyHearts.delete(index);
+      },
+    });
+  }
+
+  /** Badge bounds for layout tests. */
+  moneyBadgeBounds(): { x: number; y: number; w: number; h: number } {
+    return {
+      x: MONEY_BADGE.x - MONEY_BADGE.w / 2,
+      y: MONEY_BADGE.top,
+      w: MONEY_BADGE.w,
+      h: MONEY_BADGE.h,
+    };
+  }
 }

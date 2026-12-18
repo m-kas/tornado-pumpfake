@@ -85,5 +85,15 @@ describe('storage records', () => {
     expect(loadSelectedPlayerId(ids)).toBe('hubert-r8');
     saveSelectedPlayerId('missing');
     expect(loadSelectedPlayerId(ids)).toBe('leon-k7');
+    expect(mem.get('tpf.v1.zawodnik')).toBe('missing');
+  });
+
+  it('keeps maksymilian-c99 records under that stable id', () => {
+    updatePlayerRecord('classic', 'maksymilian-c99', 80, 6);
+    expect(getPlayerRecord('classic', 'maksymilian-c99').highScore).toBe(80);
+    expect(getPlayerRecord('classic', 'maks-c99').highScore).toBe(0);
+    expect(getDeviceHighScore('classic')).toBe(80);
+    saveSelectedPlayerId('maksymilian-c99');
+    expect(loadSelectedPlayerId(['leon-k7', 'maksymilian-c99'])).toBe('maksymilian-c99');
   });
 });

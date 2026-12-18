@@ -121,6 +121,20 @@ export class ShotMeter {
     this.root.setVisible(false);
   }
 
+  isVisible(): boolean {
+    return this.root.visible;
+  }
+
+  /** Axis-aligned bounds of the meter track (for label overlap checks). */
+  getBounds(): { x: number; y: number; w: number; h: number } {
+    return {
+      x: this.root.x - this.width / 2,
+      y: this.root.y - this.height / 2,
+      w: this.width,
+      h: this.height,
+    };
+  }
+
   destroy(): void {
     this.root.destroy(true);
   }

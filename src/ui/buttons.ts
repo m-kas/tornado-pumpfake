@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { BUTTON_AREA_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { ICON_SIZE } from '../gfx/props';
+import { iconKey } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import type { ActionButtons } from './input';
 
 type ButtonDef = {
@@ -18,6 +21,9 @@ const BUTTONS: ButtonDef[] = [
   { key: 'drive', label: 'DRIVE', col: 1, row: 0 },
   { key: 'shoot', label: 'SHOOT', col: 1, row: 1, wide: true },
 ];
+
+/** Gap between the 16×16 icon and the label under it. */
+const ICON_LABEL_GAP = 3;
 
 /** Draws the 2x2 control pad in the bottom ~120 px. */
 export function createActionButtons(scene: Phaser.Scene): ActionButtons {
@@ -52,15 +58,18 @@ export function createActionButtons(scene: Phaser.Scene): ActionButtons {
       .setInteractive({ useHandCursor: true })
       .setDepth(11);
 
+    const label = pixelText(scene, x, y, def.label, {
+      origin: [0.5, 0],
+      tint: tintFor(pair.fg),
+      depth: 12,
+    });
+    const stackH = ICON_SIZE + ICON_LABEL_GAP + label.height;
+    const stackTop = y - stackH / 2;
     scene.add
-      .text(x, y, def.label, {
-        fontFamily: 'monospace',
-        fontSize: '10px',
-        color: pair.fg,
-        align: 'center',
-      })
-      .setOrigin(0.5)
+      .image(x, stackTop, iconKey(def.key))
+      .setOrigin(0.5, 0)
       .setDepth(12);
+    label.setY(stackTop + ICON_SIZE + ICON_LABEL_GAP);
 
     result[def.key] = bg;
   }

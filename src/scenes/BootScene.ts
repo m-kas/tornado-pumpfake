@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TEAM } from '../data/team';
+import { installPixelArt } from '../gfx/install';
 import { publicAsset } from '../publicAsset';
 import { isPalettePreview } from '../ui/debug';
 
@@ -20,6 +21,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
+    installPixelArt(this);
     this.scene.start(isPalettePreview() ? 'Palette' : 'Menu');
   }
 }

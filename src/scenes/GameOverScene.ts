@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { FONT_DARK } from '../gfx/install';
+import { pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
 import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
@@ -74,43 +76,34 @@ export class GameOverScene extends Phaser.Scene {
 
     if (payload.isNewRecord) {
       this.add.rectangle(GAME_WIDTH / 2, 16, 108, 14, hexToNumber(TEXT_PAIRS.accentButton.bg));
-      this.add
-        .text(GAME_WIDTH / 2, 16, 'NOWY REKORD', {
-          fontFamily: 'monospace',
-          fontSize: '10px',
-          color: TEXT_PAIRS.accentButton.fg,
-          align: 'center',
-        })
-        .setOrigin(0.5);
+      pixelText(this, GAME_WIDTH / 2, 16, 'NOWY REKORD', {
+        origin: [0.5, 0.5],
+        align: 'center',
+        tint: tintFor(TEXT_PAIRS.accentButton.fg),
+      });
     } else {
-      this.add
-        .text(GAME_WIDTH / 2, 16, 'GAME OVER', {
-          fontFamily: 'monospace',
-          fontSize: '12px',
-          color: TEXT_PAIRS.hud.fg,
-          align: 'center',
-        })
-        .setOrigin(0.5);
+      pixelText(this, GAME_WIDTH / 2, 16, 'GAME OVER', {
+        size: 12,
+        origin: [0.5, 0.5],
+        align: 'center',
+        tint: tintFor(TEXT_PAIRS.hud.fg),
+      });
     }
 
-    this.add.image(40, 72, TEX_LOGO).setDisplaySize(64, 64);
+    this.add.image(40, 72, TEX_LOGO);
 
-    this.add
-      .text(124, 62, `${payload.score}`, {
-        fontFamily: 'monospace',
-        fontSize: '28px',
-        color: TEXT_PAIRS.hud.fg,
-        align: 'center',
-      })
-      .setOrigin(0.5);
+    pixelText(this, 124, 54, `${payload.score}`, {
+      size: 18,
+      origin: [0.5, 0.5],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+    });
 
-    this.add
-      .text(124, 88, 'PKT', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.hudMuted.fg,
-      })
-      .setOrigin(0.5);
+    pixelText(this, 124, 78, 'PKT', {
+      origin: [0.5, 0.5],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+    });
 
     const acc = Math.round(shotAccuracy(payload.stats) * 100);
     const fav = favouritePlay(payload.stats);
@@ -128,16 +121,13 @@ export class GameOverScene extends Phaser.Scene {
       `${dateLabel} · #${formatSeedCode(payload.seed)}`,
     ].filter((line): line is string => Boolean(line));
 
-    this.add
-      .text(GAME_WIDTH / 2, 112, lines.join('\n'), {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.hud.fg,
-        align: 'center',
-        lineSpacing: 3,
-        wordWrap: { width: GAME_WIDTH - 12 },
-      })
-      .setOrigin(0.5, 0);
+    pixelText(this, GAME_WIDTH / 2, 112, lines.join('\n'), {
+      origin: [0.5, 0],
+      align: 'center',
+      maxWidth: GAME_WIDTH - 16,
+      lineSpacing: 3,
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+    });
 
     const btnW = 76;
     const btnH = 28;
@@ -234,13 +224,13 @@ function addChoiceButton(
     .rectangle(x, y, width, height, hexToNumber(fill))
     .setDepth(11)
     .setInteractive({ useHandCursor: true });
-  scene.add
-    .text(x, y, label, {
-      fontFamily: 'monospace',
-      fontSize: '11px',
-      color: ink,
-    })
-    .setOrigin(0.5)
-    .setDepth(12);
+  const onLight = ink === TEXT_PAIRS.lightButton.fg;
+  pixelText(scene, x, y, label, {
+    origin: [0.5, 0.5],
+    align: 'center',
+    font: onLight ? FONT_DARK : undefined,
+    tint: onLight ? undefined : tintFor(ink),
+    depth: 12,
+  });
   rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
 }

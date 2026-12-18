@@ -129,11 +129,44 @@ export const CONFIG = {
   /** Keep slightly under L5 reaction (300 ms) so a post-anim drive can still be free. */
   crossoverAnimMs: 250,
   driveAnimMs: 400,
+  /** Full pump-fake visual: set → pump → back (shares below). */
+  fakeAnimMs: 280,
+  /** Fraction of fakeAnimMs spent on each pose (must sum to 1). */
+  fakeAnimSetShare: 0.2,
+  fakeAnimPumpShare: 0.5,
+  fakeAnimBackShare: 0.3,
+  /** Visual-only defender hop when the pump frame starts (does not touch OPEN/state). */
+  fakeDefenderHopDelayMs: 40,
+  /** Shot release pose duration before follow-through. */
+  releasePoseMs: 100,
+  /**
+   * Max air time from release to land (even while the ball is still flying).
+   * Equals releasePoseMs + followThroughMaxMs; keep ≤ 300 ms (Etap 6b §5).
+   */
+  shotAirMaxMs: 220,
+  /**
+   * Hang at followThroughJumpPx (2 px) after release before land — 120 ms.
+   * releasePoseMs + this ≤ shotAirMaxMs ≤ 300 ms.
+   */
+  followThroughMaxMs: 120,
+  /** Landing pose after hang ends / ball arrives. */
+  landPoseMs: 100,
+  /** Jump height during release (px); shadow stays on the floor. */
+  releaseJumpPx: 4,
+  /** Jump height during follow-through hang (px). */
+  followThroughJumpPx: 2,
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
   levelBannerMs: 1500,
-  /** Quiet gap after a possession before the next tip-off. */
-  possessionRestartMs: 200,
+  /** Quiet gap after a possession before the next tip-off (ball lands, result readable). */
+  possessionRestartMs: 700,
+  /**
+   * Court dim at the end of restart (not on make): 75 ms darken → reset at 60% →
+   * 75 ms brighten. Total matches possessionDimMs.
+   */
+  possessionDimMs: 150,
+  /** Peak overlay alpha during the possession dim. */
+  possessionDimPeak: 0.6,
   /** Approximate ball-flight durations (must match visual tweens). */
   ballFlightMs: {
     swish: 600,

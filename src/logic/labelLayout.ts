@@ -1,0 +1,191 @@
+/**
+ * Pure court-label geometry for the shot meter, OPEN marker and result plates.
+ * No Phaser — shared by GameScene placement and unit tests.
+ */
+
+import { GAME_WIDTH } from '../config';
+import { ATK, ballInHand } from '../gfx/actors';
+import { GLYPH_W, measureTextWidth } from '../gfx/fontGlyphs';
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+/**
+ * Full 6×6 ball sheet including the 1 px outline (Etap 6e §3).
+ * Counting the sheet (not the 4×4 body centre) lifts the meter by 1 px.
+ */
+export const BALL_SHEET = 6;
+
+/** Shot meter track size (matches ShotMeter). */
+export const METER_W = 56;
+export const METER_H = 6;
+
+/** Max ink width for result line 1 before extras move to line 2 (Etap 6e §4). */
+export const RESULT_LINE1_MAX_PX = 168;
+
+/** Minimum gap between court labels and players / ball / OPEN / meter / HUD. */
+export const LABEL_CLEARANCE_PX = 2;
+
+/**
+ * Top edge of a court label must stay at or below this Y so it clears the
+ * 20 px HUD band with ≥2 px gap.
+ */
+export const LABEL_MIN_TOP = 22;
+
+/** Cell width of the 5×11 bitmap font at 1:1. */
+const CELL = GLYPH_W + 1;
+
+export function rectsOverlap(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Grow a rect outward by `pad` on every side. */
+export function inflateRect(r: Rect, pad: number): Rect {
+  return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+}
+
+/**
+ * True if rects overlap or their edges sit closer than `gap` px
+ * (axis-aligned clearance via inflation).
+ */
+export function rectsTooClose(a: Rect, b: Rect, gap = LABEL_CLEARANCE_PX): boolean {
+  if (gap <= 0) return rectsOverlap(a, b);
+  return rectsOverlap(a, inflateRect(b, gap));
+}
+
+/**
+ * Meter centre: `player.y − height − 14`, raised further if needed so the
+ * track stays clear of every ATK ball (Etap 6c §1 / 6e §3).
+ */
+export function meterCenterY(playerY: number, spriteHeight: number): number {
+  const byFormula = playerY - spriteHeight - 14;
+  const clear = highestBallTop(playerY) - 1 - METER_H / 2;
+  return Math.min(byFormula, clear);
+}
+
+export function meterRect(playerX: number, playerY: number, spriteHeight: number): Rect {
+  const cy = meterCenterY(playerY, spriteHeight);
+  return { x: playerX - METER_W / 2, y: cy - METER_H / 2, w: METER_W, h: METER_H };
+}
+
+/** Approximate PixelPlate size for centred arcade copy at default font size. */
+export function plateSize(text: string): { w: number; h: number } {
+  const lines = text.split('\n');
+  const maxChars = Math.max(1, ...lines.map((line) => line.length));
+  const lineH = 12;
+  const gap = lines.length > 1 ? 2 : 0;
+  const labelH = lines.length * lineH + Math.max(0, lines.length - 1) * gap;
+  const labelW = maxChars * CELL;
+  return { w: Math.max(4, labelW + 4), h: Math.max(4, labelH + 2) };
+}
+
+export function ballRect(playerX: number, playerY: number, frame: number): Rect | null {
+  const offset = ballInHand(frame);
+  if (!offset) return null;
+  return {
+    x: playerX + offset.x - BALL_SHEET / 2,
+    y: playerY + offset.y - BALL_SHEET / 2,
+    w: BALL_SHEET,
+    h: BALL_SHEET,
+  };
+}
+
+/**
+ * Score result plate: max 2 lines (Etap 6e §4).
+ * 1) action (“ANKLE BREAKER! SWISH”, “SWISH · BUZZER!”)
+ * 2) points (“+21”); if line 1 would exceed 168 px ink, extras join points
+ *    (“+21 · BUZZER!”).
+ */
+export function formatScoreResult(opts: {
+  kind: string;
+  points: number;
+  ankleBreaker?: boolean;
+  buzzer?: boolean;
+}): string {
+  const action = opts.ankleBreaker ? `ANKLE BREAKER! ${opts.kind}` : opts.kind;
+  const points = `+${opts.points}`;
+  if (!opts.buzzer) return `${action}\n${points}`;
+  const withBuzz = `${action} · BUZZER!`;
+  if (measureTextWidth(withBuzz) > RESULT_LINE1_MAX_PX) {
+    return `${action}\n${points} · BUZZER!`;
+  }
+  return `${withBuzz}\n${points}`;
+}
+
+/** Highest ball top among ATK frames that hold the ball (feet-anchored). */
+export function highestBallTop(playerY: number): number {
+  let top = playerY;
+  for (const frame of Object.values(ATK)) {
+    const rect = ballRect(0, playerY, frame);
+    if (rect) top = Math.min(top, rect.y);
+  }
+  return top;
+}
+
+/**
+ * OPEN plate centre Y so its bottom edge sits ≥ `gap` px above every ATK
+ * ball (covers fake frames and gather / lay-up). Hidden while charging.
+ */
+export function openCenterY(playerY: number, gap = 2): number {
+  const { h } = plateSize('OPEN');
+  return highestBallTop(playerY) - gap - h / 2;
+}
+
+/** Bottom of OPEN must clear fake-frame balls by ≥ `gap` (Etap 6c §1). */
+export function openClearsFakeBalls(playerY: number, gap = 2): boolean {
+  const openY = openCenterY(playerY, gap);
+  const { h } = plateSize('OPEN');
+  const openBottom = openY + h / 2;
+  for (const frame of [ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack]) {
+    const ball = ballRect(0, playerY, frame);
+    if (ball && openBottom > ball.y - gap) return false;
+  }
+  return true;
+}
+
+/** Result plate Y band after a lay-up (attacker under the hoop). */
+export const RESULT_LAYUP_Y = 140;
+
+/**
+ * Court-label centre Y candidates (Etap 6d §6 / clearance follow-up):
+ * mid court, low wing, above rim (top band keeps plate top ≥ LABEL_MIN_TOP).
+ */
+export const LABEL_BANDS_Y = [96, 140, 36] as const;
+
+/** HUD strip used as a label obstacle (matches Hud.HUD_BAND_H). */
+export function hudObstacleRect(width = GAME_WIDTH, height = 20): Rect {
+  return { x: 0, y: 0, w: width, h: height };
+}
+
+/**
+ * First band whose centred plate clears every obstacle by ≥ `gap` px and
+ * stays at y ≥ LABEL_MIN_TOP; falls back to mid.
+ */
+export function pickLabelCenterY(
+  plate: { w: number; h: number },
+  obstacles: readonly Rect[],
+  centerX = GAME_WIDTH / 2,
+  bands: readonly number[] = LABEL_BANDS_Y,
+  gap = LABEL_CLEARANCE_PX,
+): number {
+  for (const cy of bands) {
+    const rect: Rect = {
+      x: centerX - plate.w / 2,
+      y: cy - plate.h / 2,
+      w: plate.w,
+      h: plate.h,
+    };
+    if (rect.y < LABEL_MIN_TOP) continue;
+    if (obstacles.some((o) => rectsTooClose(rect, o, gap))) continue;
+    return cy;
+  }
+  return bands[0] ?? 96;
+}
+
+/** Hold times for arcade result / quality plates (Etap 6c §8). */
+export function resultHoldMs(text: string): number {
+  const lines = text.split('\n').filter((line) => line.length > 0).length;
+  return lines >= 2 ? 1100 : 800;
+}
+
+/** Pixel font cell width used by plate estimates (exported for tests). */
+export const FONT_CELL_W = CELL;

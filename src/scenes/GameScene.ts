@@ -1,14 +1,27 @@
 import Phaser from 'phaser';
-import { CONFIG, COURT_HEIGHT, GAME_WIDTH } from '../config';
-import { jerseyNumber, playerById, playerTag, ROSTER } from '../data/roster';
+import { CONFIG, GAME_WIDTH } from '../config';
+import { playerById, playerTag, ROSTER } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
-import { TEX_ZNAK } from './BootScene';
-import { ATTACKER_KIT, DEFENDER_KIT, paintStripes } from '../ui/stripes';
+import { COURT } from '../gfx/court';
+import { TEX_BALL, TEX_BALL_MONEY, TEX_SPARK } from '../gfx/install';
+import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
 import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
 import { isOpen, type Side } from '../logic/defender';
+import {
+  hudObstacleRect,
+  LABEL_CLEARANCE_PX,
+  LABEL_MIN_TOP,
+  openCenterY,
+  pickLabelCenterY,
+  plateSize,
+  rectsOverlap,
+  rectsTooClose,
+  resultHoldMs,
+  type Rect,
+} from '../logic/labelLayout';
 import { DEFAULT_MODE } from '../logic/modes';
 import {
   createRun,
@@ -31,12 +44,25 @@ import {
 import { playBallFlight } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
 import { createActionButtons } from '../ui/buttons';
+import { CourtActors } from '../ui/courtActors';
+import { drawArena, type Arena } from '../ui/courtView';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
-import { Hud } from '../ui/hud';
+import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
 import { ShotMeter } from '../ui/shotMeter';
 
-const TIP_Y = 72;
+/** Court labels sit under the flying ball (ball ≈ 60). */
+const LABEL_DEPTH = 40;
+
+/** Level banner stays under the HUD and above y 90 (Etap 6d §4). */
+const BANNER_MIN_TOP = 20;
+const BANNER_MAX_BOTTOM = 90;
+
+/** Level-1 tip plate: ~106 px wide, two lines (Etap 6d §5). */
+const TIP_MAX_WIDTH = 106;
+const TIP_TEXT = 'Przytrzymaj SHOOT\ni puść w zielonym';
+const TIP_Y_MIN = 150;
+const TIP_Y_MAX = 178;
 
 const QUALITY_LABEL = {
   early: 'ZA WCZEŚNIE',
@@ -60,26 +86,26 @@ export class GameScene extends Phaser.Scene {
   private gameClock!: GameClock;
   private run!: Run;
 
-  private playerBody?: Phaser.GameObjects.Graphics;
-  private defenderBody?: Phaser.GameObjects.Graphics;
-  private defenderW = 0;
-  private defenderH = 0;
-  private openMarker?: Phaser.GameObjects.Text;
-  private tipText?: Phaser.GameObjects.Text;
-  private qualityText?: Phaser.GameObjects.Text;
-  private resultText?: Phaser.GameObjects.Text;
-  private moneyBallMark?: Phaser.GameObjects.Text;
+  private actors?: CourtActors;
+  private arena?: Arena;
+  private sparks?: Phaser.GameObjects.Particles.ParticleEmitter;
+  private openMarker?: PixelPlate;
+  private tipText?: PixelPlate;
+  private qualityText?: PixelPlate;
+  private resultText?: PixelPlate;
   private bannerRoot?: Phaser.GameObjects.Container;
   /** DOM time origin, same clock as pointer.downTime. 0 = no banner. */
   private bannerShownAt = 0;
-  private bannerDismissHint?: Phaser.GameObjects.Text;
+  private bannerDismissHint?: Phaser.GameObjects.BitmapText;
+  private dimOverlay?: Phaser.GameObjects.Rectangle;
+  /** Real-time when the end-of-restart dim should begin. 0 = none. */
+  private restartDimAt = 0;
+  /** Hide level-1 tip from shootStart until the next possession (Etap 6d §5). */
+  private tipSuppressed = false;
 
   private playerId = '';
-  private playerNrText?: Phaser.GameObjects.Text;
-  private defenderNrText?: Phaser.GameObjects.Text;
-  private flight?: { cancel: () => void };
+  private flight?: { cancel: () => void; clear: () => void };
   private slowMoUntilReal = 0;
-  private blockJumpActive = false;
   private frozenVisual = false;
   private ended = false;
 
@@ -89,18 +115,15 @@ export class GameScene extends Phaser.Scene {
 
   create(data?: { playerId?: string }): void {
     // Phaser reuses this scene instance on ZAGRAJ — reset run-local fields here.
-    this.flight?.cancel();
+    this.flight?.clear();
     this.flight = undefined;
     this.slowMoUntilReal = 0;
-    this.blockJumpActive = false;
     this.frozenVisual = false;
     this.ended = false;
     this.clearLevelBanner();
-    if (this.playerBody) this.tweens.killTweensOf(this.playerBody);
-    if (this.defenderBody) this.tweens.killTweensOf(this.defenderBody);
-    this.defenderW = 0;
-    this.defenderH = 0;
+    this.actors?.destroyTweens();
     this.tweens.timeScale = 1;
+    this.anims.globalTimeScale = 1;
 
     const rosterIds = ROSTER.map((player) => player.id);
     const requested = data?.playerId;
@@ -121,82 +144,76 @@ export class GameScene extends Phaser.Scene {
       wouldBeatHighScore: (score) => wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
     });
 
-    this.drawCourt();
-    this.drawActors();
+    this.arena = drawArena(this);
+    const player = playerById(this.playerId) ?? ROSTER[0];
+    if (!player) throw new Error('Roster is empty');
+    this.actors = new CourtActors(this, player, this.arena.root);
+    this.sparks = this.add
+      .particles(0, 0, TEX_SPARK, {
+        emitting: false,
+        frequency: -1,
+        lifespan: 320,
+        speed: { min: 18, max: 64 },
+        angle: { min: 200, max: 340 },
+        scale: 1,
+        alpha: { start: 1, end: 0 },
+        tint: [
+          hexToNumber(TEAM.paleta.bialy.swiatlo),
+          hexToNumber(TEAM.paleta.czerwony.baza),
+          hexToNumber(TEAM.paleta.czerwony.swiatlo),
+        ],
+      })
+      .setDepth(32);
+    this.arena.root.add(this.sparks);
 
     this.hud = new Hud(this);
     this.meter = new ShotMeter(this);
     const buttons = createActionButtons(this);
     this.inputController = new GameInput(this, buttons, (event, realMs) => this.onInput(event, realMs));
 
-    this.openMarker = this.add
-      .text(GAME_WIDTH / 2, 148, 'OPEN', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.open.fg,
-        backgroundColor: TEXT_PAIRS.open.bg,
-        stroke: TEAM.paleta.czarny.obrys,
-        strokeThickness: 2,
-        padding: { x: 2, y: 1 },
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(50)
+    this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
+      tint: tintFor(TEXT_PAIRS.open.fg),
+    });
+    this.openMarker.setText('OPEN');
+
+    this.tipText = new PixelPlate(this, COURT.sideRight, 164, LABEL_DEPTH, {
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      maxWidth: TIP_MAX_WIDTH,
+    });
+    this.tipText.setText(TIP_TEXT);
+    // Start hidden — refreshTip after possession_start avoids a one-frame flash (Etap 6d §5).
+    this.tipText.setVisible(false);
+    this.tipSuppressed = false;
+
+    this.qualityText = new PixelPlate(this, GAME_WIDTH / 2, 140, LABEL_DEPTH, {
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      maxWidth: GAME_WIDTH - 12,
+    });
+    this.resultText = new PixelPlate(this, GAME_WIDTH / 2, 86, LABEL_DEPTH, {
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      maxWidth: GAME_WIDTH - 12,
+    });
+
+    // Dim only the court (y 20–200); HUD strip stays bright (Etap 6d §8).
+    const dimH = COURT.height - HUD_BAND_H;
+    this.dimOverlay = this.add
+      .rectangle(
+        GAME_WIDTH / 2,
+        HUD_BAND_H + dimH / 2,
+        GAME_WIDTH,
+        dimH,
+        hexToNumber(TEAM.kolory.ciemny),
+      )
+      .setDepth(70)
+      .setAlpha(0)
       .setVisible(false);
-
-    this.tipText = this.add
-      .text(GAME_WIDTH / 2, TIP_Y, 'Przytrzymaj SHOOT i puść w zielonym', {
-        fontFamily: 'monospace',
-        fontSize: '7px',
-        color: TEXT_PAIRS.hud.fg,
-        backgroundColor: TEXT_PAIRS.hud.bg,
-        align: 'center',
-        wordWrap: { width: GAME_WIDTH - 12 },
-      })
-      .setOrigin(0.5)
-      .setDepth(45);
-
-    // Below result flashes (y≈42→34) and above the L1 tip (y=72); clear of the backboard.
-    this.moneyBallMark = this.add
-      .text(GAME_WIDTH / 2, 58, 'MONEY BALL', {
-        fontFamily: 'monospace',
-        fontSize: '7px',
-        color: TEXT_PAIRS.accentButton.fg,
-        backgroundColor: TEXT_PAIRS.accentButton.bg,
-      })
-      .setOrigin(0.5)
-      .setDepth(48)
-      .setVisible(false);
-
-    this.qualityText = this.add
-      .text(GAME_WIDTH / 2, 122, '', {
-        fontFamily: 'monospace',
-        fontSize: '8px',
-        color: TEXT_PAIRS.hud.fg,
-        backgroundColor: TEXT_PAIRS.hud.bg,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(55)
-      .setAlpha(0);
-
-    this.resultText = this.add
-      .text(GAME_WIDTH / 2, 42, '', {
-        fontFamily: 'monospace',
-        fontSize: '11px',
-        color: TEXT_PAIRS.hud.fg,
-        backgroundColor: TEXT_PAIRS.hud.bg,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(55)
-      .setAlpha(0);
+    this.restartDimAt = 0;
 
     if (isDebugEnabled()) {
       this.debugHud = new DebugHud(this);
       this.debugHud.setSeed(seed);
       this.add
-        .text(GAME_WIDTH - 4, COURT_HEIGHT - 10, 'ESC: koniec', {
+        .text(GAME_WIDTH - 4, COURT.height - 10, 'ESC: koniec', {
           fontFamily: 'monospace',
           fontSize: '7px',
           color: TEXT_PAIRS.hud.fg,
@@ -230,8 +247,9 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
       this.meter?.destroy();
-      this.flight?.cancel();
+      this.flight?.clear();
       this.clearSlowMo();
+      this.sparks?.destroy();
       if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
       this.bannerShownAt = 0;
       this.bannerRoot = undefined;
@@ -246,6 +264,7 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, _delta: number): void {
     this.revealBannerHint(performance.now());
     const realNow = this.time.now;
+    this.maybeStartRestartDim(realNow);
 
     if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
       this.clearSlowMo();
@@ -253,11 +272,12 @@ export class GameScene extends Phaser.Scene {
 
     if (this.frozenVisual) {
       this.gameClock.hold(realNow);
-      this.syncDefenderVisuals(this.run.snapshot());
-      this.syncOpenMarker(this.run.snapshot());
-      this.syncActorNumbers(this.run.snapshot());
+      const held = this.run.snapshot();
+      this.actors?.sync(held, this.gameClock.now(realNow));
+      this.syncOpenMarker(held);
       this.debugHud?.update(this);
-      this.refreshHud(this.run.snapshot());
+      this.refreshHud(held);
+      this.reportLabelOverlaps(held);
       return;
     }
 
@@ -270,12 +290,8 @@ export class GameScene extends Phaser.Scene {
       this.meter?.setFill(snap.meterFill);
     }
 
-    this.syncDefenderVisuals(snap);
+    this.actors?.sync(snap, now);
     this.syncOpenMarker(snap);
-    this.syncActorNumbers(snap);
-    this.moneyBallMark?.setVisible(
-      snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
-    );
     this.debugHud?.setDefender(
       snap.profile
         ? { snapshot: snap.defender, now, blockChance: snap.profile.blockChance }
@@ -283,6 +299,7 @@ export class GameScene extends Phaser.Scene {
     );
     this.debugHud?.update(this);
     this.refreshHud(snap);
+    this.reportLabelOverlaps(snap);
 
     if (snap.gameOver && !this.ended) {
       this.goGameOver();
@@ -296,25 +313,28 @@ export class GameScene extends Phaser.Scene {
     const realNow = eventRealMs ?? this.time.now;
     const now = this.gameClock.now(realNow);
     this.applyEvents(this.run.input(mapped, now));
-    this.syncFromSnapshot(this.run.snapshot());
+    const snap = this.run.snapshot();
+    const last = snap.log.at(-1);
+    if (event === 'fake' && last?.kind === 'action' && last.action === 'fake' && last.at === now) {
+      this.actors?.noteFake(now);
+    }
+    this.syncFromSnapshot(snap);
   }
 
   private applyEvents(events: RunEvent[]): void {
     for (const ev of events) {
       switch (ev.type) {
         case 'possession_start':
-          this.flight?.cancel();
+          this.flight?.clear();
           this.flight = undefined;
-          this.blockJumpActive = false;
           this.clearLevelBanner();
-          if (this.playerBody) {
-            this.tweens.killTweensOf(this.playerBody);
-            this.playerBody.setPosition(this.sideX(ev.side), 160);
-          }
+          this.tipSuppressed = false;
+          this.actors?.placeOpening(ev.side);
+          this.actors?.setMoney(ev.moneyBall);
           this.meter?.hide();
-          this.meter?.setPosition(this.sideX(ev.side), 138);
-          this.moneyBallMark?.setVisible(ev.moneyBall);
+          this.placeMeter(ev.side);
           this.refreshTip(this.run.snapshot());
+          this.finishRestartDim();
           this.game.events.emit(GameEvent.PossessionStart, ev);
           break;
         case 'money_ball':
@@ -322,12 +342,18 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'shot_start': {
           const snap = this.run.snapshot();
-          this.meter?.setPosition(this.sideX(snap.playerSide), 138);
+          this.tipSuppressed = true;
+          this.tipText?.setVisible(false);
+          this.actors?.beginShot();
+          this.placeMeter(snap.playerSide);
           this.meter?.start(snap.greenWidth);
+          // Meter just appeared — move or hide a lingering result (Etap 6e §2).
+          this.reflowOrHideResultLabel();
           this.game.events.emit(GameEvent.ShotStart, {});
           break;
         }
         case 'quality':
+          this.actors?.releaseShot();
           this.showQuality(QUALITY_LABEL[ev.quality]);
           if (ev.quality === 'ideal') {
             this.frozenVisual = true;
@@ -341,28 +367,37 @@ export class GameScene extends Phaser.Scene {
         case 'shot_flight': {
           this.meter?.hide();
           const snap = this.run.snapshot();
-          const ballColor = ev.moneyBall
-            ? hexToNumber(TEAM.paleta.bialy.swiatlo)
-            : hexToNumber(TEAM.paleta.pilka.baza);
+          const origin = this.actors?.shotOrigin() ?? {
+            x: this.sideX(snap.playerSide),
+            y: COURT.playerFeetY - 30,
+          };
+          const texture = ev.moneyBall ? TEX_BALL_MONEY : TEX_BALL;
           const startFlight = () => {
-            this.flight?.cancel();
+            // Re-read origin after freeze so the arc leaves the throwing hand.
+            const from = this.actors?.shotOrigin() ?? origin;
+            this.actors?.releaseHeldBall();
+            this.flight?.clear();
             this.flight = playBallFlight(
               this,
               ev.kind,
               {
-                fromX: this.sideX(snap.playerSide),
-                fromY: 150,
-                hoopX: GAME_WIDTH / 2,
-                hoopY: 30,
-                floorY: COURT_HEIGHT - 20,
+                fromX: from.x,
+                fromY: from.y,
+                hoopX: COURT.hoopX,
+                hoopY: COURT.rimY,
+                groundFromY: COURT.playerFeetY,
+                groundToY: COURT.rimShadowY,
+                floorY: COURT.rimShadowY,
               },
               () => {
-                this.flight = undefined;
+                // Keep handle so possession_start can clear the landed ball.
               },
-              ballColor,
+              texture,
+              () => this.onBallAtRim(ev.kind),
+              { air: 60, underNet: 59 },
             );
           };
-          // Ideal release: visual freeze first, then the arc (logic already scheduled flight in game time).
+          // Ideal release: visual freeze with ball in hand, then the arc.
           if (this.frozenVisual) {
             this.time.delayedCall(CONFIG.perfectFreezeMs, startFlight);
           } else {
@@ -370,56 +405,87 @@ export class GameScene extends Phaser.Scene {
           }
           break;
         }
-        case 'blocked':
-          this.jumpDefenderForBlock();
+        case 'blocked': {
+          this.meter?.hide();
+          this.actors?.jumpForBlock();
+          this.shakeCourt();
+          const snap = this.run.snapshot();
+          const origin = this.actors?.shotOrigin() ?? {
+            x: this.sideX(snap.playerSide),
+            y: COURT.playerFeetY - 30,
+          };
+          const hand = this.actors?.blockHandPoint() ?? {
+            x: this.sideX(snap.defender.side),
+            y: COURT.airFeetY - 20,
+          };
+          const texture = snap.moneyBall ? TEX_BALL_MONEY : TEX_BALL;
+          this.actors?.releaseHeldBall();
+          // Drop arms immediately (≤150 ms) — idle pose, not gather (Etap 6d §2).
+          this.actors?.dropArmsAfterBlock();
+          this.flight?.clear();
+          this.flight = playBallFlight(
+            this,
+            'block',
+            {
+              fromX: origin.x,
+              fromY: origin.y,
+              hoopX: COURT.hoopX,
+              hoopY: COURT.rimY,
+              groundFromY: COURT.playerFeetY,
+              groundToY: COURT.rimShadowY,
+              floorY: COURT.playerFeetY,
+              blockHandX: hand.x,
+              blockHandY: hand.y,
+              defenderSide: snap.defender.side,
+            },
+            () => {
+              // Keep handle so possession_start can clear the landed ball.
+            },
+            texture,
+          );
           this.game.events.emit(GameEvent.Blocked, ev);
           break;
-        case 'crossover': {
-          const x = this.sideX(ev.side);
-          this.tweens.add({
-            targets: this.playerBody,
-            x,
-            duration: CONFIG.crossoverAnimMs,
-            ease: 'Linear',
-          });
-          this.meter?.setPosition(x, 138);
+        }
+        case 'crossover':
+          this.actors?.slideTo(ev.side);
+          this.placeMeter(ev.side);
+          this.reflowOrHideResultLabel();
           this.game.events.emit(GameEvent.Crossover, ev);
           break;
-        }
         case 'method_read':
           this.showSignal(ev.text);
           this.game.events.emit(GameEvent.MethodRead, ev);
           break;
         case 'shot_resolved':
+          if (ev.kind === 'layup') {
+            if (ev.made) {
+              // Captures hand point, then lands (Etap 6d §1).
+              this.playLayupThroughNet();
+            } else {
+              this.actors?.landAfterLayup();
+            }
+          }
           this.game.events.emit(GameEvent.ShotResolved, ev);
           break;
         case 'possession_end':
+          // Dim moves to the end of restart (Etap 6c §2) — no flash on the make.
+          this.armRestartDim();
           this.game.events.emit(GameEvent.PossessionEnd, ev);
           break;
         case 'shot_clock_low':
           this.game.events.emit(GameEvent.ShotClockLow, {});
           break;
         case 'drive_start': {
+          // NABRAŁ SIĘ! clears the moment the drive begins (Etap 6d §7).
+          this.hideCourtLabel(this.resultText);
           const snap = this.run.snapshot();
-          const startX = this.sideX(snap.playerSide);
-          if (ev.kind === 'turnover') {
-            this.tweens.add({
-              targets: this.playerBody,
-              x: (startX + this.sideX(snap.defender.side)) / 2,
-              y: 120,
-              duration: ev.durationMs,
-              yoyo: true,
-              onComplete: () => this.playerBody?.setPosition(startX, 160),
-            });
-          } else {
-            this.tweens.add({
-              targets: this.playerBody,
-              x: GAME_WIDTH / 2,
-              y: 70,
-              duration: ev.durationMs,
-              onComplete: () => this.playerBody?.setPosition(startX, 160),
-            });
-          }
+          const now = this.gameClock.now(this.time.now);
+          this.actors?.drive(
+            ev.kind === 'turnover' ? 'turnover' : 'layup',
+            snap.defender.side,
+            ev.durationMs,
+            now,
+          );
           break;
         }
         case 'fake_bitten':
@@ -427,9 +493,11 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'ankle_breaker':
           this.triggerAnkleBreaker();
+          this.actors?.triggerFall();
           this.game.events.emit(GameEvent.AnkleBreaker, ev);
           break;
         case 'turnover':
+          this.actors?.foulContactBounce(this.run.snapshot().defender.side);
           this.game.events.emit(GameEvent.Turnover, ev);
           break;
         case 'result':
@@ -440,41 +508,63 @@ export class GameScene extends Phaser.Scene {
           break;
         case 'level_banner': {
           this.clearLevelBanner();
+          const snap = this.run.snapshot();
+          // Reset under the dim peak so both players are on the new tip-off spots.
+          this.flight?.clear();
+          this.flight = undefined;
+          this.actors?.placeOpening(snap.playerSide);
+          this.actors?.setMoney(snap.moneyBall);
+          if (snap.opponent) {
+            this.actors?.placeBannerDefender(snap.defender.side, snap.opponent.id);
+          }
+          this.finishRestartDim();
           const head = ev.defenderLabel
-            ? `POZIOM ${ev.level} · BRONI ${ev.defenderLabel}`
+            ? `POZIOM ${ev.level}\nBRONI ${ev.defenderLabel}`
             : `POZIOM ${ev.level}`;
           const label = ev.tip ? `${head}\n${ev.tip}` : head;
-          const fontSize = ev.defenderLabel || ev.tip ? '8px' : '14px';
-          const text = this.add
-            .text(0, 0, label, {
-              fontFamily: 'monospace',
-              fontSize,
-              color: TEXT_PAIRS.banner.fg,
+          const maxBand = BANNER_MAX_BOTTOM - BANNER_MIN_TOP;
+          const gap = 3;
+          const padY = 4;
+          const size = ev.defenderLabel || ev.tip ? 6 : 12;
+          let lineSpacing = 3;
+          let text = pixelText(this, 0, 0, label, {
+            size,
+            tint: tintFor(TEXT_PAIRS.banner.fg),
+            origin: [0.5, 0],
+            align: 'center',
+            maxWidth: GAME_WIDTH - 28,
+            lineSpacing,
+          });
+          const hint = pixelText(this, 0, 0, 'DOTKNIJ, ABY GRAĆ', {
+            tint: tintFor(TEXT_PAIRS.bannerHint.fg),
+            origin: [0.5, 0],
+            align: 'center',
+          }).setVisible(false);
+          // Shrink line gaps so a 5-line banner still fits under the HUD (Etap 6d §4).
+          while (padY * 2 + text.height + gap + hint.height > maxBand && lineSpacing > 0) {
+            lineSpacing -= 1;
+            text.destroy();
+            text = pixelText(this, 0, 0, label, {
+              size,
+              tint: tintFor(TEXT_PAIRS.banner.fg),
+              origin: [0.5, 0],
               align: 'center',
-              wordWrap: { width: GAME_WIDTH - 28 },
-            })
-            .setOrigin(0.5, 0);
-          const hint = this.add
-            .text(0, 0, 'DOTKNIJ, ABY GRAĆ', {
-              fontFamily: 'monospace',
-              fontSize: '8px',
-              color: TEXT_PAIRS.bannerHint.fg,
-              align: 'center',
-            })
-            .setOrigin(0.5, 0)
-            .setVisible(false);
-          const gap = 4;
-          const padY = 6;
+              maxWidth: GAME_WIDTH - 28,
+              lineSpacing,
+            });
+          }
           const inner = text.height + gap + hint.height;
-          const bandH = inner + padY * 2;
+          let bandH = inner + padY * 2;
+          if (bandH > maxBand) bandH = maxBand;
           const bandW = GAME_WIDTH - 12;
           const plate = this.add.rectangle(0, bandH / 2, bandW, bandH, hexToNumber(TEXT_PAIRS.banner.bg));
           const topLine = this.add.rectangle(0, 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
           const bottomLine = this.add.rectangle(0, bandH - 1, bandW, 2, hexToNumber(TEAM.kolory.akcent));
           text.setY(padY);
-          hint.setY(padY + text.height + gap);
+          hint.setY(Math.min(padY + text.height + gap, bandH - hint.height - 2));
+          const bannerTop = Math.max(BANNER_MIN_TOP, BANNER_MAX_BOTTOM - bandH);
           this.bannerRoot = this.add
-            .container(GAME_WIDTH / 2, COURT_HEIGHT / 2 - bandH / 2, [plate, topLine, bottomLine, text, hint])
+            .container(GAME_WIDTH / 2, bannerTop, [plate, topLine, bottomLine, text, hint])
             .setDepth(80);
           this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
@@ -482,7 +572,12 @@ export class GameScene extends Phaser.Scene {
           break;
         }
         case 'life_restored':
+          this.hud?.flashLifeRestored(ev.lives);
           this.game.events.emit(GameEvent.LifeRestored, ev);
+          break;
+        case 'life_lost':
+          this.hud?.flashLifeLost(ev.lives);
+          this.game.events.emit(GameEvent.LifeLost, ev);
           break;
         case 'record_broken':
           this.game.events.emit(GameEvent.RecordBroken, ev);
@@ -499,11 +594,9 @@ export class GameScene extends Phaser.Scene {
 
   private syncFromSnapshot(snap: RunSnapshot): void {
     this.refreshHud(snap);
-    this.syncDefenderVisuals(snap);
+    this.actors?.sync(snap, this.gameClock.now(this.time.now));
     this.syncOpenMarker(snap);
-    this.syncActorNumbers(snap);
     this.refreshTip(snap);
-    this.moneyBallMark?.setVisible(snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner');
   }
 
   private refreshHud(snap: RunSnapshot): void {
@@ -514,21 +607,79 @@ export class GameScene extends Phaser.Scene {
       clockMs: snap.clockMs,
       streak: snap.streak,
       clockLow: snap.clockMs <= CONFIG.clockLowMs,
+      moneyBall: snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
       matchup: matchupLabel(snap.player, snap.opponent),
     });
   }
 
-  private syncActorNumbers(snap: RunSnapshot): void {
-    if (this.playerBody && this.playerNrText) {
-      this.playerNrText.setPosition(this.playerBody.x, this.playerBody.y);
-      this.playerNrText.setText(jerseyNumber(snap.player));
-    }
-    if (this.defenderBody && this.defenderNrText) {
-      const nr = snap.defender.active ? jerseyNumber(snap.opponent) : '';
-      this.defenderNrText.setVisible(nr.length > 0);
-      this.defenderNrText.setPosition(this.defenderBody.x, this.defenderBody.y);
-      this.defenderNrText.setText(nr);
-    }
+  /** Arm the end-of-restart dim (75 ms before tip-off). */
+  private armRestartDim(): void {
+    const half = CONFIG.possessionDimMs / 2;
+    this.restartDimAt = this.time.now + CONFIG.possessionRestartMs - half;
+  }
+
+  private maybeStartRestartDim(realNow: number): void {
+    if (this.restartDimAt <= 0 || realNow < this.restartDimAt) return;
+    this.restartDimAt = 0;
+    const overlay = this.dimOverlay;
+    if (!overlay) return;
+    this.tweens.killTweensOf(overlay);
+    overlay.setVisible(true).setAlpha(0);
+    this.tweens.add({
+      targets: overlay,
+      alpha: CONFIG.possessionDimPeak,
+      duration: CONFIG.possessionDimMs / 2,
+    });
+  }
+
+  /** Tip-off / banner reset happens at peak — then brighten 75 ms. */
+  private finishRestartDim(): void {
+    this.restartDimAt = 0;
+    const overlay = this.dimOverlay;
+    if (!overlay) return;
+    this.tweens.killTweensOf(overlay);
+    overlay.setVisible(true).setAlpha(CONFIG.possessionDimPeak);
+    this.tweens.add({
+      targets: overlay,
+      alpha: 0,
+      duration: CONFIG.possessionDimMs / 2,
+      onComplete: () => {
+        overlay.setAlpha(0).setVisible(false);
+      },
+    });
+  }
+
+  /** Lay-up make: glide from the hand into the rim, through the net, two bounces. */
+  private playLayupThroughNet(): void {
+    const snap = this.run.snapshot();
+    const texture = snap.moneyBall ? TEX_BALL_MONEY : TEX_BALL;
+    // Sample the hand while still in the lay-up frame, then plant the feet.
+    const hand = this.actors?.heldBallPoint() ?? {
+      x: this.actors?.player.x ?? COURT.hoopX,
+      y: (this.actors?.player.y ?? COURT.layupFeetY) - 30,
+    };
+    this.actors?.releaseHeldBall();
+    this.actors?.landAfterLayup();
+    this.flight?.clear();
+    this.flight = playBallFlight(
+      this,
+      'layup',
+      {
+        fromX: hand.x,
+        fromY: hand.y,
+        hoopX: COURT.hoopX,
+        hoopY: COURT.rimY,
+        groundFromY: COURT.layupFeetY,
+        groundToY: COURT.rimShadowY,
+        floorY: COURT.rimShadowY,
+      },
+      () => {
+        // Keep handle so tip-off can clear the landed ball.
+      },
+      texture,
+      () => this.onBallAtRim('swish'),
+      { air: 60, underNet: 59 },
+    );
   }
 
   private dismissLevelBanner(): void {
@@ -562,14 +713,33 @@ export class GameScene extends Phaser.Scene {
   }
 
   private refreshTip(snap: RunSnapshot): void {
-    const show = !snap.firstMakeDone && snap.level === 1;
-    this.tipText?.setVisible(show);
-    this.tipText?.setY(TIP_Y);
+    if (!this.tipText) return;
+    // Hidden from shootStart until the next possession; no mid-action flicker (Etap 6d §5).
+    const show =
+      !this.tipSuppressed &&
+      !snap.firstMakeDone &&
+      snap.level === 1 &&
+      (snap.phase === 'idle' || snap.phase === 'busy');
+    this.tipText.setVisible(show);
+    if (!show) return;
+    const size = plateSize(TIP_TEXT);
+    const margin = 2;
+    const halfW = size.w / 2;
+    const prefer = snap.playerSide === 'left' ? COURT.sideRight : COURT.sideLeft;
+    const x = Math.min(GAME_WIDTH - margin - halfW, Math.max(margin + halfW, prefer));
+    const halfH = size.h / 2;
+    const y = Math.min(TIP_Y_MAX - halfH, Math.max(TIP_Y_MIN + halfH, (TIP_Y_MIN + TIP_Y_MAX) / 2));
+    this.tipText.root.setPosition(x, y);
   }
 
   private goGameOver(): void {
     if (this.ended) return;
     this.ended = true;
+    this.restartDimAt = 0;
+    if (this.dimOverlay) {
+      this.tweens.killTweensOf(this.dimOverlay);
+      this.dimOverlay.setAlpha(0).setVisible(false);
+    }
     const snap = this.run.snapshot();
     const update = updatePlayerRecord(
       DEFAULT_MODE.id,
@@ -604,185 +774,43 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private drawCourt(): void {
-    const hall = hexToNumber(TEAM.paleta.czarny.baza);
-    const line = hexToNumber(TEAM.paleta.bialy.baza);
-    const outline = hexToNumber(TEAM.paleta.czarny.obrys);
-
-    this.add.rectangle(GAME_WIDTH / 2, COURT_HEIGHT / 2, GAME_WIDTH, COURT_HEIGHT, hall).setDepth(0);
-    this.drawCrowd();
-    this.add.rectangle(GAME_WIDTH / 2, 11, GAME_WIDTH, 22, hexToNumber(TEAM.kolory.ciemny)).setDepth(2);
-
-    this.add.rectangle(GAME_WIDTH / 2, 72, GAME_WIDTH, 36, hexToNumber(TEAM.paleta.parkiet.cien)).setDepth(0);
-    this.add.rectangle(GAME_WIDTH / 2, 118, GAME_WIDTH, 56, hexToNumber(TEAM.paleta.parkiet.baza)).setDepth(0);
-    this.add.rectangle(GAME_WIDTH / 2, 174, GAME_WIDTH, 52, hexToNumber(TEAM.paleta.parkiet.swiatlo)).setDepth(0);
-    this.add.rectangle(GAME_WIDTH / 2, 108, 54, 86, hexToNumber(TEAM.paleta.pole)).setDepth(1);
-
-    const lines = this.add.graphics().setDepth(2);
-    lines.lineStyle(1, line, 1);
-    lines.strokeRect(4, 56, GAME_WIDTH - 8, COURT_HEIGHT - 60);
-    lines.strokeRect(GAME_WIDTH / 2 - 27, 62, 54, 86);
-    lines.beginPath();
-    lines.moveTo(12, COURT_HEIGHT - 28);
-    lines.lineTo(GAME_WIDTH - 12, COURT_HEIGHT - 28);
-    lines.strokePath();
-
-    this.add.image(GAME_WIDTH / 2, 124, TEX_ZNAK).setDisplaySize(24, 24).setAlpha(0.4).setDepth(3);
-
-    this.add
-      .rectangle(GAME_WIDTH / 2, 26, 36, 30, hexToNumber(TEAM.paleta.bialy.baza))
-      .setStrokeStyle(1, outline)
-      .setDepth(5);
-    this.add.image(GAME_WIDTH / 2, 24, TEX_ZNAK).setDisplaySize(24, 24).setDepth(6);
-    this.add.rectangle(GAME_WIDTH / 2, 30, 18, 3, hexToNumber(TEAM.paleta.obrecz)).setDepth(7);
-  }
-
-  private drawCrowd(): void {
-    const colors = [
-      hexToNumber(TEAM.paleta.czarny.baza),
-      hexToNumber(TEAM.paleta.czarny.swiatlo),
-      hexToNumber(TEAM.paleta.czerwony.cien),
-      hexToNumber(TEAM.paleta.czerwony.baza),
-      hexToNumber(TEAM.paleta.bialy.baza),
-    ];
-    for (let row = 0; row < 5; row += 1) {
-      for (let col = 0; col < 22; col += 1) {
-        const x = 6 + col * 8;
-        if (x > 68 && x < 112) continue;
-        const y = 28 + row * 5;
-        const index = (row * 5 + col * 3) % colors.length;
-        this.add.rectangle(x, y, 3, 3, colors[index] ?? colors[0]).setDepth(1);
-      }
-    }
-  }
-
-  private drawActors(): void {
-    this.defenderBody = this.add.graphics().setPosition(48, 90).setAlpha(0.15).setDepth(6);
-    this.resizeDefender(18, 28);
-    this.playerBody = this.add.graphics().setPosition(48, 160).setDepth(8);
-    paintStripes(this.playerBody, 18, 28, ATTACKER_KIT);
-    const nrStyle = { fontFamily: 'monospace', fontSize: '7px' } as const;
-    this.defenderNrText = this.add
-      .text(48, 90, '', { ...nrStyle, color: TEXT_PAIRS.defenderNumber.fg })
-      .setOrigin(0.5)
-      .setDepth(9);
-    this.playerNrText = this.add
-      .text(48, 160, '', { ...nrStyle, color: TEXT_PAIRS.attackerNumber.fg })
-      .setOrigin(0.5)
-      .setDepth(9);
-  }
-
-  private resizeDefender(width: number, height: number): void {
-    if (!this.defenderBody) return;
-    if (this.defenderW === width && this.defenderH === height) return;
-    this.defenderW = width;
-    this.defenderH = height;
-    paintStripes(this.defenderBody, width, height, DEFENDER_KIT);
-  }
-
   private sideX(side: Side): number {
-    return side === 'left' ? 48 : GAME_WIDTH - 48;
+    return side === 'left' ? COURT.sideLeft : COURT.sideRight;
   }
 
-  private defenderBaseY(snap: RunSnapshot): number {
-    switch (snap.defender.state) {
-      case 'W_POWIETRZU':
-        return 72;
-      case 'ZACHWIANY':
-        return 108;
-      case 'WYCHYLONY':
-        return 94;
-      default:
-        return 90;
-    }
-  }
-
-  private syncDefenderVisuals(snap: RunSnapshot): void {
-    const body = this.defenderBody;
-    if (!body) return;
-    if (!snap.defender.active) {
-      body.setAlpha(0.15);
-      body.setPosition(this.sideX(snap.playerSide), 90);
-      this.resizeDefender(18, 28);
-      return;
-    }
-
-    body.setAlpha(1);
-    const y = this.defenderBaseY(snap);
-    let x = this.sideX(snap.defender.side);
-    const now = this.gameClock.now(this.time.now);
-
-    if (snap.defender.state === 'PRZESUWA_SIE') {
-      if (now >= snap.defender.slideStartsAt && now < snap.defender.stateEndsAt) {
-        const startX = this.sideX(snap.defender.targetSide === 'left' ? 'right' : 'left');
-        const endX = this.sideX(snap.defender.targetSide);
-        const t =
-          (now - snap.defender.slideStartsAt) /
-          Math.max(1, snap.defender.stateEndsAt - snap.defender.slideStartsAt);
-        x = startX + (endX - startX) * Math.min(1, Math.max(0, t));
-      }
-    }
-    if (snap.defender.state === 'WYCHYLONY') {
-      x += snap.defender.side === 'left' ? -6 : 6;
-    }
-
-    if (this.blockJumpActive) body.setX(x);
-    else body.setPosition(x, y);
-
-    switch (snap.defender.state) {
-      case 'GOTOWY':
-        this.resizeDefender(18, 30);
-        break;
-      case 'PRZESUWA_SIE':
-        this.resizeDefender(22, 24);
-        break;
-      case 'W_POWIETRZU':
-        this.resizeDefender(16, 32);
-        break;
-      case 'WYCHYLONY':
-        this.resizeDefender(14, 28);
-        break;
-      case 'ZACHWIANY':
-        this.resizeDefender(26, 16);
-        break;
-    }
+  private placeMeter(side: Side): void {
+    const point = this.actors?.meterPoint();
+    this.meter?.setPosition(this.sideX(side), point?.y ?? COURT.playerFeetY - 32);
   }
 
   private syncOpenMarker(snap: RunSnapshot): void {
     if (!this.openMarker) return;
+    // Meter replaces OPEN while charging (Etap 6c §1).
     const show =
       snap.defender.active &&
-      (snap.phase === 'idle' || snap.phase === 'charging' || snap.phase === 'busy') &&
+      (snap.phase === 'idle' || snap.phase === 'busy') &&
       isOpen(snap.defender, snap.playerSide);
     this.openMarker.setVisible(show);
-    const px = this.playerBody?.x ?? this.sideX(snap.playerSide);
-    const py = this.playerBody?.y ?? 160;
-    this.openMarker.setPosition(px, py - 12);
+    const px = this.actors?.player.x ?? this.sideX(snap.playerSide);
+    const py = this.actors?.player.y ?? COURT.playerFeetY;
+    this.openMarker.root.setPosition(px, openCenterY(py));
+    // Lingering result within <2 px of OPEN → hide immediately.
+    if (show) this.hideResultIfTooCloseToOpen();
   }
 
-  private jumpDefenderForBlock(): void {
-    const snap = this.run.snapshot();
-    if (!this.defenderBody || !snap.defender.active) return;
-    const rect = this.defenderBody;
-    const baseY = this.defenderBaseY(snap);
-    this.tweens.killTweensOf(rect);
-    this.blockJumpActive = true;
-    rect.setY(baseY);
-    this.tweens.add({
-      targets: rect,
-      y: baseY - 18,
-      duration: 180,
-      yoyo: true,
-      onComplete: () => {
-        this.blockJumpActive = false;
-        rect.setY(this.defenderBaseY(this.run.snapshot()));
-      },
-    });
+  private onBallAtRim(kind: 'swish' | 'rim_in' | 'rim_out' | 'airball' | 'bounce_out'): void {
+    if (kind !== 'swish' && kind !== 'rim_in') return;
+    if (this.anims.exists('net-shake')) {
+      this.arena?.net.play('net-shake');
+      this.arena?.netFront.play('net-shake');
+    }
+    if (kind === 'swish') this.sparks?.explode(16, COURT.hoopX, COURT.rimY);
   }
 
   private triggerAnkleBreaker(): void {
     this.gameClock.setTimeScale(CONFIG.ankleBreakerTimeScale);
     this.tweens.timeScale = CONFIG.ankleBreakerTimeScale;
+    this.anims.globalTimeScale = CONFIG.ankleBreakerTimeScale;
     this.slowMoUntilReal = this.time.now + CONFIG.ankleBreakerSlowMoMs;
   }
 
@@ -790,43 +818,237 @@ export class GameScene extends Phaser.Scene {
     this.slowMoUntilReal = 0;
     this.gameClock.setTimeScale(1);
     this.tweens.timeScale = 1;
+    this.anims.globalTimeScale = 1;
   }
 
   private showQuality(message: string): void {
-    this.flashLabel(this.qualityText, message, 122, 112);
+    this.flashLabel(this.qualityText, message, 140, 130, undefined, undefined, resultHoldMs(message));
   }
 
   private showResult(message: string): void {
     this.tipText?.setVisible(false);
-    this.flashLabel(this.resultText, message, 42, 34, () => this.refreshTip(this.run.snapshot()));
+    const pudlo = /PUD/i.test(message);
+    const size = plateSize(message);
+    const cy = pickLabelCenterY(size, this.courtObstacles());
+    this.flashLabel(
+      this.resultText,
+      message,
+      cy,
+      cy - 8,
+      () => this.refreshTip(this.run.snapshot()),
+      pudlo ? tintFor(TEAM.gra.napisPudlo) : tintFor(TEXT_PAIRS.hud.fg),
+      resultHoldMs(message),
+    );
   }
 
   private showSignal(message: string): void {
-    this.flashLabel(this.resultText, message, 42, 34);
+    const size = plateSize(message);
+    const cy = pickLabelCenterY(size, this.courtObstacles());
+    this.flashLabel(this.resultText, message, cy, cy - 8, undefined, undefined, resultHoldMs(message));
+  }
+
+  /** Hide a court plate immediately (e.g. NABRAŁ SIĘ! when the drive starts). */
+  private hideCourtLabel(plate: PixelPlate | undefined): void {
+    if (!plate) return;
+    this.tweens.killTweensOf(plate.root);
+    plate.root.setAlpha(1);
+    plate.setVisible(false);
+  }
+
+  /**
+   * HUD / attacker / defender / ball / OPEN / meter AABBs for court-label
+   * band picking (Etap 6d §6 / 6e clearance: ≥2 px).
+   */
+  private courtObstacles(): Rect[] {
+    const out: Rect[] = [hudObstacleRect(GAME_WIDTH, HUD_BAND_H)];
+    if (!this.actors) return out;
+    const p = this.actors.player;
+    out.push({
+      x: p.x - p.displayWidth / 2,
+      y: p.y - p.displayHeight,
+      w: p.displayWidth,
+      h: p.displayHeight,
+    });
+    if (this.actors.defender.visible) {
+      const d = this.actors.defender;
+      out.push({
+        x: d.x - d.displayWidth / 2,
+        y: d.y - d.displayHeight,
+        w: d.displayWidth,
+        h: d.displayHeight,
+      });
+    }
+    const held = this.actors.heldBallPoint();
+    if (held) {
+      out.push({ x: held.x - 3, y: held.y - 3, w: 6, h: 6 });
+    } else {
+      out.push({
+        x: p.x - 3,
+        y: p.y - 20,
+        w: 6,
+        h: 6,
+      });
+    }
+    if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
+    if (this.meter?.isVisible()) out.push(this.meter.getBounds());
+    return out;
+  }
+
+  /** Hide a lingering result the moment it sits within <2 px of OPEN. */
+  private hideResultIfTooCloseToOpen(): void {
+    const plate = this.resultText;
+    if (!plate?.isVisible() || !this.openMarker?.isVisible()) return;
+    if (rectsTooClose(plate.getBounds(), this.openMarker.getBounds(), LABEL_CLEARANCE_PX)) {
+      this.hideCourtLabel(plate);
+    }
+  }
+
+  /**
+   * If a result plate is still up and now crowds the shot meter, move it to a
+   * free band or hide it. OPEN proximity always hides (see hideResultIfTooCloseToOpen).
+   */
+  private reflowOrHideResultLabel(): void {
+    const plate = this.resultText;
+    if (!plate?.isVisible()) return;
+    this.hideResultIfTooCloseToOpen();
+    if (!plate.isVisible()) return;
+
+    if (!this.meter?.isVisible()) return;
+    const bounds = plate.getBounds();
+    const meter = this.meter.getBounds();
+    if (!rectsTooClose(bounds, meter, LABEL_CLEARANCE_PX)) return;
+
+    const size = { w: bounds.w, h: bounds.h };
+    const cy = pickLabelCenterY(size, this.courtObstacles());
+    const next: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: cy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    if (rectsTooClose(next, meter, LABEL_CLEARANCE_PX) || next.y < LABEL_MIN_TOP) {
+      this.hideCourtLabel(plate);
+      return;
+    }
+    // Re-home on the free band and finish the fade from there.
+    this.tweens.killTweensOf(plate.root);
+    plate.root.setY(cy);
+    plate.root.setAlpha(1);
+    this.tweens.add({
+      targets: plate.root,
+      y: cy - 8,
+      alpha: 0,
+      duration: 280,
+      delay: 500,
+      onComplete: () => {
+        plate.root.setY(cy);
+        plate.setVisible(false);
+      },
+    });
+  }
+
+  /** Shake only the court layer — HUD and buttons stay still. */
+  private shakeCourt(): void {
+    const root = this.arena?.root;
+    if (!root) return;
+    this.tweens.killTweensOf(root);
+    root.setPosition(0, 0);
+    this.tweens.add({
+      targets: root,
+      x: { from: -2, to: 2 },
+      y: { from: 1, to: -1 },
+      duration: 40,
+      yoyo: true,
+      repeat: 3,
+      onComplete: () => root.setPosition(0, 0),
+    });
   }
 
   private flashLabel(
-    label: Phaser.GameObjects.Text | undefined,
+    plate: PixelPlate | undefined,
     message: string,
     startY: number,
     endY: number,
     onDone?: () => void,
+    tint?: number,
+    holdMs = 800,
   ): void {
-    if (!label) return;
-    this.tweens.killTweensOf(label);
-    label.setText(message);
-    label.setY(startY);
-    label.setAlpha(1);
+    if (!plate) return;
+    this.tweens.killTweensOf(plate.root);
+    plate.setText(message);
+    if (tint !== undefined) plate.setTint(tint);
+    plate.setVisible(true);
+    plate.root.setY(startY);
+    plate.root.setAlpha(1);
+    const fade = Math.min(280, holdMs * 0.35);
+    const hold = Math.max(0, holdMs - fade);
     this.tweens.add({
-      targets: label,
+      targets: plate.root,
       y: endY,
       alpha: 0,
-      duration: 700,
+      duration: fade,
+      delay: hold,
       onComplete: () => {
-        label.setY(startY);
+        plate.root.setY(startY);
+        plate.setVisible(false);
         onDone?.();
       },
     });
+  }
+
+  /** Debug: report result / tip / quality overlaps with actors or each other. */
+  private reportLabelOverlaps(snap: RunSnapshot): void {
+    if (!isDebugEnabled() || !this.debugHud) return;
+    const labels: { name: string; plate: PixelPlate }[] = [];
+    if (this.resultText?.isVisible()) labels.push({ name: 'result', plate: this.resultText });
+    if (this.qualityText?.isVisible()) labels.push({ name: 'quality', plate: this.qualityText });
+    if (this.tipText?.isVisible()) labels.push({ name: 'tip', plate: this.tipText });
+    if (labels.length === 0) {
+      this.debugHud.setOverlapNote('');
+      return;
+    }
+
+    const actors: Rect[] = [];
+    if (this.actors) {
+      const p = this.actors.player;
+      actors.push({
+        x: p.x - p.displayWidth / 2,
+        y: p.y - p.displayHeight,
+        w: p.displayWidth,
+        h: p.displayHeight,
+      });
+      if (this.actors.defender.visible) {
+        const d = this.actors.defender;
+        actors.push({
+          x: d.x - d.displayWidth / 2,
+          y: d.y - d.displayHeight,
+          w: d.displayWidth,
+          h: d.displayHeight,
+        });
+      }
+    }
+    // Approximate held / flight ball as a 6×6 at the actor ball or hoop.
+    const ballApprox: Rect = {
+      x: (this.actors?.player.x ?? this.sideX(snap.playerSide)) - 3,
+      y: (this.actors?.player.y ?? COURT.playerFeetY) - 20,
+      w: 6,
+      h: 6,
+    };
+
+    const hits: string[] = [];
+    for (let i = 0; i < labels.length; i += 1) {
+      const a = labels[i]!;
+      const ar = a.plate.getBounds();
+      for (const actor of actors) {
+        if (rectsOverlap(ar, actor)) hits.push(`${a.name}↔actor`);
+      }
+      if (rectsOverlap(ar, ballApprox)) hits.push(`${a.name}↔ball`);
+      for (let j = i + 1; j < labels.length; j += 1) {
+        const b = labels[j]!;
+        if (rectsOverlap(ar, b.plate.getBounds())) hits.push(`${a.name}↔${b.name}`);
+      }
+    }
+    this.debugHud.setOverlapNote(hits.length ? `ov:${hits.join(',')}` : '');
   }
 }
 
