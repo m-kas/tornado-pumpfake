@@ -5,16 +5,22 @@
 
 import { GAME_WIDTH } from '../config';
 import { ATK, ballInHand } from '../gfx/actors';
-import { GLYPH_W } from '../gfx/fontGlyphs';
+import { GLYPH_W, measureTextWidth } from '../gfx/fontGlyphs';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
-/** Solid ball body inside the 6×6 sheet (transparent outer ring). */
-export const BALL_BODY = 4;
+/**
+ * Full 6×6 ball sheet including the 1 px outline (Etap 6e §3).
+ * Counting the sheet (not the 4×4 body centre) lifts the meter by 1 px.
+ */
+export const BALL_SHEET = 6;
 
 /** Shot meter track size (matches ShotMeter). */
 export const METER_W = 56;
 export const METER_H = 6;
+
+/** Max ink width for result line 1 before extras move to line 2 (Etap 6e §4). */
+export const RESULT_LINE1_MAX_PX = 168;
 
 /** Cell width of the 5×11 bitmap font at 1:1. */
 const CELL = GLYPH_W + 1;
@@ -25,7 +31,7 @@ export function rectsOverlap(a: Rect, b: Rect): boolean {
 
 /**
  * Meter centre: `player.y − height − 14`, raised further if needed so the
- * track stays clear of every ATK ball (Etap 6c §1).
+ * track stays clear of every ATK ball (Etap 6c §1 / 6e §3).
  */
 export function meterCenterY(playerY: number, spriteHeight: number): number {
   const byFormula = playerY - spriteHeight - 14;
@@ -53,11 +59,33 @@ export function ballRect(playerX: number, playerY: number, frame: number): Rect 
   const offset = ballInHand(frame);
   if (!offset) return null;
   return {
-    x: playerX + offset.x - BALL_BODY / 2,
-    y: playerY + offset.y - BALL_BODY / 2,
-    w: BALL_BODY,
-    h: BALL_BODY,
+    x: playerX + offset.x - BALL_SHEET / 2,
+    y: playerY + offset.y - BALL_SHEET / 2,
+    w: BALL_SHEET,
+    h: BALL_SHEET,
   };
+}
+
+/**
+ * Score result plate: max 2 lines (Etap 6e §4).
+ * 1) action (“ANKLE BREAKER! SWISH”, “SWISH · BUZZER!”)
+ * 2) points (“+21”); if line 1 would exceed 168 px ink, extras join points
+ *    (“+21 · BUZZER!”).
+ */
+export function formatScoreResult(opts: {
+  kind: string;
+  points: number;
+  ankleBreaker?: boolean;
+  buzzer?: boolean;
+}): string {
+  const action = opts.ankleBreaker ? `ANKLE BREAKER! ${opts.kind}` : opts.kind;
+  const points = `+${opts.points}`;
+  if (!opts.buzzer) return `${action}\n${points}`;
+  const withBuzz = `${action} · BUZZER!`;
+  if (measureTextWidth(withBuzz) > RESULT_LINE1_MAX_PX) {
+    return `${action}\n${points} · BUZZER!`;
+  }
+  return `${withBuzz}\n${points}`;
 }
 
 /** Highest ball top among ATK frames that hold the ball (feet-anchored). */

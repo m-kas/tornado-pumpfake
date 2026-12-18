@@ -343,6 +343,8 @@ export class GameScene extends Phaser.Scene {
           this.actors?.beginShot();
           this.placeMeter(snap.playerSide);
           this.meter?.start(snap.greenWidth);
+          // Meter just appeared — move or hide a lingering result (Etap 6e §2).
+          this.reflowOrHideResultLabel();
           this.game.events.emit(GameEvent.ShotStart, {});
           break;
         }
@@ -443,6 +445,7 @@ export class GameScene extends Phaser.Scene {
         case 'crossover':
           this.actors?.slideTo(ev.side);
           this.placeMeter(ev.side);
+          this.reflowOrHideResultLabel();
           this.game.events.emit(GameEvent.Crossover, ev);
           break;
         case 'method_read':
@@ -779,6 +782,7 @@ export class GameScene extends Phaser.Scene {
   private syncOpenMarker(snap: RunSnapshot): void {
     if (!this.openMarker) return;
     // Meter replaces OPEN while charging (Etap 6c §1).
+    const wasVisible = this.openMarker.isVisible();
     const show =
       snap.defender.active &&
       (snap.phase === 'idle' || snap.phase === 'busy') &&
@@ -787,6 +791,8 @@ export class GameScene extends Phaser.Scene {
     const px = this.actors?.player.x ?? this.sideX(snap.playerSide);
     const py = this.actors?.player.y ?? COURT.playerFeetY;
     this.openMarker.root.setPosition(px, openCenterY(py));
+    // OPEN just appeared — clear a lingering result that covers it (Etap 6e §2).
+    if (show && !wasVisible) this.reflowOrHideResultLabel();
   }
 
   private onBallAtRim(kind: 'swish' | 'rim_in' | 'rim_out' | 'airball' | 'bounce_out'): void {
@@ -846,7 +852,10 @@ export class GameScene extends Phaser.Scene {
     plate.setVisible(false);
   }
 
-  /** Attacker / defender / ball AABBs for court-label band picking (Etap 6d §6). */
+  /**
+   * Attacker / defender / ball / OPEN / meter AABBs for court-label band
+   * picking (Etap 6d §6 / 6e §2).
+   */
   private courtObstacles(): Rect[] {
     const out: Rect[] = [];
     if (!this.actors) return out;
@@ -877,7 +886,58 @@ export class GameScene extends Phaser.Scene {
         h: 6,
       });
     }
+    if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
+    if (this.meter?.isVisible()) out.push(this.meter.getBounds());
     return out;
+  }
+
+  /** OPEN / meter rects only — used when a lingering result must yield. */
+  private openMeterObstacles(): Rect[] {
+    const out: Rect[] = [];
+    if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
+    if (this.meter?.isVisible()) out.push(this.meter.getBounds());
+    return out;
+  }
+
+  /**
+   * If a result plate is still up and now hits OPEN or the shot meter, move it
+   * to a free band or hide it (Etap 6e §2).
+   */
+  private reflowOrHideResultLabel(): void {
+    const plate = this.resultText;
+    if (!plate?.isVisible()) return;
+    const blockers = this.openMeterObstacles();
+    if (blockers.length === 0) return;
+    const bounds = plate.getBounds();
+    if (!blockers.some((b) => rectsOverlap(bounds, b))) return;
+
+    const size = { w: bounds.w, h: bounds.h };
+    const cy = pickLabelCenterY(size, this.courtObstacles());
+    const next: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: cy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    if (blockers.some((b) => rectsOverlap(next, b))) {
+      this.hideCourtLabel(plate);
+      return;
+    }
+    // Re-home on the free band and finish the fade from there.
+    this.tweens.killTweensOf(plate.root);
+    plate.root.setY(cy);
+    plate.root.setAlpha(1);
+    this.tweens.add({
+      targets: plate.root,
+      y: cy - 8,
+      alpha: 0,
+      duration: 280,
+      delay: 500,
+      onComplete: () => {
+        plate.root.setY(cy);
+        plate.setVisible(false);
+      },
+    });
   }
 
   /** Shake only the court layer — HUD and buttons stay still. */

@@ -323,11 +323,26 @@ export class CourtActors {
     };
   }
 
-  /** Contact bounce on offense foul — both bodies nudge 2 px apart (Etap 6c §9). */
+  /**
+   * Offense foul: plant the attacker (land frame, feet + shadow on the floor)
+   * within the contact beat, then nudge both bodies 2 px apart (Etap 6c §9 /
+   * Etap 6e §1 — same hold-through-restart as after a lay-up).
+   */
   foulContactBounce(defenderSide: Side): void {
     const away = defenderSide === 'left' ? 1 : -1;
     this.scene.tweens.killTweensOf(this.player);
     this.scene.tweens.killTweensOf(this.defender);
+    this.driveKind = null;
+    this.pose = 'land';
+    this.shotLandUntil = Number.POSITIVE_INFINITY;
+    this.wasInFlight = false;
+    this.holdShotBall = false;
+    this.showBall = false;
+    this.player.setY(this.playerGroundY);
+    this.setPlayerFrame(ATK.land);
+    this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
+    // Bounce finishes in 80 ms (< 150 ms land window).
     this.scene.tweens.add({
       targets: this.player,
       x: this.player.x + away * 2,

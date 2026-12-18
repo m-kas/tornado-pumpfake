@@ -48,6 +48,7 @@ import {
   setLevelReached,
   type RunStats,
 } from './runStats';
+import { formatScoreResult } from './labelLayout';
 import { computeScore, isBuzzerBeater, shouldRestoreLife } from './scoring';
 import {
   meterFromTimestamps,
@@ -523,11 +524,15 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: false,
         defenderId: id,
       });
-      const head = result.ankleBreaker
-        ? `ANKLE BREAKER!\n${KIND_LABEL[result.kind]}`
-        : KIND_LABEL[result.kind];
-      const buzz = isBuzzerBeater(clockAtRelease) ? '\nBUZZER!' : '';
-      push({ type: 'result', text: `${head}${buzz}\n+${gained}` });
+      push({
+        type: 'result',
+        text: formatScoreResult({
+          kind: KIND_LABEL[result.kind],
+          points: gained,
+          ankleBreaker: result.ankleBreaker,
+          buzzer: isBuzzerBeater(clockAtRelease),
+        }),
+      });
       if (leveled) {
         assignOpponent();
         pendingLevelBanner = true;
@@ -594,8 +599,15 @@ export function createRun(opts: CreateRunOptions): Run {
         defenderId: id,
       });
       const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
-      const label = layup.ankleBreaker ? `ANKLE BREAKER!\nLAYUP +${gained}` : `${head}\n+${gained}`;
-      push({ type: 'result', text: label });
+      push({
+        type: 'result',
+        text: formatScoreResult({
+          kind: head,
+          points: gained,
+          ankleBreaker: layup.ankleBreaker,
+          buzzer: isBuzzerBeater(pending.clockAtStart),
+        }),
+      });
       if (leveled) {
         assignOpponent();
         pendingLevelBanner = true;
