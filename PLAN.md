@@ -712,7 +712,7 @@ ETAP 7: dźwięk i reakcje. Bez plików audio: efekty generuje ZzFX (dodaj paczk
 3. Miks: jedna głośność główna, kozioł najcichszy, najwyżej 6 dźwięków naraz, ten sam dźwięk nie częściej niż co 60 ms. W zwolnionym tempie (ANKLE BREAKER) dźwięki grają niżej (wysokość ×0,7). W restarcie, w banerze i po końcu gry kozioł milknie.
 4. Wszystkie dźwięki generuj raz, zaraz po odblokowaniu dźwięku, a potem odtwarzaj gotowe bufory.
 5. AudioContext startuje przy pierwszym dotknięciu (pointerup) na ekranie MENU. Gdy przeglądarka wstrzyma dźwięk (aplikacja w tle, połączenie telefoniczne), wznów go przy następnym dotknięciu. Gdy karta jest ukryta, nie kolejkuj dźwięków.
-6. Wyciszenie: ikona głośnika w prawym górnym rogu menu, wyboru zawodnika i ekranu końca gry oraz klawisz M. Na ekranie gry nie ma na nią miejsca; od etapu 8 dochodzi pauza. Stan w tpf.v1.dzwiek przez moduł storage, domyślnie dźwięk włączony. Jeden przełącznik wycisza dźwięk i wibracje.
+6. Wyciszenie: ikona głośnika w prawym górnym rogu menu, wyboru zawodnika i ekranu końca gry oraz klawisz M. Na ekranie gry nie ma na nią miejsca; od etapu 8c dochodzi pauza. Stan w tpf.v1.dzwiek przez moduł storage, domyślnie dźwięk włączony. Jeden przełącznik wycisza dźwięk i wibracje.
 7. Wibracje (navigator.vibrate, tylko gdy przeglądarka je obsługuje; Safari na iPhonie nie obsługuje): 15 ms przy koszu, 30 ms przy bloku i utracie życia.
 8. Plansza dźwięków: adres z ?sfx otwiera ekran z listą wszystkich dźwięków i przyciskiem „graj” przy każdym, do strojenia na ucho. Parametry można wkleić z projektanta ZzFX.
 9. Reakcje na ekranie: licznik PKT nabija nową wartość w ok. 300 ms, seria pulsuje przy x2 i x3, trybuny podskakują przez ok. 1 s po SWISH, ANKLE BREAKER i rekordzie (szybsza animacja 2 klatek trybun). Przy systemowym ustawieniu „ogranicz ruch” (prefers-reduced-motion) bez trzęsienia boiska i pulsowania.
@@ -750,7 +750,7 @@ ETAP 7b: muzyka w tle. Bez plików audio: pętla składana z jednorazowych dźwi
    - trzaski winylu: ok. 7 krótkich trzasków na sekundę, amplituda 1,5–4,5%, z osobnego generatora losowości (nie tego z gry)
 4. Miks: pętla znormalizowana, w grze muzyka ok. 30–40% głośności efektów. Głośnik telefonu nie odda basu poniżej ok. 150 Hz: dodaj trochę średnich (np. stopa startuje ze 150 Hz, mocniejszy klik) i porównaj na telefonie i na słuchawkach.
 5. Generowanie: bufor pętli renderuj raz, po odblokowaniu dźwięku, w kawałkach (np. jeden takt na klatkę) albo w Web Workerze, żeby nic się nie przycięło. Odtwarzanie: jedno AudioBufferSourceNode z loop = true przez osobny węzeł głośności muzyki.
-6. Kiedy gra: start w menu po pierwszym dotknięciu, potem bez przerwy przez wybór zawodnika, grę i koniec gry, bez restartu przy zmianie sceny. W banerze poziomu i w pauzie (etap 8) ściszona do ok. 50%. Na planszy ?sfx cicho. Ukryta karta: muzyka stoi i wraca po powrocie, bez drugiej kopii.
+6. Kiedy gra: start w menu po pierwszym dotknięciu, potem bez przerwy przez wybór zawodnika, grę i koniec gry, bez restartu przy zmianie sceny. W banerze poziomu i w pauzie (etap 8c) ściszona do ok. 50%. Na planszy ?sfx cicho. Ukryta karta: muzyka stoi i wraca po powrocie, bez drugiej kopii.
 7. Przełączniki: ikona nuty obok ikony głośnika (menu, wybór zawodnika, koniec gry) i klawisz N. Nuta wycisza tylko muzykę, głośnik wycisza wszystko. Stan nuty w tpf.v1.muzyka przez moduł storage, domyślnie muzyka włączona.
 8. Opcjonalnie: od poziomu 5 gęstszy hi-hat (wszystkie 16-tki, nieakcentowane 40%). Druga wersja pętli generowana z góry i przełączana na granicy taktu, bez przerwy.
 9. Testy: dane wzoru mają 8 taktów po 16 kroków; długość bufora odpowiada 8 taktom przy 90 BPM; muzyka nie startuje przed odblokowaniem dźwięku; stan nuty zapisuje moduł storage; żaden plik w src/logic nie importuje z src/audio.
@@ -829,23 +829,94 @@ Gotowe, gdy:
 - [ ] Napis Money Ball i napisy wyników nie dotykają plakietki ani innych napisów (co najmniej 2 px).
 - [ ] Oba dźwięki są na tablicy ?sfx.
 
-### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
+### Etap 8 · Ekran tytułowy z pokazem gry (ok. 60 min)
+
+Cel: menu przyciąga jak automat w salonie gier. Za logo toczy się prawdziwa akcja, logo żyje, GRAJ pulsuje w rytm muzyki, a bandy świecą jak tablica LED. Etap 8b przerabia wybór zawodnika, a samouczek, udostępnianie i pauza przechodzą do etapu 8c.
+
+```text
+ETAP 8: ekran tytułowy z pokazem gry. Zasady z „Fundamenty od etapu 6” obowiązują dalej: tylko całkowite pozycje i całkowita skala, kolory z TEAM.paleta, odstępy co najmniej 2 px, przy postaciach tylko numer, imię i inicjał. Balans i logika zwykłej gry bez zmian.
+1. Pokaz gry w tle, jak automat w salonie gier. Za logo toczy się prawdziwa gra: to samo boisko, postacie, lot piłki, drgająca siatka i trybuny co w grze.
+   - Grają dwaj losowi zawodnicy z ROSTER, na poziomie 4–6 (obrońca, crossovery, ANKLE BREAKER, SWISH, bloki, wychylanie).
+   - Decyzje podejmuje drzewo decyzji dobrego bota z balanceSim. Wydziel je do wspólnej funkcji, z której korzystają i symulacja, i pokaz. Przed każdą akcją pauza 300–600 ms, żeby dało się śledzić grę.
+   - Pokaz nie kończy się: bez utraty żyć, banerów poziomów, zegara akcji i Money Balla. Bez HUD, przycisków akcji, napisów na boisku i trzęsienia ekranu. Boisko przyciemnione do ok. 45% jasności, żeby logo i GRAJ były czytelne.
+   - Słychać tylko muzykę: bez dźwięków efektów i wibracji. Pokaz nie zapisuje rekordów ani statystyk.
+   - Najprościej: GameScene w trybie pokazu (opcja sceny). Wejście daje bot, a HUD, przyciski, napisy, dźwięki efektów, wibracje i zapis wyłącza jedno miejsce w kodzie, bez rozsianych if-ów.
+   - Pokaz startuje po wejściu do menu z nowym losowym ziarnem i znika bez śladu po wyjściu (scena zamknięta, nasłuchiwacze i timery usunięte). Ukryta karta = pauza pokazu.
+   - Jeśli przez 2 s gra działa poniżej 45 klatek na sekundę, pokaz zatrzymuje się w miejscu (stop-klatka), a reszta menu działa dalej.
+2. Żywe logo. U góry logo drużyny 64 × 64 px, pod nim napis TORNADO PUMPFAKE w pixel arcie.
+   - Wejście: przy pierwszym wejściu do menu po uruchomieniu gry litery napisu spadają z góry po kolei co 50 ms i odbijają się raz (cała sekwencja najwyżej 1,2 s). Przy powrocie do menu z gry napis stoi od razu.
+   - Błysk: co ok. 5 s po napisie przejeżdża ukośny jasny pasek (3 px), widoczny tylko na literach.
+   - Smugi wiatru: 3–4 krótkie pikselowe łuki (biały i czerwony z palety, ok. 60% krycia) krążą po elipsie wokół logo, jeden obieg ok. 1,5 s, jak tornado. Nie zasłaniają środka logo.
+   - Logo jest osobnym polem dotyku i jego dotknięcie nie uruchamia gry (etap 9 odblokowuje trenera 5 dotknięciami logo).
+3. GRAJ w rytm muzyki. Pod napisem duży przycisk GRAJ, pod nim rekord urządzenia: „REKORD: #7 LEON K. · 87 PKT”, a bez zapisanych gier „ZAGRAJ PIERWSZY MECZ”.
+   - Przycisk pulsuje na każde uderzenie (90 BPM): rozjaśnienie ramki i 1 px w górę na ok. 120 ms, bez skalowania, bo skalowanie psuje piksele.
+   - Gdy muzyka gra, faza pulsu pochodzi z pozycji pętli muzyki (eksport z music.ts), więc puls trafia w stopę i werbel. Bez muzyki (wyciszona albo dźwięk jeszcze nie odblokowany) ten sam rytm idzie z własnego zegara.
+   - Pierwsze dotknięcie w dowolnym miejscu odblokowuje dźwięk i włącza muzykę, ale nie wychodzi z menu. GRAJ albo Enter i spacja przechodzą do wyboru zawodnika.
+   - Pod GRAJ zostaw miejsce na dwa mniejsze przyciski: JAK GRAĆ (etap 8c) i TRENER (etap 9).
+4. Tablica LED na bandach. Czerwone bandy za linią końcową (y 30–40) wyglądają jak tablica świetlna: napis z kropek w osobnej czcionce 3 × 5 z polskimi literami (kropka = 1 px, jasny kolor z palety na ciemnoczerwonym tle) przesuwa się w lewo o ok. 20 px/s, co 1 px.
+   - W menu, w pokazie: „TORNADO RZESZÓW · REKORD: #7 LEON K. 87 PKT · NAJWYŻSZY POZIOM: 9 · ROZEGRANE MECZE: 42”, z danych z zapisu. Bez zapisanych gier: sama nazwa drużyny.
+   - W grze: „TORNADO RZESZÓW · BRONI #87 PETRO K.” z aktualnym obrońcą. Po SWISH, ANKLE BREAKER!, starcie Money Balla („MONEY BALL X2”) i REKORD POBITY! to słowo stoi na środku tablicy przez 1,5 s, potem przewijanie wraca.
+   - Tablica kosza stoi przed tablicą LED, więc napis przesuwa się za nią. Tablica LED jest tłem: ciemniejsza od napisów na boisku i nie miga częściej niż 3 razy na sekundę.
+   - Rysowanie: RenderTexture przerysowana tylko po przesunięciu o 1 px, bez nowych obiektów co klatkę.
+5. Ograniczony ruch i bezpieczeństwo: przy prefers-reduced-motion litery stoją od razu, bez błysku i smug, a GRAJ pulsuje samym kolorem. Pokaz gra dalej, ale bez błysków. Żaden błysk na całym ekranie nie powtarza się częściej niż 3 razy na sekundę.
+6. Testy: pokaz nie zapisuje rekordów ani statystyk i nie wysyła zdarzeń do dźwięków efektów; bot pokazu przy tym samym ziarnie gra tak samo; 10 wejść i wyjść z menu nie zwiększa liczby nasłuchiwaczy ani timerów; faza pulsu jako czysta funkcja z pozycji muzyki i tempa; tekst tablicy LED składa czysta funkcja z zapisu, a każdy znak tego tekstu ma glif w czcionce 3 × 5.
+```
+
+Gotowe, gdy:
+
+- [ ] Za logo toczy się prawdziwa gra (crossovery, ANKLE BREAKER, SWISH, bloki), bez napisów i dźwięków efektów, a rekordy się nie zmieniają.
+- [ ] Litery wpadają przy pierwszym wejściu, po napisie przejeżdża błysk, a wokół logo krążą smugi wiatru.
+- [ ] GRAJ pulsuje dokładnie w rytm muzyki.
+- [ ] Bandy pokazują przewijany napis: w menu z rekordem, w grze z obrońcą, a tablica kosza stoi przed nim.
+- [ ] Menu działa płynnie na telefonie Marcina, a po wyjściu z menu pokaz znika bez śladu.
+
+### Etap 8b · Wybór zawodnika jak w grach arcade (ok. 60 min)
+
+Cel: wybór zawodnika wygląda jak ekran wyboru w bijatykach i NBA Jam: duży zawodnik na scenie, losowanie jak w automacie i ekran VS z prawdziwym pierwszym rywalem.
+
+```text
+ETAP 8b: wybór zawodnika jak w grach arcade. Zastępuje dawny punkt „dopracuj ekran wyboru zawodnika”. Zasady z „Fundamenty od etapu 6” obowiązują dalej: tylko całkowite pozycje i całkowita skala, kolory z TEAM.paleta, odstępy co najmniej 2 px, przy postaciach tylko numer, imię i inicjał. Balans bez zmian.
+1. Układ ekranu 180 × 320 px, bez przewijania: u góry WYBIERZ ZAWODNIKA i ikony dźwięku, pod nimi scena zawodnika (ok. 110 px wysokości), niżej siatka kafelków z numerami (14 zawodników, np. 5 kolumn × 3 rzędy, kafelek co najmniej 32 × 22 px), na dole LOSUJ i GRAJ jak dziś.
+2. Scena zawodnika: zaznaczony zawodnik w pełnej postaci w skali ×2, z cieniem, na kawałku parkietu w świetle reflektora (jaśniejszy owal). Kozłuje w pętli na istniejących klatkach kozłowania.
+   - Tabliczka: numer i nazwa dużą czcionką („#7 LEON K.”), pod nią z zapisu „REKORD 87 PKT · POZ 6 · MECZE 12”, a bez gier „JESZCZE NIE GRAŁ”.
+   - Zmiana zawodnika: stary wyjeżdża, nowy wjeżdża z boku, zgodnie z kierunkiem ruchu kursora, w ok. 160 ms (pozycje zaokrąglone do pikseli), z cichym klikiem.
+3. Kafelki: na kafelku numer (i mały portret, jeśli się zmieści). Zaznaczony kafelek ma ramkę, która zmienia kolor między czerwienią a bielą w rytm muzyki, jak GRAJ w menu. Ostatni wybór zostaje zapamiętany jak dziś. Klawiatura: strzałki przesuwają kursor, Enter to GRAJ.
+4. LOSUJ jak jednoręki bandyta. Wynik losuje się od razu osobnym generatorem kosmetycznym (nie planRng ani actionRng). Podświetlenie skacze po kafelkach w przypadkowej kolejności, bez tego samego kafelka dwa razy pod rząd, coraz wolniej: od 50 ms do ok. 300 ms między skokami, razem ok. 1,8 s, każdy skok z cichym tyknięciem. Na końcu staje na wylosowanym, kafelek krótko błyska, a scena pokazuje zawodnika. Dotknięcie w trakcie kończy losowanie od razu.
+5. Potwierdzenie po GRAJ: zawodnik na scenie robi pump fake (unosi piłkę jak do rzutu i opuszcza, ok. 600 ms, na istniejących klatkach zwodu i rzutu). Scena błyska raz na biało (60 ms), tabliczka pokazuje „#7 LEON K.!” i słychać ciszej okrzyk trybun (ankleCrowd). Potem ekran VS.
+6. Ekran VS, ok. 2,2 s, dotknięcie po 0,5 s pomija resztę.
+   - Tło przecięte ukośnie na dwie połowy w barwach strojów: atak w czerni z czerwonymi paskami, obrona w bieli z czerwonymi paskami.
+   - Twój zawodnik w skali ×2 wjeżdża z lewej, pierwszy obrońca z prawej, pod nimi numery i nazwy.
+   - „VS” spada na środek z trzęsieniem ekranu (2 px, 150 ms), jednym błyskiem i dźwiękiem bloku.
+   - Pod obrońcą mały podpis „PIERWSZY OBROŃCA”, a jeśli zapis rywalizacji ma dane, bilans: „TWOJE PKT NA NIM: 42 · BLOKI: 3”.
+   - Etap 9 pokaże na tym ekranie trenera, więc zrób go tak, żeby rywalem mogła być dowolna postać.
+7. Pierwszy obrońca z ekranu VS to ten sam, który wychodzi na poziomie 2. Ziarno gry losuje się przed ekranem VS (albo pochodzi z ?seed= lub ?kod=) i przechodzi do sceny gry, a GameScene nie losuje go drugi raz.
+8. Ograniczony ruch: przy prefers-reduced-motion zawodnicy stoją od razu, bez wjazdów, trzęsienia i błysków, LOSUJ wybiera od razu, a ramka nie zmienia koloru. Każdą animację na tym ekranie można przerwać dotknięciem.
+9. Testy: LOSUJ kończy na wylosowanym zawodniku i nie zużywa planRng; obrońca z ekranu VS jest obrońcą poziomu 2 w grze przy tym samym ziarnie, także dla ?seed=; układ ekranu mieści się w 180 × 320 px z odstępami co najmniej 2 px (test układu jak dla HUD).
+```
+
+Gotowe, gdy:
+
+- [ ] Duży zawodnik kozłuje na scenie, a przy zmianie nowy wjeżdża z boku razem z rekordem i najlepszym poziomem.
+- [ ] LOSUJ zwalnia jak automat i staje na wylosowanym zawodniku.
+- [ ] Po GRAJ zawodnik robi pump fake, potem pojawia się ekran VS z tym obrońcą, który naprawdę wychodzi na poziomie 2.
+- [ ] Ekran VS da się pominąć dotknięciem, a cały ekran wyboru mieści się bez przewijania i bez nakładania się.
+
+### Etap 8c · Samouczek, udostępnianie i pauza (ok. 30 min)
 
 Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny.
 
 ```text
-ETAP 8: menu, samouczek i udostępnianie.
-1. Ekran tytułowy: logo drużyny z etapu 5 i napis „TORNADO PUMPFAKE” w pixel arcie, przycisk GRAJ prowadzący do wyboru zawodnika i rekord urządzenia.
-2. Dopracuj ekran wyboru zawodnika z etapu 4: podświetlona zaznaczona karta, większy portret wybranego zawodnika i krótka prezentacja (portret, numer, nazwa) przed startem gry.
-3. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem jest dostępny z menu. Plansze samouczka korzystają z fazy baneru: zegar stoi, a zamyka je tapnięcie, tak jak baner poziomu.
-4. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
-5. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD. Pauza zatrzymuje grę tak jak baner (zegar akcji stoi, obrońca się nie rusza), a gra rusza dalej po tapnięciu.
+ETAP 8c: samouczek, udostępnianie i pauza.
+1. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem otwiera go przycisk JAK GRAĆ pod GRAJ w menu (miejsce zostawił etap 8). Plansze samouczka korzystają z fazy baneru: zegar stoi, a zamyka je tapnięcie, tak jak baner poziomu.
+2. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
+3. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD. Pauza zatrzymuje grę tak jak baner (zegar akcji stoi, obrońca się nie rusza), a gra rusza dalej po tapnięciu.
 ```
 
 Gotowe, gdy:
 
 - [ ] Osoba, która nie słyszała o grze, po samouczku gra bez dopytywania.
 - [ ] UDOSTĘPNIJ otwiera systemowe menu na telefonie, a na komputerze kopiuje tekst.
+- [ ] Po schowaniu karty gra stoi i rusza dalej po tapnięciu.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 

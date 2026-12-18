@@ -9,6 +9,7 @@ import {
   buildMusicPatternHits,
   computeMusicTargetGain,
   musicLoopDurationSec,
+  musicLoopPositionSec,
   musicLoopSampleCount,
   renderMusicLoopMix,
 } from './music';
@@ -53,6 +54,10 @@ describe('music pattern', () => {
 
   it('does not treat music as unlocked before AudioContext unlock', () => {
     expect(isAudioUnlocked()).toBe(false);
+  });
+
+  it('exposes a null loop playhead when music is not playing', () => {
+    expect(musicLoopPositionSec()).toBeNull();
   });
 
   it('returns 0 bed gain when the document is hidden', () => {

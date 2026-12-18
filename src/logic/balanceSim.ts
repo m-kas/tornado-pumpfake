@@ -2,9 +2,25 @@
  * Balance simulation driven by the same possession/run engine as GameScene.
  */
 
-import { CONFIG, levelConfig, type DefenderProfile } from '../config';
-import { isOpen, type DefenderSnapshot } from './defender';
+import { levelConfig } from '../config';
+import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
+import {
+  GOOD_REACT_MAX_MS,
+  GOOD_REACT_MIN_MS,
+  GOOD_SKILL,
+  GOOD_ZONE_MIX,
+  MEDIUM_GREEN_JITTER_MS,
+  MEDIUM_REACT_MAX_MS,
+  MEDIUM_REACT_MIN_MS,
+  MEDIUM_SKILL,
+  goodBotPossession,
+  goodBotShootContested,
+  holdMsNearGreenCenter,
+  setActiveTreeSkill,
+  type OpeningKind,
+  type ZoneMix as GoodBotZoneMix,
+} from './goodBot';
 import { DEFAULT_MODE, type GameMode } from './modes';
 import {
   createRun,
@@ -13,9 +29,19 @@ import {
   type Run,
   type RunEvent,
 } from './possession';
-import type { Side } from './possessionLog';
 import type { Rng } from './rng';
 import type { MeterZone } from './shot';
+
+export type ZoneMix = GoodBotZoneMix;
+export {
+  GOOD_REACT_MAX_MS,
+  GOOD_REACT_MIN_MS,
+  GOOD_ZONE_MIX,
+  MEDIUM_GREEN_JITTER_MS,
+  MEDIUM_REACT_MAX_MS,
+  MEDIUM_REACT_MIN_MS,
+  holdMsNearGreenCenter,
+};
 
 function possessionMode(level: number): GameMode {
   return {
@@ -38,8 +64,6 @@ export type StrategyName =
   | 'fake_cross_shot'
   | 'random';
 
-export type ZoneMix = { green: number; yellow: number; red: number };
-
 export type BotTimings = {
   /** Think time before the first action of a possession. */
   firstDecisionMinMs: number;
@@ -51,7 +75,6 @@ export type BotTimings = {
 
 const STRATEGY_ZONE_MIX: ZoneMix = { green: 0.6, yellow: 0.3, red: 0.1 };
 const AVG_ZONE_MIX: ZoneMix = { green: 0.4, yellow: 0.4, red: 0.2 };
-const GOOD_ZONE_MIX: ZoneMix = { green: 0.8, yellow: 0.15, red: 0.05 };
 
 /** Strategy-battery links stay short so the table measures the play, not think time. */
 const STRATEGY_LINK_MIN_MS = 40;
@@ -66,18 +89,8 @@ export const AVG_BOT_TIMINGS: BotTimings = {
   comboLinkMaxMs: 350,
 };
 
-/** Good bot reacts to defender state in this window (not a scripted favorite). */
-export const GOOD_REACT_MIN_MS = 150;
-export const GOOD_REACT_MAX_MS = 250;
-/** Medium bot: same decisions as good, slower react. */
-export const MEDIUM_REACT_MIN_MS = 400;
-export const MEDIUM_REACT_MAX_MS = 650;
-/** Release jitter around the green-band centre (ms). */
-export const MEDIUM_GREEN_JITTER_MS = 35;
 /** Blunder before thinking: contested heave or drive into a set defender. */
 export const MEDIUM_BLUNDER_CHANCE = 0.15;
-/** Shoot only when OPEN will last at least this long after the react. */
-const GOOD_OPEN_SHOT_MS = 450;
 
 const AVG_FAVORITES: StrategyName[] = [
   'immediate_shot',
@@ -88,9 +101,6 @@ const AVG_FAVORITES: StrategyName[] = [
 ];
 
 const STEP_MS = 16;
-
-type OpeningKind = 'fake' | 'crossover';
-type FinishKind = 'shoot' | 'drive';
 
 function pickZone(rng: Rng, mix: ZoneMix): MeterZone {
   const r = rng.next();
@@ -105,57 +115,6 @@ function firstDecisionDelay(rng: Rng, timings: BotTimings): number {
 
 function comboLinkDelay(rng: Rng, timings: BotTimings): number {
   return rng.int(timings.comboLinkMinMs, timings.comboLinkMaxMs);
-}
-
-type TreeSkill = {
-  reactMin: number;
-  reactMax: number;
-  /** Release near green centre (±jitter) instead of the zone mix. */
-  greenCentreHold: boolean;
-};
-
-const GOOD_SKILL: TreeSkill = {
-  reactMin: GOOD_REACT_MIN_MS,
-  reactMax: GOOD_REACT_MAX_MS,
-  greenCentreHold: false,
-};
-
-const MEDIUM_SKILL: TreeSkill = {
-  reactMin: MEDIUM_REACT_MIN_MS,
-  reactMax: MEDIUM_REACT_MAX_MS,
-  greenCentreHold: true,
-};
-
-/** Active skill for the decision-tree bots (good / medium). */
-let activeSkill: TreeSkill = GOOD_SKILL;
-
-function reactDelay(rng: Rng): number {
-  return rng.int(activeSkill.reactMin, activeSkill.reactMax);
-}
-
-/** Standard normal via Box–Muller (uses two rng draws). */
-function sampleNormal(rng: Rng): number {
-  const u1 = Math.max(Number.EPSILON, rng.next());
-  const u2 = rng.next();
-  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-}
-
-/** Hold targeting green centre with normal σ=jitterMs — make rate tracks greenWidth. */
-export function holdMsNearGreenCenter(
-  greenWidth: number,
-  rng: Rng,
-  jitterMs = MEDIUM_GREEN_JITTER_MS,
-  meterMs = CONFIG.shotMeterMs,
-): number {
-  const mid = CONFIG.shotZones.greenStart + greenWidth / 2;
-  const midMs = mid * meterMs;
-  const jitter = sampleNormal(rng) * jitterMs;
-  return Math.max(STEP_MS, Math.round(midMs + jitter));
-}
-
-function treeHoldMs(rng: Rng, greenWidth: number, zoneMix: ZoneMix): number {
-  if (activeSkill.greenCentreHold) return holdMsNearGreenCenter(greenWidth, rng);
-  return holdMsForZone(pickZone(rng, zoneMix), greenWidth, rng);
 }
 
 export type PossessionOutcome = {
@@ -512,267 +471,12 @@ export function botDescription(bot: RoundBot): string {
   ].join('\n');
 }
 
-function openRemainingMs(def: DefenderSnapshot, playerSide: Side, now: number): number {
-  if (!isOpen(def, playerSide)) return 0;
-  if (!def.active) return Number.POSITIVE_INFINITY;
-  if (def.state === 'GOTOWY') return Number.POSITIVE_INFINITY;
-  if (!Number.isFinite(def.stateEndsAt)) return Number.POSITIVE_INFINITY;
-  return Math.max(0, def.stateEndsAt - now);
-}
-
-function defenderNotMovedYet(def: DefenderSnapshot, now: number): boolean {
-  return def.active && def.state === 'PRZESUWA_SIE' && now < def.slideStartsAt;
-}
-
-function pickOpening(
-  scoredOpenings: OpeningKind[],
-  rng: Rng,
-  profile: DefenderProfile | null,
-): OpeningKind {
-  if (
-    scoredOpenings.length >= 2 &&
-    scoredOpenings[scoredOpenings.length - 1] === scoredOpenings[scoredOpenings.length - 2]
-  ) {
-    return scoredOpenings[scoredOpenings.length - 1] === 'fake' ? 'crossover' : 'fake';
-  }
-  // Fast defenders (reaction ≤ crossover anim): prefer fake to create an ankle/open look.
-  if (profile && profile.reactionMs <= CONFIG.crossoverAnimMs + 20) {
-    return rng.chance(0.7) ? 'fake' : 'crossover';
-  }
-  // Prefer crossover unless the last two makes already used it.
-  return rng.chance(0.75) ? 'crossover' : 'fake';
-}
-
-function shootNow(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  onEvent: ((e: RunEvent) => void) | undefined,
-  opts: { allowContested: boolean; holdMs?: number },
-): { t: number; done: boolean } {
-  const snap = run.snapshot();
-  const open = isOpen(snap.defender, snap.playerSide);
-  // Default: never shoot a contested GOTOWY defender.
-  if (!open && !opts.allowContested) {
-    return { t, done: true };
-  }
-  const openLeft = openRemainingMs(snap.defender, snap.playerSide, t);
-  let hold = opts.holdMs ?? treeHoldMs(rng, snap.greenWidth, zoneMix);
-  // Release while still OPEN so the shot is not contested mid-meter.
-  if (open && Number.isFinite(openLeft) && hold >= openLeft) {
-    if (defenderNotMovedYet(snap.defender, t)) {
-      for (const e of run.input('drive', t)) onEvent?.(e);
-      return { t, done: true };
-    }
-    hold = Math.max(STEP_MS, openLeft - STEP_MS);
-    if (hold >= openLeft) return { t, done: true };
-  }
-  for (const e of run.input('shootStart', t)) onEvent?.(e);
-  const releaseAt = t + hold;
-  t = pump(run, t, releaseAt, onEvent);
-  for (const e of run.input('shootRelease', releaseAt)) onEvent?.(e);
-  return { t, done: true };
-}
-
-function shootOpen(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  onEvent?: (e: RunEvent) => void,
-): { t: number; done: boolean } {
-  return shootNow(run, rng, zoneMix, t, onEvent, { allowContested: false });
-}
-
-function shootContested(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  onEvent?: (e: RunEvent) => void,
-): { t: number; done: boolean } {
-  return shootNow(run, rng, zoneMix, t, onEvent, { allowContested: true });
-}
-
-function driveNow(
-  run: Run,
-  t: number,
-  onEvent?: (e: RunEvent) => void,
-): { t: number; done: boolean } {
-  for (const e of run.input('drive', t)) onEvent?.(e);
-  return { t, done: true };
-}
-
-/**
- * After a crossover anim: decide finish from defender state (150–250 ms react,
- * clipped so free-drive / long-OPEN windows are not wasted).
- * Never double-crossovers; never shoots a standing GOTOWY contest unless recovering.
- */
-function finishAfterCrossover(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  onEvent?: (e: RunEvent) => void,
-): { t: number; finish: FinishKind } {
-  const snap0 = run.snapshot();
-  const def0 = snap0.defender;
-  const think = reactDelay(rng);
-
-  if (def0.state === 'WYCHYLONY' || def0.state === 'ZACHWIANY' || def0.state === 'W_POWIETRZU') {
-    t = pump(run, t, t + think, onEvent);
-    driveNow(run, t, onEvent);
-    return { t, finish: 'drive' };
-  }
-
-  const openLeft = openRemainingMs(def0, snap0.playerSide, t);
-  const notMoved = defenderNotMovedYet(def0, t);
-
-  // OPEN ≥450 ms → shot.
-  if (openLeft >= GOOD_OPEN_SHOT_MS && isOpen(def0, snap0.playerSide)) {
-    t = pump(run, t, t + Math.min(think, Math.max(0, openLeft - 360)), onEvent);
-    const shot = shootOpen(run, rng, zoneMix, t, onEvent);
-    return { t: shot.t, finish: 'shoot' };
-  }
-
-  // Not sliding yet → free drive.
-  if (notMoved) {
-    const freeLeft = Math.max(0, def0.slideStartsAt - t);
-    t = pump(run, t, t + Math.min(think, Math.max(0, freeLeft - STEP_MS)), onEvent);
-    driveNow(run, t, onEvent);
-    return { t, finish: 'drive' };
-  }
-
-  // Still OPEN while sliding → drive (may be contested).
-  if (isOpen(def0, snap0.playerSide)) {
-    t = pump(run, t, t + Math.min(think, 80), onEvent);
-    driveNow(run, t, onEvent);
-    return { t, finish: 'drive' };
-  }
-
-  // Closed: fake once, then finish; contested shot beats CZAS!
-  t = pump(run, t, t + think, onEvent);
-  for (const e of run.input('fake', t)) onEvent?.(e);
-  t = waitUntilIdle(run, t, onEvent);
-  t = pump(run, t, t + reactDelay(rng), onEvent);
-  const after = run.snapshot();
-  if (
-    after.defender.state === 'W_POWIETRZU' ||
-    after.defender.state === 'WYCHYLONY' ||
-    after.defender.state === 'ZACHWIANY'
-  ) {
-    driveNow(run, t, onEvent);
-    return { t, finish: 'drive' };
-  }
-  if (isOpen(after.defender, after.playerSide)) {
-    const shot = shootOpen(run, rng, zoneMix, t, onEvent);
-    return { t: shot.t, finish: 'shoot' };
-  }
-  const shot = shootContested(run, rng, zoneMix, t, onEvent);
-  return { t: shot.t, finish: 'shoot' };
-}
-
-/**
- * Start a crossover and finish it. When reaction is shorter than the crossover
- * anim, queue drive in the input-buffer window so the lay-up stays free
- * (“obrońca jeszcze nie ruszył → drive”).
- */
-function crossoverAndFinish(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  onEvent?: (e: RunEvent) => void,
-): { t: number; finish: FinishKind } {
-  const crossAt = t;
-  for (const e of run.input('crossover', t)) onEvent?.(e);
-  const mid = run.snapshot();
-  const slideAt = mid.defender.slideStartsAt;
-  const busyUntil = mid.busyUntil;
-
-  // Reaction ends during the anim → buffer drive before the slide starts.
-  if (
-    mid.defender.state === 'PRZESUWA_SIE' &&
-    Number.isFinite(slideAt) &&
-    slideAt <= busyUntil &&
-    slideAt > crossAt
-  ) {
-    const bufAt = Math.max(crossAt + STEP_MS, busyUntil - CONFIG.inputBufferMs + STEP_MS);
-    if (bufAt < busyUntil && bufAt < slideAt) {
-      t = pump(run, t, bufAt, onEvent);
-      for (const e of run.input('drive', t)) onEvent?.(e);
-      t = waitUntilIdle(run, t, onEvent);
-      return { t, finish: 'drive' };
-    }
-  }
-
-  t = waitUntilIdle(run, t, onEvent);
-  return finishAfterCrossover(run, rng, zoneMix, t, onEvent);
-}
-
-function goodBotPossession(
-  run: Run,
-  rng: Rng,
-  zoneMix: ZoneMix,
-  t: number,
-  scoredOpenings: OpeningKind[],
-  onEvent?: (e: RunEvent) => void,
-): { t: number; opening: OpeningKind | null; finish: FinishKind | null } {
-  if (run.snapshot().phase !== 'idle') return { t, opening: null, finish: null };
-
-  t = pump(run, t, t + reactDelay(rng), onEvent);
-  let snap = run.snapshot();
-
-  if (!snap.profile) {
-    const shot = shootOpen(run, rng, zoneMix, t, onEvent);
-    return { t: shot.t, opening: null, finish: 'shoot' };
-  }
-
-  // WYCHYLONY (and other free looks) → drive.
-  if (
-    snap.defender.state === 'WYCHYLONY' ||
-    snap.defender.state === 'ZACHWIANY' ||
-    snap.defender.state === 'W_POWIETRZU'
-  ) {
-    for (const e of run.input('drive', t)) onEvent?.(e);
-    return { t, opening: null, finish: 'drive' };
-  }
-
-  const opening = pickOpening(scoredOpenings, rng, snap.profile);
-
-  if (opening === 'fake') {
-    for (const e of run.input('fake', t)) onEvent?.(e);
-    t = waitUntilIdle(run, t, onEvent);
-    t = pump(run, t, t + reactDelay(rng), onEvent);
-    snap = run.snapshot();
-
-    if (snap.defender.state === 'W_POWIETRZU') {
-      // Bitten → ankle cross + shot, or sometimes shoot immediately.
-      if (rng.chance(0.25)) {
-        const shot = shootOpen(run, rng, zoneMix, t, onEvent);
-        return { t: shot.t, opening: 'fake', finish: 'shoot' };
-      }
-      const fin = crossoverAndFinish(run, rng, zoneMix, t, onEvent);
-      return { t: fin.t, opening: 'fake', finish: fin.finish };
-    }
-
-    // Not bitten → crossover (never double-cross).
-    const fin = crossoverAndFinish(run, rng, zoneMix, t, onEvent);
-    return { t: fin.t, opening: 'fake', finish: fin.finish };
-  }
-
-  // Crossover opening.
-  const fin = crossoverAndFinish(run, rng, zoneMix, t, onEvent);
-  return { t: fin.t, opening: 'crossover', finish: fin.finish };
-}
-
 export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120): RoundResult {
   const dual = createDualRng(seed);
   const treeBot = bot === 'good' || bot === 'medium';
   const zoneMix = bot === 'average' ? AVG_ZONE_MIX : GOOD_ZONE_MIX;
   const favorite = bot === 'average' ? pickFavorite(dual.actionRng) : null;
-  activeSkill = bot === 'medium' ? MEDIUM_SKILL : GOOD_SKILL;
+  setActiveTreeSkill(bot === 'medium' ? MEDIUM_SKILL : GOOD_SKILL);
   const scoredOpenings: OpeningKind[] = [];
   const run = createRun({
     mode: DEFAULT_MODE,
@@ -814,7 +518,7 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
         const snap = run.snapshot();
         if (snap.phase === 'idle' && snap.profile) {
           if (dual.actionRng.chance(0.5)) {
-            const shot = shootContested(run, dual.actionRng, zoneMix, t, onEvent);
+            const shot = goodBotShootContested(run, dual.actionRng, zoneMix, t, onEvent);
             t = shot.t;
           } else {
             for (const e of run.input('drive', t)) onEvent(e);
@@ -852,7 +556,7 @@ export function simulateRound(bot: RoundBot, seed: number, maxPossessions = 120)
     if (run.snapshot().phase === before.phase && guard >= 60_000) break;
   }
 
-  activeSkill = GOOD_SKILL;
+  setActiveTreeSkill(GOOD_SKILL);
   const snap = run.snapshot();
   return {
     level: snap.level,
