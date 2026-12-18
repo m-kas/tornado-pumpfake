@@ -391,7 +391,7 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 
 **Fundamenty od etapu 4**
 
-- **Faza baneru w silniku posiadania.** Silnik ma fazę „banner”, w której zegar stoi, a akcje gracza są ignorowane. Kończy ją jedno wywołanie (dismissBanner). Samouczek, pauza i wejście trenera używają tej fazy zamiast własnych zatrzymań gry.
+- **Faza baneru w silniku posiadania.** Silnik ma fazę „banner”, w której zegar stoi, a akcje gracza są ignorowane. Kończy ją jedno wywołanie (dismissBanner). Samouczek, karta VS przy nowym obrońcy i wejście trenera używają tej fazy zamiast własnych zatrzymań gry. Pauza (etap 8c) wstrzymuje całą scenę, bo może przyjść w środku animacji.
 - **Kolejność obrońców zależy od zawodnika.** Generator planu rundy losuje kolejność obrońców bez wybranego zawodnika, więc do odtworzenia gry potrzebne są kod gry i id zawodnika. Oba są w raporcie z trybu debug.
 - **Rekordy i rywalizacja po id zawodnika.** Zapis per zawodnik trzyma rekord, liczbę gier i statystyki przeciw każdemu obrońcy. Z tych danych skorzystają hasła, udostępnianie i tryb trenera.
 
@@ -904,15 +904,25 @@ Gotowe, gdy:
 - [ ] Ekran VS da się pominąć dotknięciem, a cały ekran wyboru mieści się bez przewijania i bez nakładania się.
 - [ ] Na tablicy LED w grze „BRONI #28” czyta się ze znakiem #, a nie jak „H28”.
 
-### Etap 8c · Samouczek, udostępnianie i pauza (ok. 30 min)
+### Etap 8c · Samouczek, udostępnianie i pauza (ok. 45 min)
 
 Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny.
 
 ```text
-ETAP 8c: samouczek, udostępnianie i pauza.
-1. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem otwiera go przycisk JAK GRAĆ pod GRAJ w menu (miejsce zostawił etap 8). Plansze samouczka korzystają z fazy baneru: zegar stoi, a zamyka je tapnięcie, tak jak baner poziomu.
-2. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
-3. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD. Pauza zatrzymuje grę tak jak baner (zegar akcji stoi, obrońca się nie rusza), a gra rusza dalej po tapnięciu.
+ETAP 8c: samouczek, udostępnianie, pauza i powrót do menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej.
+1. Samouczek „Jak grać”, 2 plansze:
+   - Plansza 1, akcje: ikony 4 przycisków (jak na przyciskach) i po jednym krótkim zdaniu: FAKE – obrońca może wyskoczyć; CROSS – zmiana strony, obrońca musi się dosunąć; DRIVE – wejście pod kosz, gdy nikt nie stoi przed tobą; SHOOT – przytrzymaj i puść w zielonym. Na dole zasada „Najpierw stwórz OPEN, potem rzucaj”.
+   - Plansza 2, znaki na boisku: znacznik OPEN (rzut nie zostanie zablokowany), piłka biało-czerwona z plakietką MONEY BALL (punkty x2), wejście pod kosz, gdy obrońca już dobiega (lay-up z połową szans).
+   - Przy pierwszym uruchomieniu plansze pokazują się na starcie pierwszej gry, w fazie baneru: zegar stoi, tapnięcie przechodzi do następnej planszy, a potem do gry. Stan „samouczek widziany” zapisuje moduł storage.
+   - Potem otwiera je przycisk JAK GRAĆ pod GRAJ w menu (miejsce zostawił etap 8): ta sama treść jako nakładka nad pokazem, tapnięcie przechodzi dalej i zamyka. Jedna funkcja buduje plansze dla obu miejsc.
+   - Teksty mieszczą się w 180 px z odstępami co najmniej 2 px (test układu). Podpowiedź z poziomu 1 („Przytrzymaj SHOOT i puść w zielonym”) zostaje.
+2. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 LEON K.: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
+3. Pauza:
+   - Ikona pauzy (dwie pionowe kreski, ok. 7 × 7 px) w pierwszym wierszu HUD, między POZ a zegarem (wolne mniej więcej x 108–150), pole dotyku co najmniej 24 × 20 px. Klawisze P i Escape. Dziś Escape od razu kończy grę, od teraz pauzuje.
+   - Pauza wstrzymuje całą scenę gry: logika, zegar akcji, animacje i tweeny stają w miejscu, także w trakcie lotu piłki. Nad grą otwiera się scena pauzy, a po wznowieniu wszystko rusza z tego samego miejsca.
+   - Pauza włącza się też sama, gdy karta przestaje być widoczna (visibilitychange). W pokazie w menu pauzy nie ma.
+   - Plansza pauzy na przyciemnionym boisku: napis PAUZA, przyciski GRAJ DALEJ i ZAKOŃCZ oraz ikony głośnika i nuty (w grze nie ma na nie miejsca). ZAKOŃCZ prowadzi do ekranu końca gry i zapisuje wynik jak zwykły koniec gry. Muzyka w pauzie ściszona do ok. 50%.
+   - Test: zegar akcji nie biegnie w pauzie, a pauza w trakcie lotu piłki nie zmienia wyniku akcji.
 4. Na ekranie końca gry przycisk MENU obok ZMIEŃ i ZAGRAJ: wraca do ekranu tytułowego z pokazem gry, a napis TORNADO PUMPFAKE stoi od razu, bez wpadających liter. Dziś z gry nie da się wrócić do menu.
 ```
 
@@ -920,8 +930,34 @@ Gotowe, gdy:
 
 - [ ] Osoba, która nie słyszała o grze, po samouczku gra bez dopytywania.
 - [ ] UDOSTĘPNIJ otwiera systemowe menu na telefonie, a na komputerze kopiuje tekst.
-- [ ] Po schowaniu karty gra stoi i rusza dalej po tapnięciu.
+- [ ] Pauza z ikony, klawisza P albo Escape i po schowaniu karty zatrzymuje grę w miejscu, a GRAJ DALEJ wznawia ją bez zmian.
 - [ ] Przycisk MENU na ekranie końca gry wraca do ekranu tytułowego z pokazem.
+- [ ] JAK GRAĆ w menu pokazuje obie plansze samouczka nad pokazem gry.
+
+### Etap 8d · Karta VS przy każdym nowym obrońcy (ok. 40 min)
+
+Cel: VS pojawia się wtedy, gdy obrońca naprawdę wchodzi do gry, i przy każdej jego zmianie. Ekran VS przed meczem mylił: zapowiadał rywala, a poziom 1 gra się bez obrońcy.
+
+```text
+ETAP 8d: karta VS przy każdym nowym obrońcy. Zastępuje ekran VS przed meczem z etapu 8b. Zasady z „Fundamenty od etapu 6” obowiązują dalej.
+1. Po potwierdzeniu wyboru (pump fake i tabliczka) gra startuje od razu, bez ekranu VS. Ziarno dalej losuje się w wyborze zawodnika i przechodzi do gry.
+2. Baner awansu na poziom 2 i wyżej staje się kartą VS w fazie baneru (zegar stoi, dalej po tapnięciu, jak dziś).
+   - Karta zajmuje pole boiska (y 20–200), HUD zostaje widoczny, a przyciski akcji pod kartą są nieaktywne.
+   - U góry POZIOM N. Po lewej twój zawodnik, po prawej obrońca tego poziomu, obaj w skali ×2 i z wjazdem z boków (ok. 280 ms). „VS” spada na środek z trzęsieniem 2 px i dźwiękiem bloku, ok. 0,3 s po fanfarze poziomu.
+   - Nazwy na ciemnych tabliczkach, jak na dzisiejszym ekranie VS. Pod spodem napis o nowości poziomu z tabeli banerów, jeśli jest.
+3. Podpis pod obrońcą: na poziomie 2 PIERWSZY OBROŃCA, od poziomu 3 NOWY OBROŃCA. Do tego bilans z zapisu rywalizacji, jeśli są dane („TWOJE PKT NA NIM: 42 · BLOKI: 3”).
+4. Tapnięcie w trakcie animacji (ok. 0,5 s) tylko ją kończy. Dopiero kolejne zamyka kartę, z cichym klikiem i restartem posiadania jak dziś.
+5. Kartę rysuje jeden komponent (np. src/ui/vsCard.ts) w środku GameScene, bez osobnej sceny. Ten sam komponent pokaże w etapie 9 wejście trenera. VsScene usuń, jeśli nic już z niej nie korzysta.
+6. Ograniczony ruch: karta bez wjazdów, trzęsienia i błysku, stoi, aż gracz dotknie ekranu.
+7. Pokaz w menu nie pokazuje kart VS (jak dziś nie pokazuje banerów). Start od poziomu N w trybie debug pokazuje kartę z obrońcą poziomu N.
+8. Testy: karta pokazuje obrońcę z snapshot().opponent po awansie; poziom 1 nie ma karty; podpis PIERWSZY albo NOWY OBROŃCA zależnie od poziomu; układ karty mieści się w polu boiska z odstępami co najmniej 2 px.
+```
+
+Gotowe, gdy:
+
+- [ ] Po wyborze zawodnika gra startuje od razu na poziomie 1, bez ekranu VS.
+- [ ] Każdy awans od poziomu 2 pokazuje kartę VS z obrońcą, który naprawdę wychodzi na boisko, z podpisem PIERWSZY albo NOWY OBROŃCA.
+- [ ] Karta pokazuje nowość poziomu i zamyka się tapnięciem jak dawny baner. Przy ograniczonym ruchu stoi bez animacji, aż gracz dotknie ekranu.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 
@@ -935,7 +971,7 @@ ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”.
 4. „Rozgryzł cię”: zapamiętuj sposób zdobycia punktów (akcja otwierająca: fake, crossover albo ich kombinacja, plus akcja kończąca: shoot albo drive). Po dwóch trafieniach z rzędu tym samym sposobem przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ!
 5. Logika w src/logic/, bez importów z Phasera. Testy w Vitest dla krzywej trudności trenera i reguły „rozgryzł cię”.
 6. Wynik: mnożnik x2, osobny rekord „z trenerem” dla każdego zawodnika. Poziom 5 trenera = gwiazdka TRENER POKONANY na karcie zawodnika i tekst udostępniania „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
-7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, czarny dres z czerwonymi lampasami i srebrny gwizdek (TEAM.stroje.trener). Wejście z banerem TRENER WCHODZI DO GRY (czeka na tapnięcie, jak baner poziomu) i gwizdkiem z ZzFX.
+7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, czarny dres z czerwonymi lampasami i srebrny gwizdek (TEAM.stroje.trener). Wejście na karcie VS (komponent z etapu 8d) z napisem TRENER WCHODZI DO GRY (czeka na tapnięcie, jak baner poziomu) i gwizdkiem z ZzFX.
 Nie zmieniaj balansu zwykłej gry.
 ```
 
