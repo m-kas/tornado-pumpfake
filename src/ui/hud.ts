@@ -6,6 +6,7 @@ import { TEAM, hexToNumber } from '../data/team';
 import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { shouldPulseStreak } from '../logic/streakPulse';
+import { HUD_HEART, pozX } from './hudLayout';
 
 export type HudState = {
   score: number;
@@ -59,9 +60,14 @@ export class Hud {
     this.scoreText = pixelText(scene, 2, 1, '', { tint: ink, depth: 50 });
     this.hearts = [];
     for (let i = 0; i < CONFIG.lives; i += 1) {
-      this.hearts.push(scene.add.image(46 + i * 7, 2, TEX_HEART).setOrigin(0, 0).setDepth(50));
+      this.hearts.push(
+        scene.add
+          .image(HUD_HEART.x0 + i * HUD_HEART.step, HUD_HEART.y, TEX_HEART)
+          .setOrigin(0, 0)
+          .setDepth(50),
+      );
     }
-    this.levelText = pixelText(scene, 70, 1, '', { tint: ink, depth: 50 });
+    this.levelText = pixelText(scene, pozX(), 1, '', { tint: ink, depth: 50 });
     this.clockText = pixelText(scene, GAME_WIDTH - 2, 1, '', { tint: ink, origin: [1, 0], depth: 50 });
     this.streakText = pixelText(scene, 2, 10, '', { tint: ink, depth: 50 });
     this.matchupText = pixelText(scene, GAME_WIDTH - 2, 10, '', {

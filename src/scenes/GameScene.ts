@@ -56,6 +56,7 @@ import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from 
 import { createActionButtons } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
+import { debugStartLevel } from '../logic/debugQuery';
 import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
@@ -117,6 +118,8 @@ export class GameScene extends Phaser.Scene {
   private crowdBoostUntil = 0;
 
   private playerId = '';
+  /** `?debug=1&poziom=N` runs do not write high scores. */
+  private skipRecords = false;
   private flight?: { cancel: () => void; clear: () => void };
   private slowMoUntilReal = 0;
   private frozenVisual = false;
@@ -147,6 +150,8 @@ export class GameScene extends Phaser.Scene {
     const seed = seedFromUrl();
     const dual = createDualRng(seed);
     this.gameClock = createGameClock();
+    const startLevel = debugStartLevel(window.location.search);
+    this.skipRecords = startLevel !== null;
     this.run = createRun({
       mode: DEFAULT_MODE,
       planRng: dual.planRng,
@@ -154,7 +159,9 @@ export class GameScene extends Phaser.Scene {
       seed,
       playerId: this.playerId,
       roster: ROSTER,
-      wouldBeatHighScore: (score) => wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
+      startLevel: startLevel ?? undefined,
+      wouldBeatHighScore: (score) =>
+        this.skipRecords ? false : wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
     });
 
     this.arena = drawArena(this);
@@ -785,15 +792,22 @@ export class GameScene extends Phaser.Scene {
       this.dimOverlay.setAlpha(0).setVisible(false);
     }
     const snap = this.run.snapshot();
-    const update = updatePlayerRecord(
-      DEFAULT_MODE.id,
-      this.playerId,
-      snap.score,
-      snap.level,
-      snap.stats.vs,
-    );
     const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
     const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
+    const update = this.skipRecords
+      ? {
+          previous: stored,
+          next: stored,
+          isNewHighScore: false,
+          isNewBestLevel: false,
+        }
+      : updatePlayerRecord(
+          DEFAULT_MODE.id,
+          this.playerId,
+          snap.score,
+          snap.level,
+          snap.stats.vs,
+        );
     const fact = rivalryCardLine(snap.stats.vs, update.next.vs, (id) => playerTag(playerById(id)) || id);
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
@@ -805,11 +819,11 @@ export class GameScene extends Phaser.Scene {
       level: snap.level,
       stats: snap.stats,
       isNewRecord: update.isNewHighScore,
-      highScore: stored.highScore,
+      highScore: update.next.highScore,
       seed: snap.stats.seed,
       modeLabel: DEFAULT_MODE.label,
       playerLabel: playerTag(snap.player) || this.playerId,
-      deviceHighScore,
+      deviceHighScore: this.skipRecords ? deviceHighScore : getDeviceHighScore(DEFAULT_MODE.id),
       rivalryLine: fact,
       playerId: this.playerId,
       modeId: DEFAULT_MODE.id,

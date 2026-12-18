@@ -192,6 +192,8 @@ export type CreateRunOptions = {
   roster?: readonly RosterPlayer[];
   /** Optional: wouldBeatHighScore(score) for REKORD POBITY! */
   wouldBeatHighScore?: (score: number) => boolean;
+  /** Debug: begin at this level with a level banner (full lives). */
+  startLevel?: number;
 };
 
 export function createRun(opts: CreateRunOptions): Run {
@@ -205,13 +207,15 @@ export function createRun(opts: CreateRunOptions): Run {
   // Fixed planRng prefix so later side / MONEY BALL rolls do not depend on play.
   let defenderOrder = buildDefenderOrder(planRng, roster, playerId, 24);
 
+  const startLevel = Math.max(1, Math.floor(opts.startLevel ?? 1));
+
   let phase: RunPhase = 'idle';
   let score = 0;
   let lives: number = mode.startingLives;
-  let level = 1;
+  let level = startLevel;
   let streak = 0;
   let makes = 0;
-  let clockMs = mode.levelTuning(1).actionClockMs;
+  let clockMs = mode.levelTuning(level).actionClockMs;
   let moneyBall = false;
   let firstMakeDone = false;
   let recordFlashShown = false;
@@ -765,8 +769,15 @@ export function createRun(opts: CreateRunOptions): Run {
     return meterFromTimestamps(shootStartedAt, now, CONFIG.shotMeterMs);
   };
 
-  // Kick off first possession at t=0.
-  startPossession(0);
+  setLevelReached(stats, level);
+  assignOpponent();
+  if (startLevel > 1) {
+    // Debug / skip: open on the level-N banner with full lives, then tip-off after dismiss.
+    playerSide = planRng.chance(0.5) ? 'left' : 'right';
+    showLevelBanner();
+  } else {
+    startPossession(0);
+  }
 
   return {
     snapshot(): RunSnapshot {

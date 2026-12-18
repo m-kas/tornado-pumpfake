@@ -231,13 +231,13 @@ Makieta pokazuje paletę i układ boiska z etapu 6: jeden ton parkietu z pionowy
 
 ## Progresja i punktacja
 
-Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się kolejny poziom, a od poziomu 6 trudność rośnie już powoli i bez końca.
+Runda trwa, dopóki gracz ma życia (na start 4). Co 3 celne rzuty zaczyna się kolejny poziom. Każdy poziom do 6 wprowadza jedną nowość, a od poziomu 6 trudność rośnie stopniowo z każdym poziomem, aż do limitów z tabeli.
 
 **Życia**
 
 - Życie zabiera: pudło, blok, strata przy Drive albo koniec zegara akcji.
 - Na poziomie 1 żadna pomyłka nie zabiera życia, bo to nauka rzutu.
-- Seria 6 trafień z rzędu (wejście na mnożnik ×3) oddaje jedno życie, najwyżej do 3. Wartość jest w `CONFIG`, a 0 wyłącza tę zasadę.
+- Seria 6 trafień z rzędu (wejście na mnożnik ×3) oddaje jedno życie, najwyżej do 4. Wartość jest w `CONFIG`, a 0 wyłącza tę zasadę.
 - Gdy życia się skończą, gra pokazuje ekran wyniku z rekordem.
 
 **Punkty**
@@ -259,27 +259,28 @@ Runda trwa, dopóki gracz ma życia (na start 3). Co 3 celne rzuty zaczyna się 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | brak, nauka rzutu | – | – | – | 8 s | 25% paska |
 | 2 | wolny | 700 ms | 80% | 35% | 8 s | 20% |
-| 3 | szybszy | 550 ms | 65% | 50% | 8 s | 18% |
-| 4 | szybszy, mniej czasu | 550 ms | 65% | 65% | 5 s | 18% |
-| 5 | mocny, zaczyna się wychylać | 300 ms | 50% | 80% | 5 s | 12% |
-| 6 i dalej | z każdym poziomem trochę lepszy | −20 ms na poziom, min. 180 ms | −3 pkt proc. na poziom, min. 30% | +2 pkt proc. na poziom, maks. 90% | 4 s | −1 pkt proc. na poziom, min. 8% |
+| 3 | pamięta powtórki | 600 ms | 72% | 42% | 8 s | 19% |
+| 4 | mniej czasu | 550 ms | 68% | 48% | 6,5 s | 18% |
+| 5 | zaczyna się wychylać | 500 ms | 64% | 52% | 6,5 s | 17% |
+| 6 i dalej | z każdym poziomem lepszy | −40 ms na poziom, min. 220 ms | −3 pkt proc. na poziom, min. 35% | +6 pkt proc. na poziom, maks. 88% | 5,5 s | −1,3 pkt proc. na poziom, min. 8% |
 
-Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
+Poziom 6 to więc 460 ms, 61%, 58% i 15,7%, a poziom 8 to 380 ms, 55%, 70% i 13,1%. Trudność dawnego poziomu 5 (reakcja 300 ms, blok 80%, zielona strefa 12%) pojawia się dopiero ok. poziomu 10. Od poziomu 5 obrońca mniej więcej co 2–3 s, z szansą 30%, wchodzi w stan WYCHYLONY. Wszystkie liczby z tej sekcji trzymamy w jednym obiekcie `CONFIG` w pliku src/config.ts, żeby balans zmieniać bez grzebania w logice.
 
-**Nowość na banerze poziomu.** Każdy poziom zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 szybszego obrońcę, poziom 4 krótszy zegar, poziom 5 wychylanie. Gracz uczy się w trakcie gry, bez osobnego samouczka:
+**Nowość na banerze poziomu.** Każdy poziom do 6 zmienia głównie jedną rzecz i pokazuje ją na banerze jednym zdaniem: poziom 3 obrońcę, który pamięta powtórki, poziom 4 krótszy zegar, poziom 5 wychylanie, poziom 6 szybszego obrońcę. Gracz uczy się w trakcie gry, bez osobnego samouczka:
 
 | Poziom | Napis na banerze |
 | --- | --- |
 | 2 | OBROŃCA! Zwód albo crossover, potem rzut |
-| 3 | Obrońca jest szybszy |
+| 3 | Obrońca pamięta: nie powtarzaj w kółko tego samego |
 | 4 | Mniej czasu na akcję |
 | 5 | Obrońca zgaduje: gdy się wychyla, wchodź pod kosz |
+| 6 | Obrońca jest szybszy |
 
 **Baner czeka na gracza.** Baner poziomu zostaje na ekranie, aż gracz dotknie ekranu albo naciśnie spację, więc każdy czyta go we własnym tempie. Do tego czasu zegar akcji stoi, a obrońca się nie rusza. Baner zamyka tylko tapnięcie zaczęte po jego pojawieniu się, najwcześniej 400 ms po nim, żeby drugie tapnięcie w trakcie animacji kosza go nie zamknęło. Po tych 400 ms pod banerem mruga napis DOTKNIJ, ABY GRAĆ. Tapnięcie zamykające baner nie uruchamia żadnej akcji. Z tego samego stanu zatrzymania korzystają plansze samouczka, pauza i wejście trenera.
 
 **Rekord w trakcie gry.** Gdy wynik przebije dotychczasowy rekord, na chwilę pojawia się REKORD POBITY!, a ekran końca gry pokazuje NOWY REKORD.
 
-**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja z etapu 3 sprawdza te liczby na botach, a test z drużyną na ludziach. Wynik symulacji z 17 grudnia 2026: dobry bot dochodzi do poziomu 8, przeciętny do 3, a żadne zagranie powtarzane w kółko nie przekracza 66% skuteczności. Do obserwacji w teście z drużyną: skok trudności na poziomie 5.
+**Cel balansu.** Przeciętny gracz kończy rundę na poziomie 4–5 po 2–3 minutach, a dobry dochodzi do poziomu 7 i dalej. Symulacja sprawdza to na trzech profilach graczy: okazjonalnym, średnim i dobrym, a test z drużyną na ludziach. Symulacja z 18 grudnia 2026: przy poprzedniej tabeli i 3 życiach gracze kończyli najczęściej na poziomach 4, 5 i 6, a poziom 5 był ścianą (crossover + rzut spadał z 74% do 10% skuteczności). Przy obecnej tabeli i 4 życiach kończą na poziomach 4, 6 i 8.
 
 ## Tryb trenera (easter egg)
 
@@ -762,6 +763,34 @@ Gotowe, gdy:
 - [ ] Swish, buzzer i gwizdek są wyraźnie słyszalne na tle muzyki.
 - [ ] Nuta wycisza tylko muzykę, głośnik wszystko; oba stany zostają po odświeżeniu.
 - [ ] Po powrocie z tła gra jedna kopia muzyki, nigdy dwie.
+
+### Etap 7c · Balans poziomów i 4 życia (ok. 30 min)
+
+Cel: trudność rośnie równo, bez ściany na poziomie 5, a gracz ma 4 życia. Zrobić przed scaleniem etapu 7. Powód: poziom 5 zmieniał naraz reakcję obrońcy, szansę bloku, zieloną strefę i wychylanie, więc nawet doświadczony gracz rzadko dochodził dalej niż do poziomu 5.
+
+```text
+ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb debug i symulację balansu. Logika gry zostaje bez zmian.
+1. Tabela poziomów (CONFIG.levels):
+   - 1: bez obrońcy, zielona strefa 0.25, zegar 8000 ms (bez zmian)
+   - 2: reactionMs 700, biteChance 0.8, blockChance 0.35, greenWidth 0.2, zegar 8000 ms, bez pamięci powtórek i bez wychylania (bez zmian)
+   - 3: reactionMs 600, biteChance 0.72, blockChance 0.42, greenWidth 0.19, zegar 8000 ms, pamięć powtórek włączona
+   - 4: reactionMs 550, biteChance 0.68, blockChance 0.48, greenWidth 0.18, zegar 6500 ms
+   - 5: reactionMs 500, biteChance 0.64, blockChance 0.52, greenWidth 0.17, zegar 6500 ms, wychylanie włączone
+   - levelScale od poziomu 6: reactionMsDelta −40 (min. 220), biteChanceDelta −0.03 (min. 0.35), blockChanceDelta +0.06 (maks. 0.88), greenWidthDelta −0.013 (min. 0.08), actionClockMs 5500
+2. Banery: poziom 3 „Obrońca pamięta: nie powtarzaj w kółko tego samego”, poziom 6 „Obrońca jest szybszy”. Poziomy od 7 zostają bez napisu.
+3. Życia: CONFIG.lives 3 → 4. Seria 6 trafień oddaje życie najwyżej do 4. HUD: 4 serca, a „POZ” przesuń w prawo tak, żeby od ostatniego serca dzielił go co najmniej 2 px. Dodaj test układu HUD: żaden napis ani serce nie nachodzi na inny element.
+4. Tryb debug: adres z ?debug=1&poziom=N zaczyna grę od poziomu N, z pełnymi życiami i banerem poziomu N. Bez debug=1 parametr nic nie robi, a gra zaczęta od poziomu N nie zapisuje rekordów.
+5. Symulacja balansu (balanceSim): dodaj bota średniego obok przeciętnego i dobrego. Decyzje podejmuje jak dobry bot, ale reaguje po 400–650 ms i puszcza rzut z rozrzutem ok. 35 ms wokół środka zielonej strefy, więc szansa na zieloną zależy od jej szerokości na danym poziomie. W 15% posiadań na starcie, zanim pomyśli, rzuca pod kryjącego obrońcę albo w niego wbiega. Raport pokazuje dla każdego bota medianę poziomu i odsetek gier, które dochodzą do poziomu 6.
+6. Cele w teście balansu: mediana średniego bota 5–7, mediana dobrego co najmniej 7; żadna sztywna strategia przy włączonej pamięci powtórek nie przekracza 85% skuteczności (jak dziś).
+```
+
+Gotowe, gdy:
+
+- [ ] Adres z ?debug=1&poziom=5 startuje od poziomu 5, z 4 życiami.
+- [ ] Na poziomie 5 da się trafić po crossoverze, a przejście z poziomu 4 nie jest ścianą.
+- [ ] HUD mieści 4 serca i nic w nim na siebie nie nachodzi.
+- [ ] Raport balansu pokazuje trzy boty i spełnia cele z punktu 6.
+- [ ] Po kilku grach Marcin dochodzi zwykle do poziomu 6.
 
 ### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
 

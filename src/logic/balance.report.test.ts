@@ -3,9 +3,11 @@ import {
   botDescription,
   formatStrategyTable,
   median,
+  pctReachingLevel,
   runStrategyBattery,
   simulateRound,
   simulateStickyStrategy,
+  type RoundBot,
   type StrategyName,
 } from './balanceSim';
 
@@ -33,6 +35,7 @@ const STICKY_STRATEGIES: StrategyName[] = [
 const LEVELS = [2, 3, 4, 5, 6];
 const MEMORY_LEVELS = [3, 4, 5, 6];
 const N = 400;
+const BOTS: RoundBot[] = ['average', 'medium', 'good'];
 
 describe('balance simulation', () => {
   it('prints strategy table, bot profiles, and full-round medians', () => {
@@ -42,6 +45,8 @@ describe('balance simulation', () => {
         '',
         '=== bot profiles ===',
         botDescription('average'),
+        '',
+        botDescription('medium'),
         '',
         botDescription('good'),
         '',
@@ -74,32 +79,25 @@ describe('balance simulation', () => {
     }
 
     const samples = 40;
-    const avgLevels: number[] = [];
-    const avgTimes: number[] = [];
-    const avgReads: number[] = [];
-    const goodLevels: number[] = [];
-    const goodTimes: number[] = [];
-    const goodReads: number[] = [];
+    const byBot: Record<RoundBot, number[]> = { average: [], medium: [], good: [] };
+    const seeds: Record<RoundBot, number> = { average: 5000, medium: 6500, good: 8000 };
 
-    for (let i = 0; i < samples; i += 1) {
-      const avg = simulateRound('average', 5000 + i, 120);
-      const good = simulateRound('good', 8000 + i, 120);
-      avgLevels.push(avg.level);
-      avgTimes.push(avg.playTimeMs);
-      avgReads.push(avg.methodReads);
-      goodLevels.push(good.level);
-      goodTimes.push(good.playTimeMs);
-      goodReads.push(good.methodReads);
+    for (const bot of BOTS) {
+      for (let i = 0; i < samples; i += 1) {
+        byBot[bot].push(simulateRound(bot, seeds[bot] + i, 120).level);
+      }
     }
 
     // eslint-disable-next-line no-console
     console.log(
       [
         '',
-        'round medians:',
-        `  average bot → level ${median(avgLevels).toFixed(1)}, time ${(median(avgTimes) / 1000).toFixed(1)}s, PRZEJRZAŁ CIĘ! ${median(avgReads).toFixed(1)}/round`,
-        `  good bot    → level ${median(goodLevels).toFixed(1)}, time ${(median(goodTimes) / 1000).toFixed(1)}s, PRZEJRZAŁ CIĘ! ${median(goodReads).toFixed(1)}/round`,
-        '  target: average L4–5 in 2–3 min; good L7+',
+        'round medians + % reaching L6:',
+        ...BOTS.map((bot) => {
+          const levels = byBot[bot];
+          return `  ${bot.padEnd(7)} → level ${median(levels).toFixed(1)}, reach L6 ${(pctReachingLevel(levels, 6) * 100).toFixed(0)}%`;
+        }),
+        '  target: medium median 5–7; good median ≥7',
       ].join('\n'),
     );
 
@@ -111,7 +109,7 @@ describe('balance simulation', () => {
     }
   });
 
-  it('guards sticky score rates and good-bot level floor', () => {
+  it('guards sticky score rates and medium/good level targets', () => {
     for (const level of MEMORY_LEVELS) {
       for (const strategy of STICKY_STRATEGIES) {
         const sticky = simulateStickyStrategy(
@@ -127,13 +125,24 @@ describe('balance simulation', () => {
       }
     }
 
+    const mediumLevels: number[] = [];
     const goodLevels: number[] = [];
     for (let i = 0; i < 80; i += 1) {
+      mediumLevels.push(simulateRound('medium', 6500 + i, 160).level);
       goodLevels.push(simulateRound('good', 8000 + i, 160).level);
     }
+    const mediumMed = median(mediumLevels);
+    expect(
+      mediumMed,
+      `medium bot median level should be 5–7 (got ${mediumMed})`,
+    ).toBeGreaterThanOrEqual(5);
+    expect(
+      mediumMed,
+      `medium bot median level should be 5–7 (got ${mediumMed})`,
+    ).toBeLessThanOrEqual(7);
     expect(
       median(goodLevels),
-      'good decision-tree bot should reach at least level 6 (median)',
-    ).toBeGreaterThanOrEqual(6);
+      'good decision-tree bot should reach at least level 7 (median)',
+    ).toBeGreaterThanOrEqual(7);
   });
 });

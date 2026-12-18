@@ -3,27 +3,33 @@ import { CONFIG, levelConfig } from '../config';
 import { computeScore, isBuzzerBeater, shouldRestoreLife } from './scoring';
 
 describe('levelConfig', () => {
-  it('returns fixed tables for levels 1–5', () => {
+  it('returns fixed tables for levels 1–5 (Etap 7c)', () => {
+    expect(CONFIG.lives).toBe(4);
     expect(levelConfig(1).hasDefender).toBe(false);
     expect(levelConfig(1).greenWidth).toBe(0.25);
     expect(levelConfig(2).defender?.reactionMs).toBe(700);
     expect(levelConfig(2).defender?.blockChance).toBe(0.35);
-    expect(levelConfig(3).defender?.reactionMs).toBe(550);
-    expect(levelConfig(3).defender?.blockChance).toBe(0.5);
+    expect(levelConfig(3).defender?.reactionMs).toBe(600);
+    expect(levelConfig(3).defender?.blockChance).toBe(0.42);
+    expect(levelConfig(3).greenWidth).toBe(0.19);
+    expect(levelConfig(3).bannerTip).toMatch(/pamięta/i);
     expect(levelConfig(4).defender?.reactionMs).toBe(550);
-    expect(levelConfig(4).defender?.blockChance).toBe(0.5);
-    expect(levelConfig(4).actionClockMs).toBe(5000);
+    expect(levelConfig(4).defender?.blockChance).toBe(0.48);
+    expect(levelConfig(4).actionClockMs).toBe(6500);
     expect(levelConfig(5).defender?.leanEnabled).toBe(true);
-    expect(levelConfig(5).greenWidth).toBe(0.12);
+    expect(levelConfig(5).defender?.reactionMs).toBe(500);
+    expect(levelConfig(5).greenWidth).toBe(0.17);
   });
 
   it('scales from level 6 with clamps', () => {
     const l6 = levelConfig(6);
-    expect(l6.actionClockMs).toBe(4000);
-    expect(l6.defender?.reactionMs).toBe(280);
-    expect(l6.defender?.biteChance).toBeCloseTo(0.47);
-    expect(l6.defender?.blockChance).toBeCloseTo(0.82);
-    expect(l6.greenWidth).toBeCloseTo(0.11);
+    expect(l6.actionClockMs).toBe(5500);
+    expect(l6.bannerTip).toMatch(/szybszy/i);
+    expect(l6.defender?.reactionMs).toBe(460);
+    expect(l6.defender?.biteChance).toBeCloseTo(0.61);
+    expect(l6.defender?.blockChance).toBeCloseTo(0.58);
+    expect(l6.greenWidth).toBeCloseTo(0.157);
+    expect(levelConfig(7).bannerTip).toBe('');
 
     const hard = levelConfig(40);
     expect(hard.defender?.reactionMs).toBe(CONFIG.levelScale.reactionMsMin);

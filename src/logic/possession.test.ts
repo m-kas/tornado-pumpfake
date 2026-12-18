@@ -72,6 +72,22 @@ describe('possession run', () => {
     expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
   });
 
+  it('can start at level N with full lives and a level banner', () => {
+    const dual = createDualRng(42);
+    const run = createRun({
+      mode: DEFAULT_MODE,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 42,
+      startLevel: 5,
+    });
+    const events = run.advance(0);
+    expect(run.snapshot().level).toBe(5);
+    expect(run.snapshot().lives).toBe(DEFAULT_MODE.startingLives);
+    expect(run.snapshot().phase).toBe('banner');
+    expect(events.some((e) => e.type === 'level_banner' && e.level === 5)).toBe(true);
+  });
+
   it('emits shot_resolved for a made lay-up', () => {
     const dual = createDualRng(11);
     const run = createRun({
