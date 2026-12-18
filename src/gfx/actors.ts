@@ -35,7 +35,7 @@ export const ATK = {
   release: 9,
   /** Same arms as release, lower jump. */
   followThrough: 10,
-  /** Feet down, arms dropping. */
+  /** Feet down; swan-neck wrist stays (Etap 6b §5). */
   land: 11,
   layupA: 12,
   layupB: 13,
@@ -68,7 +68,6 @@ type Arms =
   | 'pump'
   | 'shoot'
   | 'swan'
-  | 'drop'
   | 'reach'
   | 'one'
   | 'flail'
@@ -105,10 +104,10 @@ const ATK_POSES: Pose[] = [
   // fakeBack: chest without the squat
   { arms: 'chest', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'set', stance: 'stand', lean: 0, bob: 0, step: 0 },
-  // release + followThrough: wrist hook; land: arms drop
+  // release: shoot arms; followThrough + land keep swan-neck wrist
   { arms: 'shoot', stance: 'air', lean: 0, bob: 0, step: 0 },
   { arms: 'swan', stance: 'air', lean: 0, bob: 0, step: 0 },
-  { arms: 'drop', stance: 'stand', lean: 0, bob: 0, step: 0 },
+  { arms: 'swan', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'one', stance: 'knees', lean: 1, bob: 0, step: 1 },
   { arms: 'one', stance: 'air', lean: 1, bob: 0, step: 0 },
 ];
@@ -182,18 +181,13 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     plot(grid, 2 + lean, y - 6, 's');
     plot(grid, 13 + lean, y - 6, 's');
   } else if (arms === 'shoot' || arms === 'swan') {
-    // Release / follow-through: throwing arm up with a 2 px swan-neck hook;
+    // Release / follow / land: throwing arm up with a 2 px swan-neck hook;
     // guide hand beside the head.
     vLine(grid, 12 + lean, y - 7, 8, 's');
     plot(grid, 13 + lean, y - 7, 's');
     plot(grid, 14 + lean, y - 7, 's');
     vLine(grid, 2 + lean, y - 4, 4, 's');
     plot(grid, 2 + lean, y - 5, 's');
-  } else if (arms === 'drop') {
-    // Land: arms falling after the release hook.
-    vLine(grid, 3 + lean, y - 1, 4, 's');
-    vLine(grid, 12 + lean, y - 3, 5, 's');
-    plot(grid, 13 + lean, y - 3, 's');
   } else if (arms === 'leanArms') {
     // Inner arm low across body, outer arm raised (lean sign decides which).
     if (lean < 0) {

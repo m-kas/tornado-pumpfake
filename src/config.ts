@@ -140,15 +140,15 @@ export const CONFIG = {
   /** Shot release pose duration before follow-through. */
   releasePoseMs: 100,
   /**
-   * Max hang in the air from release, then land — even if the ball is still
-   * flying. Keep around ~350 ms.
+   * Max air time from release to land (even while the ball is still flying).
+   * Equals releasePoseMs + followThroughMaxMs; keep ≤ 300 ms (Etap 6b §5).
    */
-  shotAirMaxMs: 350,
+  shotAirMaxMs: 220,
   /**
-   * Cap on follow-through while airborne
-   * (≤ shotAirMaxMs − releasePoseMs).
+   * Hang at followThroughJumpPx (2 px) after release before land — 120 ms.
+   * releasePoseMs + this ≤ shotAirMaxMs ≤ 300 ms.
    */
-  followThroughMaxMs: 250,
+  followThroughMaxMs: 120,
   /** Landing pose after hang ends / ball arrives. */
   landPoseMs: 100,
   /** Jump height during release (px); shadow stays on the floor. */

@@ -299,13 +299,15 @@ describe('actors', () => {
     expect(ballCol).toBeLessThan(hands!.maxX);
   });
 
-  it('keeps release, follow-through and block free of a long overhead skin bar', () => {
+  it('keeps release, follow-through, land and block free of a long overhead skin bar', () => {
     const height = 24;
     const atk = attackerFrames(height, 23);
     const def = defenderFrames(height, 12);
     for (const [label, grid] of [
       ['release', atk[ATK.release]],
       ['followThrough', atk[ATK.followThrough]],
+      // Land keeps the swan-neck wrist (Etap 6b §5) — same hook shape as follow.
+      ['land', atk[ATK.land]],
       ['block', def[DEF.block]],
     ] as const) {
       expect(grid, label).toBeDefined();
@@ -314,6 +316,8 @@ describe('actors', () => {
     expect(ballInHand(ATK.release)).not.toBeNull();
     expect(ballInHand(ATK.followThrough)).toBeNull();
     expect(ballInHand(ATK.land)).toBeNull();
+    // Swan hook still present on land (not a dropped-arms silhouette).
+    expect(maxSkinRunAboveHead(atk[ATK.land]!)).toBe(maxSkinRunAboveHead(atk[ATK.followThrough]!));
   });
 
   it('puts a readable number on the jersey and stripes on the shirt', () => {
