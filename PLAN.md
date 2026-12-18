@@ -909,25 +909,29 @@ Gotowe, gdy:
 Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny.
 
 ```text
-ETAP 8c: samouczek, udostępnianie, pauza i powrót do menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej.
-1. Samouczek „Jak grać”, 3 plansze (nieprzezroczysta karta, ramka 1 px w czerwieni, kropki stron, POMIŃ, podpowiedź DOTKNIJ…):
-   - Plansza 1 „CEL GRY”: ogrywaj i trafiaj; co 3 kosze nowy poziom; pudło/blok/strata/czas zabierają serce (4 serca); poziom 1 bez obrońcy.
-   - Plansza 2 „PRZYCISKI”: miniatury FAKE / DRIVE / CROSS / SHOOT + krótkie zdania; na dole „Najpierw ogrywasz, potem rzucasz.”
-   - Plansza 3 „KIEDY RZUCAĆ”: OPEN, pasek rzutu, Money Ball, obrońca w ruchu.
-   - Pierwsza gra (brak tpf.v1.samouczek) zaczyna się od plansz z zatrzymanym zegarem — także na poziomie 1 bez baneru. Po ostatniej planszy gra rusza. JAK GRAĆ w menu / pauzie pokazuje te same plansze.
-   - Teksty w src/ui/tutorialLayout.ts; test układu liczy prawdziwe linie po zawinięciu (≥2 px). Tylko znaki z czcionki gry.
-2. Na ekranie GAME_OVER: tytuł ≥2 px od ikon dźwięku; statystyki w dwóch kolumnach; data po polsku + KOD GRY; UDOSTĘPNIJ · ZAWODNIK · MENU (drugorzędne); duży czerwony ZAGRAJ JESZCZE RAZ. UDOSTĘPNIJ: Web Share / schowek z ?seed=.
-3. Pauza: ikona HUD / P / Esc / visibilitychange; ~75% przyciemnienie; chowa napisy z boiska; pod PAUZA linia „POZIOM N · X PKT”; GRAJ DALEJ; JAK GRAĆ; ZAKOŃCZ GRĘ (≥16 px niżej, potwierdzenie 3 s). Muzyka ~50%.
-4. Jeden styl nakładek: samouczek, pauza i karta wyniku — to samo tło, ramka, tytuł ×2, czerwone główne, ciemne drugorzędne z jasną ramką. MENU wraca do tytułu z pokazem (bez wpadających liter).
+ETAP 8c: samouczek, udostępnianie, pauza i powrót do menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej. Opis odpowiada wersji po dwóch rundach dopracowania.
+1. Samouczek „Jak grać”, 3 plansze w jednym stylu: nieprzezroczysta karta na cały ekran, ramka 1 px w czerwieni, POMIŃ w lewym górnym rogu, u dołu kropki stron i podpowiedź („DOTKNIJ, ABY PRZEJŚĆ DALEJ”, na ostatniej planszy „DOTKNIJ, ABY ZAGRAĆ” w grze albo „DOTKNIJ, ABY ZAMKNĄĆ” z menu).
+   - „CEL GRY”: „Ogrywaj obrońcę i trafiaj do kosza.”, „Co 3 kosze nowy poziom i lepszy obrońca.”, „Pudło, blok, strata albo koniec czasu zabierają serce. Masz 4.” z 4 sercami jak w HUD, „Poziom 1 to rozgrzewka bez obrońcy.”
+   - „PRZYCISKI”: miniatury przycisków jak w grze i polecenia: FAKE „Udaj rzut. Obrońca może wyskoczyć.”, DRIVE „Wejdź pod kosz, gdy droga wolna.”, CROSS „Zmień stronę. Obrońca musi gonić.”, SHOOT „Trzymaj i puść w zielonym.” Pod spodem „Najpierw ogrywasz, potem rzucasz.”
+   - „KIEDY RZUCAĆ”: prawdziwe elementy gry obok tekstu: znacznik OPEN „Świeci OPEN? Obrońca nie zablokuje.”, mały pasek rzutu „Puść SHOOT, gdy pasek jest w zielonym polu.”, piłka Money Ball „Biało-czerwona piłka to MONEY BALL: punkty x2.”, obrońca w ruchu „Obrońca biegnie? Rzucaj, nie wchodź.” (w biegu obrońcy rzut jest otwarty, a wejście trafia rzadziej)
+   - Pierwsza gra (brak tpf.v1.samouczek) zaczyna się od plansz, z zatrzymanym zegarem. Potem otwiera je JAK GRAĆ w menu i w pauzie.
+   - Każdy punkt najwyżej 2 linie: podział na granicy zdań albo na możliwie równe połowy, nigdy jedno słowo w linii, tylko znaki z czcionki gry.
+2. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 LEON K.: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
+3. Pauza:
+   - Ikona pauzy w pierwszym wierszu HUD, między POZ a zegarem, oraz klawisze P i Escape. Pauza włącza się też sama, gdy karta przestaje być widoczna. W pokazie w menu pauzy nie ma.
+   - Pauza wstrzymuje całą scenę gry (logika, zegar akcji, animacje, także lot piłki), a po wznowieniu wszystko rusza z tego samego miejsca.
+   - Przyciemnienie ok. 75% na całym ekranie, napisy z boiska schowane. Na planszy: PAUZA, linia stanu „POZIOM 3 · 42 PKT”, czerwony GRAJ DALEJ, JAK GRAĆ i ikony dźwięku. Na dole, poniżej boiska, ZAKOŃCZ GRĘ: pierwsze dotknięcie zmienia go na „NA PEWNO? DOTKNIJ PONOWNIE”, a przycisk ma co najmniej 10 px odstępu od krawędzi ekranu, drugie prowadzi do ekranu końca gry z zapisem wyniku. Muzyka ściszona do ok. 50%.
+4. Ekran końca gry: tabelka w dwóch kolumnach (POZIOM, SKUTECZNOŚĆ, NAJDŁUŻSZA SERIA, REKORD ZAWODNIKA, REKORD URZĄDZENIA), pod nią data po polsku i kod gry. Przyciski: UDOSTĘPNIJ na całą szerokość, rząd ZAWODNIK · MENU, na dole duży czerwony ZAGRAJ JESZCZE RAZ. MENU wraca do ekranu tytułowego z pokazem gry, a napis TORNADO PUMPFAKE stoi od razu.
+5. Testy: pierwsza gra zaczyna się od samouczka, druga nie; każda linia plansz w całości (nie tylko pojedyncze słowa, także zdanie pod przyciskami) mieści się w marginesie 8 px, a złożone linie dają dokładnie tekst źródłowy, więc zawijanie nigdy nie gubi słów; nie ma pojedynczych słów w linii; każdy znak tekstów samouczka, pauzy i ekranu końca gry ma glif; napisy przycisków nakładek mieszczą się w ramkach z marginesem co najmniej 4 px; zegar akcji nie biegnie w pauzie.
 ```
 
 Gotowe, gdy:
 
-- [ ] Pierwsza gra (czysty zapis) pokazuje 3 plansze, druga już nie; JAK GRAĆ w menu też.
+- [ ] Osoba, która nie słyszała o grze, po samouczku gra bez dopytywania.
 - [ ] UDOSTĘPNIJ otwiera systemowe menu na telefonie, a na komputerze kopiuje tekst.
-- [ ] Pauza z ikony, P, Escape i po schowaniu karty zatrzymuje grę; GRAJ DALEJ wznawia; ZAKOŃCZ GRĘ wymaga drugiego tapnięcia.
-- [ ] MENU / ZAWODNIK / ZAGRAJ JESZCZE RAZ na końcu gry działają jak opisano.
-- [ ] Nakładki mają wspólny wygląd karty; teksty tylko ze znaków czcionki.
+- [ ] Pauza z ikony, klawisza P albo Escape i po schowaniu karty zatrzymuje grę w miejscu, a GRAJ DALEJ wznawia ją bez zmian.
+- [ ] Przycisk MENU na ekranie końca gry wraca do ekranu tytułowego z pokazem.
+- [ ] JAK GRAĆ w menu pokazuje obie plansze samouczka nad pokazem gry.
 
 ### Etap 8d · Karta VS przy każdym nowym obrońcy (ok. 40 min)
 
