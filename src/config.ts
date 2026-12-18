@@ -221,7 +221,7 @@ export const CONFIG = {
         leanEnabled: false,
         methodMemoryEnabled: false,
       }),
-      bannerTip: 'OBROŃCA! Zwód albo crossover, potem rzut',
+      bannerTip: 'Zwód albo crossover, potem rzut',
     },
     3: {
       greenWidth: 0.19,

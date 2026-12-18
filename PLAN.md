@@ -270,7 +270,7 @@ Poziom 6 to więc 460 ms, 61%, 58% i 15,7%, a poziom 8 to 380 ms, 55%, 70% i 13,
 
 | Poziom | Napis na banerze |
 | --- | --- |
-| 2 | OBROŃCA! Zwód albo crossover, potem rzut |
+| 2 | Zwód albo crossover, potem rzut |
 | 3 | Obrońca pamięta: nie powtarzaj w kółko tego samego |
 | 4 | Mniej czasu na akcję |
 | 5 | Obrońca zgaduje: gdy się wychyla, wchodź pod kosz |

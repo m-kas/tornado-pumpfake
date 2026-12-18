@@ -63,9 +63,15 @@ export class PixelPlate {
     x: number,
     y: number,
     depth: number,
-    options: { tint?: number; maxWidth?: number; size?: number } = {},
+    options: { tint?: number; maxWidth?: number; size?: number; bg?: string } = {},
   ) {
-    this.bg = scene.add.rectangle(0, 0, 4, 4, hexToNumber(TEAM.kolory.ciemny));
+    this.bg = scene.add.rectangle(
+      0,
+      0,
+      4,
+      4,
+      hexToNumber(options.bg ?? TEAM.kolory.ciemny),
+    );
     this.label = pixelText(scene, 0, 0, '', {
       size: options.size,
       origin: [0.5, 0.5],

@@ -1,12 +1,13 @@
 /**
  * Level-up VS card drawn inside GameScene (Etap 8d).
  * Replaces the pre-match VsScene. Etap 9 coach entry reuses this component.
+ * Layout lives in vsCardLayout — this file only draws.
  */
 
 import Phaser from 'phaser';
 import { playSfx, prefersReducedMotion } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
-import { GAME_WIDTH } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import type { RosterPlayer } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
@@ -16,29 +17,26 @@ import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
 import { selectPlayerLabel } from '../logic/vsRival';
 import {
   VS_CARD_ACTOR_SCALE,
-  VS_CARD_CAPTION_Y,
-  VS_CARD_CENTER_X,
   VS_CARD_CENTER_Y,
   VS_CARD_DROP_MS,
-  VS_CARD_FEET_Y,
   VS_CARD_FLASH_MS,
   VS_CARD_HINT,
-  VS_CARD_LABEL_Y,
-  VS_CARD_LEVEL_Y,
-  VS_CARD_PLAYER_X,
-  VS_CARD_RIVAL_X,
-  VS_CARD_RIVALRY_Y,
   VS_CARD_SHAKE_MS,
   VS_CARD_SHAKE_PX,
   VS_CARD_SLIDE_MS,
-  VS_CARD_TIP_Y,
+  VS_CARD_STRIP_ALPHA,
+  VS_CARD_STRIP_TOP,
   VS_CARD_TITLE,
   VS_CARD_TOP,
   VS_CARD_BOTTOM,
   VS_CARD_VS_AFTER_MS,
+  VS_CARD_VS_SIZE,
+  VS_CARD_VS_START_Y,
   vsCardCaption,
+  vsCardLayout,
   vsCardLevelTitle,
-  vsCardPlateCenterX,
+  vsCardTipLines,
+  type VsCardLayoutResult,
 } from './vsCardLayout';
 
 export type VsCardOptions = {
@@ -62,6 +60,7 @@ export class VsCard {
 
   private readonly scene: Phaser.Scene;
   private readonly reduced: boolean;
+  private readonly layout: VsCardLayoutResult;
   private animating: boolean;
   private finishedIntro = false;
   private timers: Phaser.Time.TimerEvent[] = [];
@@ -71,7 +70,7 @@ export class VsCard {
   private rivalSprite: Phaser.GameObjects.Sprite;
   private rivalShadow: Phaser.GameObjects.Image;
   private vsLabel: Phaser.GameObjects.BitmapText;
-  private tipLabel?: Phaser.GameObjects.BitmapText;
+  private tipPlate?: PixelPlate;
   private labelRoots: Phaser.GameObjects.Container[] = [];
 
   constructor(scene: Phaser.Scene, opts: VsCardOptions) {
@@ -83,47 +82,72 @@ export class VsCard {
     const title = opts.title ?? vsCardLevelTitle(opts.level);
     const caption =
       opts.caption === undefined ? vsCardCaption(opts.level) : opts.caption;
-    const tip = (opts.tip ?? '').trim();
+    const tipLines = vsCardTipLines(opts.tip ?? '');
     const rivalry = opts.rivalryLine?.trim() || null;
-
-    const bg = this.drawSplitBackground(scene);
 
     const playerName = selectPlayerLabel(opts.player);
     const rivalName = selectPlayerLabel(opts.rival);
 
+    this.layout = vsCardLayout({
+      tipLines,
+      hasCaption: !!caption,
+      hasRivalry: !!rivalry,
+      playerName,
+      rivalName,
+      caption: caption || undefined,
+      rivalry: rivalry || undefined,
+      levelTitle: title,
+    });
+    const L = this.layout;
+
+    const bg = this.drawSplitBackground(scene);
+    const stripDim = scene.add
+      .rectangle(
+        GAME_WIDTH / 2,
+        (VS_CARD_STRIP_TOP + GAME_HEIGHT) / 2,
+        GAME_WIDTH,
+        GAME_HEIGHT - VS_CARD_STRIP_TOP,
+        hexToNumber(TEAM.paleta.czarny.baza),
+        VS_CARD_STRIP_ALPHA,
+      )
+      .setDepth(depth);
+
     this.playerSprite = scene.add
-      .sprite(this.reduced ? VS_CARD_PLAYER_X : -40, VS_CARD_FEET_Y, attackerKey(opts.player.id), ATK.dribbleA)
+      .sprite(this.reduced ? L.playerX : -40, L.feetY, attackerKey(opts.player.id), ATK.dribbleA)
       .setOrigin(0.5, 1)
       .setScale(VS_CARD_ACTOR_SCALE);
     this.playerShadow = scene.add
-      .image(this.playerSprite.x, VS_CARD_FEET_Y, TEX_SHADOW)
+      .image(this.playerSprite.x, L.feetY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
       .setScale(VS_CARD_ACTOR_SCALE * 0.9, VS_CARD_ACTOR_SCALE * 0.55);
     this.rivalSprite = scene.add
       .sprite(
-        this.reduced ? VS_CARD_RIVAL_X : GAME_WIDTH + 40,
-        VS_CARD_FEET_Y,
+        this.reduced ? L.rivalX : GAME_WIDTH + 40,
+        L.feetY,
         defenderKey(opts.rival.id),
         0,
       )
       .setOrigin(0.5, 1)
       .setScale(VS_CARD_ACTOR_SCALE);
     this.rivalShadow = scene.add
-      .image(this.rivalSprite.x, VS_CARD_FEET_Y, TEX_SHADOW)
+      .image(this.rivalSprite.x, L.feetY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
       .setScale(VS_CARD_ACTOR_SCALE * 0.9, VS_CARD_ACTOR_SCALE * 0.55);
 
-    const levelLabel = pixelText(scene, VS_CARD_CENTER_X, VS_CARD_LEVEL_Y, title, {
-      size: 12,
-      origin: [0.5, 0.5],
-      align: 'center',
-      tint: tintFor(TEXT_PAIRS.hud.fg),
-    });
+    const levelPlate = new PixelPlate(
+      scene,
+      L.level.x + L.level.w / 2,
+      L.level.y + L.level.h / 2,
+      depth + 1,
+      { tint: tintFor(TEXT_PAIRS.hud.fg) },
+    );
+    levelPlate.setText(title);
+    levelPlate.setVisible(true);
 
     const playerLabel = new PixelPlate(
       scene,
-      vsCardPlateCenterX(VS_CARD_PLAYER_X, playerName),
-      VS_CARD_LABEL_Y,
+      L.player.x + L.player.w / 2,
+      L.player.y + L.player.h / 2,
       depth + 1,
       { tint: tintFor(TEXT_PAIRS.hud.fg) },
     );
@@ -132,22 +156,22 @@ export class VsCard {
 
     const rivalLabel = new PixelPlate(
       scene,
-      vsCardPlateCenterX(VS_CARD_RIVAL_X, rivalName),
-      VS_CARD_LABEL_Y,
+      L.rival.x + L.rival.w / 2,
+      L.rival.y + L.rival.h / 2,
       depth + 1,
       { tint: tintFor(TEXT_PAIRS.hud.fg) },
     );
     rivalLabel.setText(rivalName);
     rivalLabel.setVisible(true);
 
-    this.labelRoots = [playerLabel.root, rivalLabel.root];
+    this.labelRoots = [levelPlate.root, playerLabel.root, rivalLabel.root];
 
     let captionRoot: Phaser.GameObjects.Container | undefined;
-    if (caption) {
+    if (caption && L.caption) {
       const plate = new PixelPlate(
         scene,
-        vsCardPlateCenterX(VS_CARD_RIVAL_X, caption),
-        VS_CARD_CAPTION_Y,
+        L.caption.x + L.caption.w / 2,
+        L.caption.y + L.caption.h / 2,
         depth + 1,
         { tint: tintFor(TEXT_PAIRS.hudMuted.fg) },
       );
@@ -158,11 +182,11 @@ export class VsCard {
     }
 
     let rivalryRoot: Phaser.GameObjects.Container | undefined;
-    if (rivalry) {
+    if (rivalry && L.rivalry) {
       const plate = new PixelPlate(
         scene,
-        vsCardPlateCenterX(VS_CARD_RIVAL_X, rivalry),
-        VS_CARD_RIVALRY_Y,
+        L.rivalry.x + L.rivalry.w / 2,
+        L.rivalry.y + L.rivalry.h / 2,
         depth + 1,
         { tint: tintFor(TEXT_PAIRS.hudMuted.fg) },
       );
@@ -172,23 +196,29 @@ export class VsCard {
       this.labelRoots.push(rivalryRoot);
     }
 
-    if (tip) {
-      this.tipLabel = pixelText(scene, VS_CARD_CENTER_X, VS_CARD_TIP_Y, tip, {
-        size: 6,
-        origin: [0.5, 0.5],
-        align: 'center',
-        tint: tintFor(TEXT_PAIRS.hudMuted.fg),
-        maxWidth: GAME_WIDTH - 12,
-      });
+    if (tipLines.length > 0 && L.tip) {
+      this.tipPlate = new PixelPlate(
+        scene,
+        L.tip.x + L.tip.w / 2,
+        L.tip.y + L.tip.h / 2,
+        depth + 1,
+        {
+          tint: tintFor(TEXT_PAIRS.banner.fg),
+          bg: TEXT_PAIRS.banner.bg,
+        },
+      );
+      this.tipPlate.setText(tipLines.join('\n'));
+      this.tipPlate.setVisible(true);
+      this.labelRoots.push(this.tipPlate.root);
     }
 
     this.vsLabel = pixelText(
       scene,
-      VS_CARD_CENTER_X,
-      this.reduced ? VS_CARD_CENTER_Y : VS_CARD_TOP - 20,
+      Math.floor(GAME_WIDTH / 2),
+      this.reduced ? VS_CARD_CENTER_Y : VS_CARD_VS_START_Y,
       VS_CARD_TITLE,
       {
-        size: 18,
+        size: VS_CARD_VS_SIZE,
         origin: [0.5, 0.5],
         align: 'center',
         tint: tintFor(TEXT_PAIRS.hud.fg),
@@ -197,30 +227,30 @@ export class VsCard {
     if (!this.reduced) {
       this.vsLabel.setVisible(false);
       for (const root of this.labelRoots) root.setAlpha(0);
-      this.tipLabel?.setAlpha(0);
     }
 
-    this.dismissHint = pixelText(scene, VS_CARD_CENTER_X, VS_CARD_BOTTOM - 8, VS_CARD_HINT, {
+    this.dismissHint = pixelText(scene, Math.floor(GAME_WIDTH / 2), L.hintY, VS_CARD_HINT, {
       tint: tintFor(TEXT_PAIRS.bannerHint.fg),
-      origin: [0.5, 1],
+      origin: [0.5, 0.5],
       align: 'center',
     }).setVisible(false);
 
     const children: Phaser.GameObjects.GameObject[] = [
       bg,
+      stripDim,
       this.playerShadow,
       this.rivalShadow,
       this.playerSprite,
       this.rivalSprite,
-      levelLabel,
       this.vsLabel,
+      levelPlate.root,
       playerLabel.root,
       rivalLabel.root,
       this.dismissHint,
     ];
     if (captionRoot) children.push(captionRoot);
     if (rivalryRoot) children.push(rivalryRoot);
-    if (this.tipLabel) children.push(this.tipLabel);
+    if (this.tipPlate) children.push(this.tipPlate.root);
 
     this.root = scene.add.container(0, 0, children).setDepth(depth);
 
@@ -255,14 +285,13 @@ export class VsCard {
     this.scene.tweens.killTweensOf(this.scene.cameras.main);
     this.scene.cameras.main.setScroll(0, 0);
 
-    this.playerSprite.x = VS_CARD_PLAYER_X;
-    this.playerShadow.x = VS_CARD_PLAYER_X;
-    this.rivalSprite.x = VS_CARD_RIVAL_X;
-    this.rivalShadow.x = VS_CARD_RIVAL_X;
+    this.playerSprite.x = this.layout.playerX;
+    this.playerShadow.x = this.layout.playerX;
+    this.rivalSprite.x = this.layout.rivalX;
+    this.rivalShadow.x = this.layout.rivalX;
     this.vsLabel.setVisible(true);
     this.vsLabel.y = VS_CARD_CENTER_Y;
     for (const root of this.labelRoots) root.setAlpha(1);
-    this.tipLabel?.setAlpha(1);
   }
 
   destroy(): void {
@@ -301,10 +330,11 @@ export class VsCard {
       obj.x = Math.round(obj.x);
       obj.y = Math.round(obj.y);
     };
+    const L = this.layout;
 
     this.scene.tweens.add({
       targets: [this.playerSprite, this.playerShadow],
-      x: VS_CARD_PLAYER_X,
+      x: L.playerX,
       duration: VS_CARD_SLIDE_MS,
       ease: 'Cubic.easeOut',
       onUpdate: () => {
@@ -314,7 +344,7 @@ export class VsCard {
     });
     this.scene.tweens.add({
       targets: [this.rivalSprite, this.rivalShadow],
-      x: VS_CARD_RIVAL_X,
+      x: L.rivalX,
       duration: VS_CARD_SLIDE_MS,
       ease: 'Cubic.easeOut',
       onUpdate: () => {
@@ -327,7 +357,6 @@ export class VsCard {
       this.scene.time.delayedCall(VS_CARD_SLIDE_MS, () => {
         if (this.finishedIntro) return;
         for (const root of this.labelRoots) root.setAlpha(1);
-        this.tipLabel?.setAlpha(1);
       }),
     );
 
@@ -335,7 +364,7 @@ export class VsCard {
       this.scene.time.delayedCall(VS_CARD_VS_AFTER_MS, () => {
         if (this.finishedIntro) return;
         this.vsLabel.setVisible(true);
-        this.vsLabel.y = VS_CARD_TOP - 20;
+        this.vsLabel.y = VS_CARD_VS_START_Y;
         this.scene.tweens.add({
           targets: this.vsLabel,
           y: VS_CARD_CENTER_Y,

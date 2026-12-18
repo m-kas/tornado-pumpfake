@@ -7,23 +7,32 @@ import { createRun, holdMsForZone } from '../logic/possession';
 import { selectPlayerLabel } from '../logic/vsRival';
 import {
   VS_CARD_BOTTOM,
-  VS_CARD_CAPTION_Y,
   VS_CARD_EDGE,
   VS_CARD_FIRST_CAPTION,
-  VS_CARD_LABEL_Y,
+  VS_CARD_HINT_Y,
   VS_CARD_NEW_CAPTION,
-  VS_CARD_PLAYER_X,
-  VS_CARD_RIVAL_X,
-  VS_CARD_RIVALRY_Y,
-  VS_CARD_TIP_Y,
+  VS_CARD_RIVALRY_SAMPLE,
+  VS_CARD_TIP_BOTTOM_MAX,
+  VS_CARD_TIP_MAX_W,
+  VS_CARD_TIP_TOP,
   VS_CARD_TOP,
   shouldShowVsCard,
   vsCardCaption,
   vsCardFitsCourt,
+  vsCardLayout,
+  vsCardLayoutRects,
   vsCardLevelTitle,
   vsCardPlateInBand,
-  vsCardPlateRect,
+  vsCardRectGap,
+  vsCardTipLines,
 } from './vsCardLayout';
+
+function longestRosterNames(): { playerName: string; rivalName: string } {
+  const ranked = [...ROSTER]
+    .map((p) => selectPlayerLabel(p))
+    .sort((a, b) => b.length - a.length || b.localeCompare(a));
+  return { playerName: ranked[0]!, rivalName: ranked[1]! };
+}
 
 describe('vsCardLayout', () => {
   it('covers the court band inside 180×320 with ≥2 px margins', () => {
@@ -31,6 +40,7 @@ describe('vsCardLayout', () => {
     expect(GAME_HEIGHT).toBe(320);
     expect(VS_CARD_TOP).toBe(20);
     expect(VS_CARD_BOTTOM).toBe(200);
+    expect(VS_CARD_HINT_Y).toBe(260);
     expect(vsCardFitsCourt()).toBe(true);
   });
 
@@ -44,24 +54,98 @@ describe('vsCardLayout', () => {
     expect(vsCardLevelTitle(4)).toBe('POZIOM 4');
   });
 
-  it('keeps name, caption and rivalry plates inside the court band', () => {
-    for (const player of ROSTER) {
-      const name = selectPlayerLabel(player);
-      const playerPlate = vsCardPlateRect(VS_CARD_PLAYER_X, VS_CARD_LABEL_Y, name);
-      const rivalPlate = vsCardPlateRect(VS_CARD_RIVAL_X, VS_CARD_LABEL_Y, name);
-      expect(vsCardPlateInBand(playerPlate, VS_CARD_EDGE), `player ${name}`).toBe(true);
-      expect(vsCardPlateInBand(rivalPlate, VS_CARD_EDGE), `rival ${name}`).toBe(true);
-    }
-    for (const caption of [VS_CARD_FIRST_CAPTION, VS_CARD_NEW_CAPTION]) {
-      const plate = vsCardPlateRect(VS_CARD_RIVAL_X, VS_CARD_CAPTION_Y, caption);
-      expect(vsCardPlateInBand(plate, VS_CARD_EDGE), caption).toBe(true);
-    }
-    const rivalry = 'TWOJE PKT NA NIM: 999 · BLOKI: 99';
-    const rivalryPlate = vsCardPlateRect(VS_CARD_RIVAL_X, VS_CARD_RIVALRY_Y, rivalry);
-    expect(vsCardPlateInBand(rivalryPlate, VS_CARD_EDGE)).toBe(true);
+  it('uses the shortened level-2 tip without OBROŃCA!', () => {
+    expect(levelConfig(2).bannerTip).toBe('Zwód albo crossover, potem rzut');
+    expect(levelConfig(2).bannerTip).not.toMatch(/OBROŃCA!/);
+  });
 
-    // Tip sits on the bottom edge of the court band.
-    expect(VS_CARD_TIP_Y).toBeLessThanOrEqual(VS_CARD_BOTTOM - VS_CARD_EDGE);
+  it('keeps L2–12 layouts inside the court band with ≥2 px pairwise gaps', () => {
+    const { playerName, rivalName } = longestRosterNames();
+
+    for (let level = 2; level <= 12; level += 1) {
+      const tipSource = levelConfig(level).bannerTip;
+      const tipLines = vsCardTipLines(tipSource);
+      if (tipSource.trim()) {
+        expect(tipLines.length, `level ${level} tip lines`).toBeGreaterThan(0);
+        expect(tipLines.length, `level ${level} tip ≤2`).toBeLessThanOrEqual(2);
+        expect(tipLines.join(' '), `level ${level} tip join`).toBe(tipSource.trim());
+      } else {
+        expect(tipLines, `level ${level} empty tip`).toEqual([]);
+      }
+
+      const caption = vsCardCaption(level);
+      const rivalryCases = [false, true];
+      for (const hasRivalry of rivalryCases) {
+        const layout = vsCardLayout({
+          tipLines,
+          hasCaption: true,
+          hasRivalry,
+          playerName,
+          rivalName,
+          caption,
+          rivalry: hasRivalry ? VS_CARD_RIVALRY_SAMPLE : undefined,
+          levelTitle: vsCardLevelTitle(level),
+        });
+
+        expect(layout.vsStart.y, `L${level} rivalry=${hasRivalry} VS start top`).toBeGreaterThanOrEqual(
+          VS_CARD_TOP,
+        );
+
+        const rects = vsCardLayoutRects(layout);
+        for (const rect of rects) {
+          expect(
+            vsCardPlateInBand(rect, VS_CARD_EDGE),
+            `L${level} rivalry=${hasRivalry} rect ${JSON.stringify(rect)}`,
+          ).toBe(true);
+        }
+
+        if (layout.tip) {
+          expect(layout.tip.y).toBe(VS_CARD_TIP_TOP);
+          expect(layout.tip.y + layout.tip.h).toBeLessThanOrEqual(VS_CARD_TIP_BOTTOM_MAX);
+          expect(layout.tip.w).toBeLessThanOrEqual(VS_CARD_TIP_MAX_W);
+        }
+
+        for (let i = 0; i < rects.length; i += 1) {
+          for (let j = i + 1; j < rects.length; j += 1) {
+            const gap = vsCardRectGap(rects[i]!, rects[j]!);
+            expect(
+              gap,
+              `L${level} rivalry=${hasRivalry} gap ${i}/${j} = ${gap}`,
+            ).toBeGreaterThanOrEqual(2);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps fixed Y when caption / rivalry / tip are missing', () => {
+    const { playerName, rivalName } = longestRosterNames();
+    const full = vsCardLayout({
+      tipLines: vsCardTipLines(levelConfig(3).bannerTip),
+      hasCaption: true,
+      hasRivalry: true,
+      playerName,
+      rivalName,
+      caption: VS_CARD_NEW_CAPTION,
+      rivalry: VS_CARD_RIVALRY_SAMPLE,
+      levelTitle: 'POZIOM 3',
+    });
+    const bare = vsCardLayout({
+      tipLines: [],
+      hasCaption: false,
+      hasRivalry: false,
+      playerName,
+      rivalName,
+      levelTitle: 'POZIOM 3',
+    });
+    expect(bare.level.y).toBe(full.level.y);
+    expect(bare.player.y).toBe(full.player.y);
+    expect(bare.rival.y).toBe(full.rival.y);
+    expect(bare.vs.y).toBe(full.vs.y);
+    expect(bare.feetY).toBe(full.feetY);
+    expect(bare.caption).toBeUndefined();
+    expect(bare.rivalry).toBeUndefined();
+    expect(bare.tip).toBeUndefined();
   });
 
   it('uses snapshot().opponent after a level-up banner (not a pre-match guess)', () => {
