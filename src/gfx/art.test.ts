@@ -255,7 +255,7 @@ describe('actors', () => {
       }
     }
     expect(atk).toHaveLength(ATK_FRAMES);
-    expect(def).toHaveLength(10);
+    expect(def).toHaveLength(11);
   });
 
   it('places the pump-fake ball for set, face, pump and back', () => {

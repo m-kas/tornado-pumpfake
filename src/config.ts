@@ -140,21 +140,23 @@ export const CONFIG = {
   /** Shot release pose duration before follow-through. */
   releasePoseMs: 100,
   /**
-   * Max hang in the air (release + follow-through) before land, even while
-   * the ball is still flying. Keep ≤ ~350 ms.
+   * Hang at followThroughJumpPx after release before land.
+   * releasePoseMs + this ≤ 300 ms total jump.
    */
-  followThroughMaxMs: 350,
+  followThroughMaxMs: 120,
   /** Landing pose after hang ends / ball arrives. */
   landPoseMs: 100,
   /** Jump height during release (px); shadow stays on the floor. */
   releaseJumpPx: 4,
-  /** Jump height during follow-through (px). */
+  /** Jump height during follow-through hang (px). */
   followThroughJumpPx: 2,
   ankleBreakerSlowMoMs: 500,
   ankleBreakerTimeScale: 0.3,
   levelBannerMs: 1500,
-  /** Quiet gap after a possession before the next tip-off. */
-  possessionRestartMs: 200,
+  /** Quiet gap after a possession before the next tip-off (ball lands, result readable). */
+  possessionRestartMs: 700,
+  /** Court dim fade out+in between possessions (ms). */
+  possessionDimMs: 150,
   /** Approximate ball-flight durations (must match visual tweens). */
   ballFlightMs: {
     swish: 600,

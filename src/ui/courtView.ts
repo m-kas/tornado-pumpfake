@@ -14,6 +14,8 @@ import { HUD_BAND_H } from './hud';
 export type Arena = {
   root: Phaser.GameObjects.Container;
   net: Phaser.GameObjects.Sprite;
+  /** Front net lip above the flying ball when it drops through the rim. */
+  netFront: Phaser.GameObjects.Sprite;
 };
 
 /**
@@ -51,5 +53,15 @@ export function drawArena(scene: Phaser.Scene): Arena {
   floor.setDepth(0);
   crowd.setDepth(1);
   net.setDepth(8);
-  return { root, net };
+
+  // Front net strand above scene-level flight ball (depth 60) when it goes through.
+  const netFront = scene.add
+    .sprite(COURT.hoopX, COURT.netY, TEX_NET, 0)
+    .setOrigin(0.5, 0)
+    .setDepth(61);
+  if (scene.anims.exists('net-shake')) {
+    // Keep in sync visually when the back net shakes — play the same key.
+  }
+
+  return { root, net, netFront };
 }

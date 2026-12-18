@@ -113,19 +113,20 @@ describe('proportional pixel font', () => {
 });
 
 describe('select cards', () => {
-  it('fits every roster name in at most two lines above the meta row', () => {
+  it('fits every roster name on one line (card 55 / name ≤51)', () => {
+    expect(CARD_W).toBe(55);
+    expect(CARD_NAME_MAX_W).toBe(51);
     expect(CARD_META_BOTTOM).toBeLessThanOrEqual(CARD_H);
     expect(CARD_META_Y + FONT_LINE_HEIGHT).toBe(CARD_META_BOTTOM);
     for (const player of ROSTER) {
       const lines = cardNameLines(player.nazwa).split('\n');
-      expect(lines.length, player.nazwa).toBeLessThanOrEqual(2);
-      for (const line of lines) {
-        expect(measureTextWidth(line), line).toBeLessThanOrEqual(CARD_NAME_MAX_W);
-      }
+      expect(lines.length, player.nazwa).toBe(1);
+      expect(measureTextWidth(player.nazwa), player.nazwa).toBeLessThanOrEqual(CARD_NAME_MAX_W);
       expect(cardNameBottom(player.nazwa), player.nazwa).toBeLessThanOrEqual(CARD_META_Y);
       expect(cardTextFits(player.nazwa), player.nazwa).toBe(true);
       expect(CARD_NAME_Y).toBeLessThan(CARD_META_Y);
     }
+    expect(measureTextWidth('NIKODEM Ł.')).toBeLessThanOrEqual(CARD_NAME_MAX_W);
   });
 
   it('keeps the name band clear of the jersey number band', () => {

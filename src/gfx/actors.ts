@@ -50,12 +50,13 @@ export const DEF = {
   block: 5,
   leanL: 6,
   leanR: 7,
-  stagger: 8,
-  fall: 9,
+  staggerA: 8,
+  staggerB: 9,
+  fall: 10,
 } as const;
 
 export const ATK_FRAMES = 14;
-export const DEF_FRAMES = 10;
+export const DEF_FRAMES = 11;
 
 type Arms =
   | 'down'
@@ -66,12 +67,16 @@ type Arms =
   | 'face'
   | 'pump'
   | 'shoot'
-  | 'drop'
+  | 'swan'
   | 'reach'
   | 'one'
   | 'flail'
+  | 'windmill'
+  | 'windmill2'
+  | 'leanArms'
+  | 'prop'
   | 'cross';
-type Stance = 'stand' | 'knees' | 'air' | 'sit';
+type Stance = 'stand' | 'knees' | 'air' | 'sit' | 'sitCam';
 
 type Pose = {
   arms: Arms;
@@ -79,6 +84,10 @@ type Pose = {
   lean: number;
   bob: number;
   step: -1 | 0 | 1;
+  /** Extra head offset beyond torso lean (lean poses). */
+  headExtra?: number;
+  /** Outer-leg kick for lean (positive = further out on lean side). */
+  outerLeg?: number;
 };
 
 const ATK_POSES: Pose[] = [
@@ -95,10 +104,10 @@ const ATK_POSES: Pose[] = [
   // fakeBack: chest without the squat
   { arms: 'chest', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'set', stance: 'stand', lean: 0, bob: 0, step: 0 },
-  // release / followThrough share shoot arms (jump height is visual-only)
+  // release: shoot arms; followThrough + land keep swan-neck wrist
   { arms: 'shoot', stance: 'air', lean: 0, bob: 0, step: 0 },
-  { arms: 'shoot', stance: 'air', lean: 0, bob: 0, step: 0 },
-  { arms: 'drop', stance: 'stand', lean: 0, bob: 0, step: 0 },
+  { arms: 'swan', stance: 'air', lean: 0, bob: 0, step: 0 },
+  { arms: 'swan', stance: 'stand', lean: 0, bob: 0, step: 0 },
   { arms: 'one', stance: 'knees', lean: 1, bob: 0, step: 1 },
   { arms: 'one', stance: 'air', lean: 1, bob: 0, step: 0 },
 ];
@@ -111,10 +120,15 @@ const DEF_POSES: Pose[] = [
   { arms: 'up', stance: 'air', lean: 0, bob: 0, step: 0 },
   // Block: two separate arms up with open palms (no horizontal bar).
   { arms: 'reach', stance: 'air', lean: 0, bob: 0, step: 0 },
-  { arms: 'guard', stance: 'knees', lean: -2, bob: 0, step: 0 },
-  { arms: 'guard', stance: 'knees', lean: 2, bob: 0, step: 0 },
-  { arms: 'flail', stance: 'knees', lean: -2, bob: 0, step: 1 },
-  { arms: 'flail', stance: 'sit', lean: 0, bob: 0, step: 0 },
+  // leanL: body −2, head −1 more, outer (left) leg out, inner arm low / outer up
+  { arms: 'leanArms', stance: 'knees', lean: -2, bob: 0, step: -1, headExtra: -1, outerLeg: 2 },
+  // leanR: mirror of leanL
+  { arms: 'leanArms', stance: 'knees', lean: 2, bob: 0, step: 1, headExtra: 1, outerLeg: 2 },
+  // stagger A/B: torso back, windmill arms, one foot raised (swap)
+  { arms: 'windmill', stance: 'knees', lean: -2, bob: 0, step: 1 },
+  { arms: 'windmill2', stance: 'knees', lean: -1, bob: 1, step: -1 },
+  // ankle-breaker fall: sit facing camera, hands propped behind
+  { arms: 'prop', stance: 'sitCam', lean: 0, bob: 0, step: 0 },
 ];
 
 function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): void {
@@ -166,19 +180,44 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     vLine(grid, 13 + lean, y - 5, 5, 's');
     plot(grid, 2 + lean, y - 6, 's');
     plot(grid, 13 + lean, y - 6, 's');
-  } else if (arms === 'shoot') {
-    // Release / follow-through (right-handed base): throwing arm up with a 2 px hook
-    // kept on-grid above the scalp; guide hand beside the head.
+  } else if (arms === 'shoot' || arms === 'swan') {
+    // Release / follow / land: throwing arm up with a 2 px swan-neck hook;
+    // guide hand beside the head.
     vLine(grid, 12 + lean, y - 7, 8, 's');
     plot(grid, 13 + lean, y - 7, 's');
     plot(grid, 14 + lean, y - 7, 's');
     vLine(grid, 2 + lean, y - 4, 4, 's');
     plot(grid, 2 + lean, y - 5, 's');
-  } else if (arms === 'drop') {
-    // Land: arms falling after the release.
-    vLine(grid, 3 + lean, y - 1, 4, 's');
-    vLine(grid, 12 + lean, y - 3, 5, 's');
-    plot(grid, 13 + lean, y - 3, 's');
+  } else if (arms === 'leanArms') {
+    // Inner arm low across body, outer arm raised (lean sign decides which).
+    if (lean < 0) {
+      // Leaning left: left = outer (up), right = inner (low across).
+      vLine(grid, 1 + lean, y - 6, 6, 's');
+      plot(grid, 0 + lean, y - 6, 's');
+      hLine(grid, 5 + lean, y + 2, 5, 's');
+      plot(grid, 10 + lean, y + 2, 's');
+    } else {
+      vLine(grid, 14 + lean, y - 6, 6, 's');
+      plot(grid, 15 + lean, y - 6, 's');
+      hLine(grid, 6 + lean, y + 2, 5, 's');
+      plot(grid, 5 + lean, y + 2, 's');
+    }
+  } else if (arms === 'windmill') {
+    vLine(grid, 1 + lean, y - 6, 5, 's');
+    plot(grid, 0 + lean, y - 6, 's');
+    vLine(grid, 14 + lean, y + 1, 4, 's');
+    plot(grid, 15 + lean, y + 4, 's');
+  } else if (arms === 'windmill2') {
+    vLine(grid, 14 + lean, y - 6, 5, 's');
+    plot(grid, 15 + lean, y - 6, 's');
+    vLine(grid, 1 + lean, y + 1, 4, 's');
+    plot(grid, 0 + lean, y + 4, 's');
+  } else if (arms === 'prop') {
+    // Hands propped behind the hips while sitting.
+    vLine(grid, 1 + lean, y + 1, 3, 's');
+    plot(grid, 0 + lean, y + 3, 's');
+    vLine(grid, 14 + lean, y + 1, 3, 's');
+    plot(grid, 15 + lean, y + 3, 's');
   } else if (arms === 'reach') {
     // Defender block: two separate arms straight up, open palms, no bar.
     vLine(grid, 2 + lean, y - 8, 8, 's');
@@ -210,9 +249,21 @@ function drawLegs(
   step: -1 | 0 | 1,
   shortsY: number,
   height: number,
+  outerLeg = 0,
+  lean = 0,
 ): void {
   const y = shortsY + 2;
   const foot = height - 1;
+  if (stance === 'sitCam') {
+    // Sitting facing camera: thighs foreshortened, soles of both shoes toward viewer.
+    fillRect(grid, 4, Math.min(y, foot - 5), 8, 2, 's');
+    fillRect(grid, 3, foot - 3, 4, 3, 'b');
+    fillRect(grid, 9, foot - 3, 4, 3, 'b');
+    // Sole highlight
+    plot(grid, 4, foot - 2, 'w');
+    plot(grid, 10, foot - 2, 'w');
+    return;
+  }
   if (stance === 'sit') {
     hLine(grid, 2, Math.min(y, foot - 3), 12, 's');
     hLine(grid, 2, Math.min(y + 1, foot - 2), 12, 's');
@@ -231,40 +282,49 @@ function drawLegs(
     return;
   }
   const spread = stance === 'knees';
-  const leftX = spread ? 3 : 5;
-  const rightX = spread ? 11 : 9;
-  const leftDrop = step < 0 ? 0 : step > 0 ? 1 : 0;
-  const rightDrop = step > 0 ? 0 : step < 0 ? 1 : 0;
+  let leftX = spread ? 3 : 5;
+  let rightX = spread ? 11 : 9;
+  // Outer leg kicked further out on lean.
+  if (outerLeg > 0 && lean < 0) leftX = Math.max(0, leftX - outerLeg);
+  if (outerLeg > 0 && lean > 0) rightX = Math.min(ACTOR_W - 2, rightX + outerLeg);
+  // Raised foot for stagger (step points at the planted side).
+  const leftDrop = step < 0 ? 0 : step > 0 ? 2 : 0;
+  const rightDrop = step > 0 ? 0 : step < 0 ? 2 : 0;
   const leftLen = Math.max(2, foot - 1 - (y + leftDrop));
   const rightLen = Math.max(2, foot - 1 - (y + rightDrop));
   vLine(grid, leftX, y + leftDrop, leftLen, 's');
   vLine(grid, leftX + 1, y + leftDrop, leftLen, 's');
   vLine(grid, rightX, y + rightDrop, rightLen, 's');
   vLine(grid, rightX + 1, y + rightDrop, rightLen, 's');
-  fillRect(grid, leftX, foot - 1, 2, 2, 'b');
-  fillRect(grid, rightX, foot - 1, 2, 2, 'b');
+  fillRect(grid, leftX, Math.min(foot - 1, y + leftDrop + leftLen - 1), 2, 2, 'b');
+  fillRect(grid, rightX, Math.min(foot - 1, y + rightDrop + rightLen - 1), 2, 2, 'b');
 }
 
 export function drawPose(pose: Pose, height: number, nr: number): string[] {
   const grid = blank(ACTOR_W, height);
-  const sit = pose.stance === 'sit' ? Math.min(6, Math.max(0, height - 18)) : 0;
+  const sit =
+    pose.stance === 'sit' || pose.stance === 'sitCam'
+      ? Math.min(6, Math.max(0, height - 18))
+      : 0;
   const bob = pose.bob;
   const lean = pose.lean;
+  const headLean = lean + (pose.headExtra ?? 0);
   const headY = 1 + bob + sit;
-  fillRect(grid, 5 + lean, headY, 6, 5, 's');
-  fillRect(grid, 5 + lean, headY, 6, 2, 'h');
-  plot(grid, 4 + lean, headY + 1, 'h');
-  plot(grid, 11 + lean, headY + 1, 'h');
-  plot(grid, 6 + lean, headY + 3, 'y');
-  plot(grid, 9 + lean, headY + 3, 'y');
+  fillRect(grid, 5 + headLean, headY, 6, 5, 's');
+  fillRect(grid, 5 + headLean, headY, 6, 2, 'h');
+  plot(grid, 4 + headLean, headY + 1, 'h');
+  plot(grid, 11 + headLean, headY + 1, 'h');
+  plot(grid, 6 + headLean, headY + 3, 'y');
+  plot(grid, 9 + headLean, headY + 3, 'y');
 
   const torsoY = headY + 6;
-  const torsoH = pose.stance === 'knees' || pose.stance === 'sit' ? 6 : 7;
+  const torsoH =
+    pose.stance === 'knees' || pose.stance === 'sit' || pose.stance === 'sitCam' ? 6 : 7;
   const torsoX = 3 + lean;
   fillRect(grid, torsoX, torsoY, TORSO_W, torsoH, 'k');
   const shortsY = torsoY + torsoH;
   fillRect(grid, 4 + lean, shortsY, 8, 2, 'w');
-  drawLegs(grid, pose.stance, pose.step, shortsY, height);
+  drawLegs(grid, pose.stance, pose.step, shortsY, height, pose.outerLeg ?? 0, lean);
   drawArms(grid, pose.arms, lean, torsoY);
   const field = numberFieldRect(nr, torsoX, torsoY, TORSO_W, torsoH);
   applyStripes(grid, field);

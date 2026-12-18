@@ -10,14 +10,20 @@ export const BALL = inkOutline([
   '......',
 ]);
 
-export const BALL_MONEY = inkOutline([
-  '......',
-  '.wwww.',
-  '.wpkw.',
-  '.wpww.',
-  '.wwww.',
-  '......',
-]);
+/**
+ * MONEY BALL: round 6×6, transparent corners, left half white / right red,
+ * dark seam + 1 px outline.
+ */
+export const BALL_MONEY = [
+  '..oooo..',
+  '.owwwpo.',
+  'owwwwppo',
+  'owwssppo',
+  'owwwwppo',
+  '.owwwpo.',
+  '..oooo..',
+  '........',
+];
 
 export const SPARK = ['ww', 'ww'];
 

@@ -2,8 +2,8 @@ import { GAME_WIDTH } from '../config';
 import { FONT_LINE_GAP, FONT_LINE_HEIGHT, measureTextWidth, wrapOnSpaces } from '../gfx/fontGlyphs';
 
 export const SELECT_COLS = 3;
-export const SELECT_PAD = 6;
-export const SELECT_GAP = 4;
+export const SELECT_PAD = 4;
+export const SELECT_GAP = 3;
 export const CARD_W = Math.floor(
   (GAME_WIDTH - SELECT_PAD * 2 - SELECT_GAP * (SELECT_COLS - 1)) / SELECT_COLS,
 );

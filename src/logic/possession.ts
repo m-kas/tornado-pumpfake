@@ -401,6 +401,13 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const showLevelBanner = () => {
     phase = 'banner';
+    // Clock shows the full upcoming action time, not leftover from the last play.
+    clockMs = tuning().actionClockMs;
+    clockLowEmitted = false;
+    profile = tuning().defender;
+    // New defender already on the wing in GOTOWY while the banner is up.
+    defender = createDefender(profile, playerSide, lastAdvance, log, actionRng);
+    emitDefender();
     const tip = tuning().bannerTip;
     push({
       type: 'level_banner',
@@ -554,7 +561,7 @@ export function createRun(opts: CreateRunOptions): Run {
     );
     if (layup.made) {
       const id = rivalId();
-      if (layup.ankleBreaker) push({ type: 'ankle_breaker', defenderId: id });
+      // ankle_breaker event already fired at drive_start when known; label stays here.
       const { gained, leveled } = registerMake({
         basePoints: CONFIG.points.layup,
         swish: false,
@@ -674,6 +681,10 @@ export function createRun(opts: CreateRunOptions): Run {
         clockAtStart: clockMs,
         resolveAt: now + duration,
       };
+      // Slow-mo starts at drive start when ankleBreaker is already known.
+      if (verdict.ankleBreaker) {
+        push({ type: 'ankle_breaker', defenderId: rivalId() });
+      }
       push({
         type: 'drive_start',
         kind: 'layup',

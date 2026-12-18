@@ -329,6 +329,68 @@ describe('possession run', () => {
     expect(after).toBeGreaterThan(t);
   });
 
+  it('keeps possessionRestartMs at 700 so the ball can land before tip-off', () => {
+    expect(CONFIG.possessionRestartMs).toBe(700);
+  });
+
+  it('emits ankle_breaker at drive_start when the verdict is already known', () => {
+    const base = levelConfig(2);
+    const dual = createDualRng(42);
+    const airMs = base.defender!.airMs;
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        hasTutorLevel: false,
+        makesToLevelUp: 99,
+        startingLives: 99,
+        levelTuning: () => ({
+          ...base,
+          defender: {
+            ...base.defender!,
+            reactionMs: 10_000,
+            biteChance: 1,
+            blockChance: 0,
+          },
+        }),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 42,
+    });
+    run.advance(0);
+    let t = 50;
+    // Fake bite → air → crossover while airborne → land into ZACHWIANY.
+    run.input('fake', t);
+    t += 40;
+    run.advance(t);
+    expect(run.snapshot().defender.state).toBe('W_POWIETRZU');
+    const side = run.snapshot().playerSide === 'left' ? 'right' : 'left';
+    // Crossover flips the player; buffer after fake anim if needed.
+    t = Math.max(t, 50 + CONFIG.fakeAnimMs);
+    run.advance(t);
+    run.input('crossover', t);
+    t += CONFIG.crossoverAnimMs + 20;
+    run.advance(t);
+    // Wait until airborne defender lands stunned.
+    for (let i = 0; i < Math.ceil(airMs / 16) + 20; i += 1) {
+      t += 16;
+      run.advance(t);
+      if (run.snapshot().defender.state === 'ZACHWIANY') break;
+    }
+    expect(run.snapshot().defender.state).toBe('ZACHWIANY');
+    void side;
+    const events = run.input('drive', t + 20);
+    const ankleIdx = events.findIndex((e) => e.type === 'ankle_breaker');
+    const driveIdx = events.findIndex((e) => e.type === 'drive_start');
+    expect(ankleIdx).toBeGreaterThanOrEqual(0);
+    expect(driveIdx).toBeGreaterThanOrEqual(0);
+    expect(ankleIdx).toBeLessThan(driveIdx);
+    // No second ankle_breaker when the lay-up resolves.
+    const after = drain(run, t + 20, 80);
+    const ankles = after.events.filter((e) => e.type === 'ankle_breaker');
+    expect(ankles.length).toBe(0);
+  });
+
   it('holdMsForZone lands in the requested band', () => {
     const dual = createDualRng(3);
     const greenWidth = 0.2;

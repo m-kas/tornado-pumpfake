@@ -12,6 +12,7 @@ export type HudState = {
   clockMs: number;
   streak: number;
   clockLow: boolean;
+  moneyBall: boolean;
   /** "#28 · #7" or just the player when nobody is defending yet. */
   matchup: string;
 };
@@ -19,7 +20,7 @@ export type HudState = {
 /** Height of the dark band covering both HUD rows. */
 export const HUD_BAND_H = 20;
 
-/** Top HUD strip: score, lives, level, clock, streak. */
+/** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {
   private readonly scoreText: Phaser.GameObjects.BitmapText;
   private readonly hearts: Phaser.GameObjects.Image[];
@@ -27,6 +28,7 @@ export class Hud {
   private readonly clockText: Phaser.GameObjects.BitmapText;
   private readonly streakText: Phaser.GameObjects.BitmapText;
   private readonly matchupText: Phaser.GameObjects.BitmapText;
+  private readonly moneyBadge: Phaser.GameObjects.Container;
   private pulsing = false;
 
   constructor(scene: Phaser.Scene) {
@@ -49,6 +51,17 @@ export class Hud {
       origin: [1, 0],
       depth: 50,
     });
+
+    const badgeBg = scene.add.rectangle(0, 0, 52, 8, hexToNumber(TEAM.kolory.akcent));
+    const badgeLabel = pixelText(scene, 0, 0, 'MONEY BALL', {
+      tint: tintFor(TEAM.paleta.bialy.swiatlo),
+      origin: [0.5, 0.5],
+      align: 'center',
+    });
+    this.moneyBadge = scene.add
+      .container(GAME_WIDTH / 2, 14, [badgeBg, badgeLabel])
+      .setDepth(51)
+      .setVisible(false);
   }
 
   update(state: HudState): void {
@@ -59,6 +72,7 @@ export class Hud {
     this.levelText.setText(`POZ ${state.level}`);
     this.streakText.setText(state.streak > 0 ? `SERIA ${state.streak}` : '');
     this.matchupText.setText(state.matchup);
+    this.moneyBadge.setVisible(state.moneyBall);
 
     const secs = Math.max(0, state.clockMs / 1000);
     this.clockText.setText(secs.toFixed(1));

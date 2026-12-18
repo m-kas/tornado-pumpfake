@@ -4,6 +4,7 @@ import { GENERIC_RIVAL, ROSTER, handOf, type RosterPlayer } from '../data/roster
 import { TEAM } from '../data/team';
 import {
   ATK,
+  DEF,
   ACTOR_W,
   attackerFrames,
   attackerKey,
@@ -259,7 +260,9 @@ function addAnims(scene: Phaser.Scene, texture: string, kind: 'atk' | 'def'): vo
   make('block', [5], 1, -1);
   make('leanL', [6], 1, -1);
   make('leanR', [7], 1, -1);
-  make('fall', [8, 9], 3, 0);
+  // ZACHWIANY: two frames every 120 ms.
+  make('stagger', [DEF.staggerA, DEF.staggerB], 1000 / 120, -1);
+  make('fall', [DEF.fall], 1, -1);
 }
 
 function installPeople(scene: Phaser.Scene): void {
@@ -289,7 +292,7 @@ function installProps(scene: Phaser.Scene): void {
     o: p.czarny.obrys,
     w: p.bialy.swiatlo,
     p: p.czerwony.baza,
-    k: p.czerwony.cien,
+    s: p.czarny.baza,
   };
   const ink = {
     '.': null,

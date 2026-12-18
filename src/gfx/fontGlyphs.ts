@@ -95,8 +95,10 @@ const RAW: Record<string, number[]> = {
   ' ': [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   '!': cap([0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100]),
   '"': cap([0b01010, 0b01010, 0b01010, 0, 0, 0, 0]),
-  '#': cap([0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010, 0]),
-  '%': cap([0b11001, 0b11010, 0b00100, 0b01011, 0b10011, 0, 0]),
+  // Rows 2–8: checker hash (spec cell).
+  '#': cap([0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010]),
+  // Rows 2–8: percent (spec cell).
+  '%': cap([0b11000, 0b11001, 0b00010, 0b00100, 0b01000, 0b10011, 0b00011]),
   "'": cap([0b00100, 0b00100, 0b01000, 0, 0, 0, 0]),
   '(': cap([0b00010, 0b00100, 0b01000, 0b01000, 0b01000, 0b00100, 0b00010]),
   ')': cap([0b01000, 0b00100, 0b00010, 0b00010, 0b00010, 0b00100, 0b01000]),
@@ -117,7 +119,8 @@ const RAW: Record<string, number[]> = {
   '7': cap([0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000]),
   '8': cap([0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110]),
   '9': cap([0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100]),
-  ':': cap([0, 0b10000, 0b10000, 0, 0b10000, 0b10000, 0]),
+  // Dots in rows 4–5 and 7–8 (lower dot starts at baseline row 8).
+  ':': [0, 0, 0, 0, 0b10000, 0b10000, 0, 0b10000, 0b10000, 0, 0],
   ';': [0, 0, 0, 0b10000, 0b10000, 0, 0b10000, 0b10000, 0b01000, 0, 0],
   '?': cap([0b01110, 0b10001, 0b00001, 0b00010, 0b00100, 0, 0b00100]),
   A,
@@ -169,11 +172,11 @@ const RAW: Record<string, number[]> = {
   w: low([0b10001, 0b10001, 0b10101, 0b10101, 0b01010]),
   x: low([0b10001, 0b01010, 0b00100, 0b01010, 0b10001]),
   z,
-  // Descenders: body in 4–8, tail in 9–10.
-  g: [0, 0, 0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b00001, 0b00001, 0b01110],
+  // Descenders: body ends row 8, tail in 9–10 (spec cells).
+  g: [0, 0, 0, 0, 0b01111, 0b10001, 0b10001, 0b10001, 0b01111, 0b00001, 0b01110],
   j: [0, 0, 0b00010, 0, 0b00110, 0b00010, 0b00010, 0b00010, 0b00010, 0b10010, 0b01100],
-  p: [0, 0, 0, 0, 0b11110, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000, 0b10000],
-  q: [0, 0, 0, 0, 0b01111, 0b10001, 0b01111, 0b00001, 0b00001, 0b00001, 0b00001],
+  p: [0, 0, 0, 0, 0b11110, 0b10001, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000],
+  q: [0, 0, 0, 0, 0b01111, 0b10001, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001],
   y: [0, 0, 0, 0, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b01000],
   // Diacritics built from base letters (no redraw / no shortening).
   Ą: withOgonek(A),
@@ -337,11 +340,27 @@ export function glyphAdvance(ch: string): number {
   return width + GLYPH_GAP;
 }
 
+/** Ink width of a string with gaps between glyphs, but no gap after the last letter. */
 export function measureTextWidth(text: string): number {
-  let width = 0;
+  const chars: string[] = [];
   for (const ch of text) {
     if (ch === '\n' || ch === '\r') continue;
-    width += glyphAdvance(ch);
+    chars.push(ch);
+  }
+  let width = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i]!;
+    if (ch === ' ' || ch === '\u00A0') {
+      width += SPACE_ADVANCE;
+      continue;
+    }
+    const drawn = glyphDrawnWidth(ch);
+    if (drawn <= 0) {
+      width += SPACE_ADVANCE;
+      continue;
+    }
+    width += drawn;
+    if (i < chars.length - 1) width += GLYPH_GAP;
   }
   return width;
 }
