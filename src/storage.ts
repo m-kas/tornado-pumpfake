@@ -23,6 +23,8 @@ const SELECTED_KEY = `${STORAGE_PREFIX}zawodnik`;
 export const SOUND_KEY = `${STORAGE_PREFIX}dzwiek`;
 /** Music on/off — Etap 7b (`tpf.v1.muzyka`). Default on. */
 export const MUSIC_KEY = `${STORAGE_PREFIX}muzyka`;
+/** Tutorial “Jak grać” seen — Etap 8c (`tpf.v1.samouczek`). Default unseen. */
+export const TUTORIAL_KEY = `${STORAGE_PREFIX}samouczek`;
 
 function emptyRivalry(): RivalryStat {
   return { points: 0, blocks: 0, turnovers: 0 };
@@ -233,4 +235,16 @@ export function wouldBeatHighScore(
   score: number,
 ): boolean {
   return score > getPlayerRecord(modeId, playerId).highScore;
+}
+
+/** `true` after the player finished both tutorial boards once. */
+export function loadTutorialSeen(): boolean {
+  const raw = readRaw(TUTORIAL_KEY);
+  if (raw === null) return false;
+  return raw === '1' || raw === 'on' || raw === 'true';
+}
+
+/** Persist tutorial completion: `1` = seen. */
+export function saveTutorialSeen(seen: boolean): boolean {
+  return writeRaw(TUTORIAL_KEY, seen ? '1' : '0');
 }

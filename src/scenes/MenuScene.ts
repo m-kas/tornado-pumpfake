@@ -2,10 +2,12 @@ import Phaser from 'phaser';
 import { unlockAudio } from '../audio/mute';
 import {
   isAudioUnlocked,
+  playSfx,
   prefersReducedMotion,
   resumeAudioIfNeeded,
 } from '../audio/engine';
 import { isMusicMuted, musicLoopPositionSec, MUSIC_BPM } from '../audio/music';
+import { SfxId } from '../audio/sfx';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { ROSTER } from '../data/roster';
@@ -27,6 +29,7 @@ import {
   TITLE_SHINE_PERIOD_MS,
   titleShineStartMs,
 } from '../ui/titleShine';
+import { createTutorialOverlay, type TutorialOverlay } from '../ui/tutorial';
 import { TEX_LOGO } from './BootScene';
 import type { GameScene } from './GameScene';
 
@@ -43,6 +46,8 @@ const GRAJ_Y = 200;
 const RECORD_Y = 228;
 /** Reserved slots under GRAJ for JAK GRAĆ (8c) and TRENER (9). */
 const SECONDARY_SLOT_Y = 252;
+const JAK_GRAC_W = 88;
+const JAK_GRAC_H = 18;
 
 export class MenuScene extends Phaser.Scene {
   private grajBg?: Phaser.GameObjects.Rectangle;
@@ -53,6 +58,8 @@ export class MenuScene extends Phaser.Scene {
   private logoHit?: Phaser.GameObjects.Zone;
   private windGfx: Phaser.GameObjects.Graphics[] = [];
   private titleLetters: Phaser.GameObjects.BitmapText[] = [];
+  private tutorial?: TutorialOverlay;
+  private jakGracBg?: Phaser.GameObjects.Rectangle;
 
   constructor() {
     super('Menu');
@@ -63,6 +70,8 @@ export class MenuScene extends Phaser.Scene {
     this.pulseClockStart = this.time.now;
     this.windGfx = [];
     this.titleLetters = [];
+    this.tutorial?.destroy();
+    this.tutorial = undefined;
 
     // Attract-mode Game behind the menu chrome.
     const seed = (Math.random() * 0xffffffff) >>> 0;
@@ -106,9 +115,10 @@ export class MenuScene extends Phaser.Scene {
 
     this.buildGrajButton();
     this.buildRecordLine();
-    // Spacer for future JAK GRAĆ / TRENER (Etap 8c / 9).
+    this.buildJakGracButton();
+    // Spacer reserved for TRENER (Etap 9) under JAK GRAĆ.
     this.add
-      .rectangle(GAME_WIDTH / 2, SECONDARY_SLOT_Y, 2, 2, hexToNumber(TEAM.kolory.ciemny))
+      .rectangle(GAME_WIDTH / 2, SECONDARY_SLOT_Y + 22, 2, 2, hexToNumber(TEAM.kolory.ciemny))
       .setAlpha(0)
       .setDepth(100);
 
@@ -132,14 +142,26 @@ export class MenuScene extends Phaser.Scene {
 
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
       void unlockAudio().then(() => resumeAudioIfNeeded());
+      if (this.tutorial) {
+        this.tutorial.advance();
+        return;
+      }
       if (isAudioControlHit(pointer.x, pointer.y)) return;
       if (this.isLogoHit(pointer.x, pointer.y)) return;
+      if (this.isJakGracHit(pointer.x, pointer.y)) return;
       // First tap unlocks audio only — GRAJ / Enter / Space leave the menu.
     };
     this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
 
     const keyboard = this.input.keyboard;
     const onKey = (event: KeyboardEvent) => {
+      if (this.tutorial) {
+        if (event.repeat) return;
+        if (event.code === 'Enter' || event.code === 'Space') {
+          this.tutorial.advance();
+        }
+        return;
+      }
       if (event.code === 'Enter' || event.code === 'Space') {
         keyboard?.off('keydown', onKey);
         this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
@@ -151,12 +173,15 @@ export class MenuScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       keyboard?.off('keydown', onKey);
       this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
+      this.tutorial?.destroy();
+      this.tutorial = undefined;
       this.tweens.killAll();
     });
 
     // GRAJ click
     this.grajBg?.setInteractive({ useHandCursor: true });
     this.grajBg?.on('pointerup', () => {
+      if (this.tutorial) return;
       void unlockAudio().then(() => {
         goSelect();
       });
@@ -170,6 +195,47 @@ export class MenuScene extends Phaser.Scene {
 
   private isLogoHit(x: number, y: number): boolean {
     return x >= 90 - 32 && x <= 90 + 32 && y >= 56 - 32 && y <= 56 + 32;
+  }
+
+  private isJakGracHit(x: number, y: number): boolean {
+    const left = GAME_WIDTH / 2 - JAK_GRAC_W / 2;
+    const top = SECONDARY_SLOT_Y - JAK_GRAC_H / 2;
+    return x >= left && x <= left + JAK_GRAC_W && y >= top && y <= top + JAK_GRAC_H;
+  }
+
+  private openTutorial(): void {
+    if (this.tutorial || this.starting) return;
+    playSfx(SfxId.UiClick);
+    this.tutorial = createTutorialOverlay(this, {
+      onDone: () => {
+        this.tutorial?.destroy();
+        this.tutorial = undefined;
+        playSfx(SfxId.UiClick);
+      },
+    });
+  }
+
+  private buildJakGracButton(): void {
+    this.jakGracBg = this.add
+      .rectangle(
+        GAME_WIDTH / 2,
+        SECONDARY_SLOT_Y,
+        JAK_GRAC_W,
+        JAK_GRAC_H,
+        hexToNumber(TEAM.kolory.glowny),
+      )
+      .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
+      .setDepth(100)
+      .setInteractive({ useHandCursor: true });
+    pixelText(this, GAME_WIDTH / 2, SECONDARY_SLOT_Y, 'JAK GRAĆ', {
+      origin: [0.5, 0.5],
+      tint: tintFor(TEXT_PAIRS.actionButton.fg),
+    }).setDepth(101);
+    this.jakGracBg.on('pointerup', () => {
+      void unlockAudio().then(() => {
+        this.openTutorial();
+      });
+    });
   }
 
   private buildTitle(instant: boolean): void {

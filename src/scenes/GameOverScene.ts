@@ -11,6 +11,11 @@ import { playSfx } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
 import { isDebugEnabled } from '../ui/debug';
 import { attachMuteButton } from '../ui/muteButton';
+import {
+  buildShareText,
+  currentSharePageUrl,
+  shareOrCopy,
+} from '../ui/share';
 import { appVersion } from '../version';
 
 export type GameOverPayload = {
@@ -29,6 +34,8 @@ export type GameOverPayload = {
   version: string;
   defenders: string[];
 };
+
+const REGISTRY_TITLE_DROPPED = 'menuTitleDropped';
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -134,14 +141,18 @@ export class GameOverScene extends Phaser.Scene {
       tint: tintFor(TEXT_PAIRS.hud.fg),
     });
 
-    const btnW = 76;
-    const btnH = 28;
-    const margin = 8;
+    const btnH = 24;
+    const margin = 6;
     const btnY = GAME_HEIGHT - margin - btnH / 2;
+    const shareY = btnY - btnH - 6;
+    const btnW = 52;
+    const gap = 6;
+    const totalW = btnW * 3 + gap * 2;
+    const left = Math.floor((GAME_WIDTH - totalW) / 2) + btnW / 2;
 
     if (isDebugEnabled()) {
       const copyBtn = this.add
-        .text(GAME_WIDTH / 2, btnY - btnH / 2 - 16, 'Kopiuj raport', {
+        .text(GAME_WIDTH / 2, shareY - 14, 'Kopiuj raport', {
           fontFamily: 'monospace',
           fontSize: '8px',
           color: TEXT_PAIRS.hudMuted.fg,
@@ -177,17 +188,58 @@ export class GameOverScene extends Phaser.Scene {
       });
     }
 
+    const shareBtn = this.add
+      .rectangle(GAME_WIDTH / 2, shareY, 108, btnH, hexToNumber(TEXT_PAIRS.lightButton.bg))
+      .setDepth(11)
+      .setInteractive({ useHandCursor: true });
+    const shareLabel = pixelText(this, GAME_WIDTH / 2, shareY, 'UDOSTĘPNIJ', {
+      origin: [0.5, 0.5],
+      align: 'center',
+      font: FONT_DARK,
+      depth: 12,
+    });
+    shareBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      playSfx(SfxId.UiClick);
+      const text = buildShareText(
+        {
+          playerLabel: payload.playerLabel || 'GRACZ',
+          score: payload.score,
+          level: payload.level,
+          seed: payload.seed,
+        },
+        currentSharePageUrl(),
+      );
+      void shareOrCopy(text).then((result) => {
+        if (result === 'copied') shareLabel.setText('SKOPIOWANO');
+        else if (result === 'shared') shareLabel.setText('WYSŁANO');
+      });
+    });
+
     const restart = () => {
-      this.scene.start('Game');
+      this.scene.start('Game', { playerId: payload.playerId || undefined });
     };
     const changePlayer = () => {
       this.scene.start('Select');
     };
+    const goMenu = () => {
+      this.registry.set(REGISTRY_TITLE_DROPPED, true);
+      this.scene.start('Menu');
+    };
 
-    // Same order as Select: secondary on the left, accent play on the right.
     addChoiceButton(
       this,
-      margin + btnW / 2,
+      left,
+      btnY,
+      btnW,
+      btnH,
+      'MENU',
+      TEXT_PAIRS.lightButton.bg,
+      TEXT_PAIRS.lightButton.fg,
+      goMenu,
+    );
+    addChoiceButton(
+      this,
+      left + btnW + gap,
       btnY,
       btnW,
       btnH,
@@ -198,7 +250,7 @@ export class GameOverScene extends Phaser.Scene {
     );
     addChoiceButton(
       this,
-      GAME_WIDTH - margin - btnW / 2,
+      left + (btnW + gap) * 2,
       btnY,
       btnW,
       btnH,
@@ -210,7 +262,7 @@ export class GameOverScene extends Phaser.Scene {
 
     this.input.keyboard?.once('keydown-ENTER', restart);
     this.input.keyboard?.once('keydown-SPACE', restart);
-    this.input.keyboard?.once('keydown-ESC', changePlayer);
+    this.input.keyboard?.once('keydown-ESC', goMenu);
   }
 }
 
