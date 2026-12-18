@@ -766,10 +766,10 @@ Gotowe, gdy:
 
 ### Etap 7c · Balans poziomów i 4 życia (ok. 30 min)
 
-Cel: trudność rośnie równo, bez ściany na poziomie 5, a gracz ma 4 życia. Zrobić przed scaleniem etapu 7. Powód: poziom 5 zmieniał naraz reakcję obrońcy, szansę bloku, zieloną strefę i wychylanie, więc nawet doświadczony gracz rzadko dochodził dalej niż do poziomu 5.
+Cel: trudność rośnie równo, bez ściany na poziomie 5, a gracz ma 4 życia. Zrobić przed scaleniem etapu 7. Powód: poziom 5 zmieniał naraz reakcję obrońcy, szansę bloku, zieloną strefę i wychylanie, więc nawet doświadczony gracz rzadko dochodził dalej niż do poziomu 5. Przy okazji napisy po lay-upie z dosuwającym się obrońcą mówią, co się stało, bo samo „KONTEST” było niejasne.
 
 ```text
-ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb debug i symulację balansu. Logika gry zostaje bez zmian.
+ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb debug i symulację balansu oraz dwa komunikaty po lay-upie. Zasady gry zostają bez zmian.
 1. Tabela poziomów (CONFIG.levels):
    - 1: bez obrońcy, zielona strefa 0.25, zegar 8000 ms (bez zmian)
    - 2: reactionMs 700, biteChance 0.8, blockChance 0.35, greenWidth 0.2, zegar 8000 ms, bez pamięci powtórek i bez wychylania (bez zmian)
@@ -782,6 +782,7 @@ ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb 
 4. Tryb debug: adres z ?debug=1&poziom=N zaczyna grę od poziomu N, z pełnymi życiami i banerem poziomu N. Bez debug=1 parametr nic nie robi, a gra zaczęta od poziomu N nie zapisuje rekordów.
 5. Symulacja balansu (balanceSim): dodaj bota średniego obok przeciętnego i dobrego. Decyzje podejmuje jak dobry bot, ale reaguje po 400–650 ms i puszcza rzut z rozrzutem ok. 35 ms wokół środka zielonej strefy, więc szansa na zieloną zależy od jej szerokości na danym poziomie. W 15% posiadań na starcie, zanim pomyśli, rzuca pod kryjącego obrońcę albo w niego wbiega. Raport pokazuje dla każdego bota medianę poziomu i odsetek gier, które dochodzą do poziomu 6.
 6. Cele w teście balansu: mediana średniego bota 5–7, mediana dobrego co najmniej 7; żadna sztywna strategia przy włączonej pamięci powtórek nie przekracza 85% skuteczności (jak dziś).
+7. Komunikaty po lay-upie, gdy obrońca już się dosuwał (lay-up ze skutecznością ×0,5): pudło pokazuje „PUDŁO” z drugą linią „obrońca już dobiegał” zamiast „KONTEST”, a trafienie „LAYUP MIMO OBROŃCY” z punktami zamiast „LAYUP*”. Zasady, czasy i znacznik OPEN zostają bez zmian (OPEN dotyczy rzutu: rzut w trakcie dosuwania nie może zostać zablokowany). Test: oba napisy mają najwyżej 2 linie, a pierwsza mieści się w RESULT_LINE1_MAX_PX, także z BUZZER!.
 ```
 
 Gotowe, gdy:
@@ -790,6 +791,7 @@ Gotowe, gdy:
 - [ ] Na poziomie 5 da się trafić po crossoverze, a przejście z poziomu 4 nie jest ścianą.
 - [ ] HUD mieści 4 serca i nic w nim na siebie nie nachodzi.
 - [ ] Raport balansu pokazuje trzy boty i spełnia cele z punktu 6.
+- [ ] Pudło lay-upu przy dosuwającym się obrońcy pokazuje „PUDŁO / obrońca już dobiegał”, a trafienie „LAYUP MIMO OBROŃCY / +2”.
 - [ ] Po kilku grach Marcin dochodzi zwykle do poziomu 6.
 
 ### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)

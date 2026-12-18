@@ -424,6 +424,70 @@ describe('possession run', () => {
     expect(CONFIG.shotAirMaxMs).toBe(CONFIG.releasePoseMs + CONFIG.followThroughMaxMs);
   });
 
+  it('labels contested sliding lay-ups with clear captions (Etap 7c §7)', () => {
+    const base = levelConfig(2);
+    const dual = createDualRng(77);
+    const reactionMs = 80;
+    const slideMs = 400;
+    const run = createRun({
+      mode: {
+        ...DEFAULT_MODE,
+        hasTutorLevel: false,
+        makesToLevelUp: 99,
+        startingLives: 99,
+        levelTuning: () => ({
+          ...base,
+          defender: {
+            ...base.defender!,
+            reactionMs,
+            slideMs,
+            biteChance: 0,
+            blockChance: 0,
+            leanEnabled: false,
+            methodMemory: { ...base.defender!.methodMemory, enabled: false },
+          },
+        }),
+      },
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 77,
+    });
+    run.advance(0);
+    let t = 50;
+    run.input('crossover', t);
+    t += CONFIG.crossoverAnimMs + reactionMs + 20;
+    run.advance(t);
+    expect(run.snapshot().defender.state).toBe('PRZESUWA_SIE');
+
+    const events: RunEvent[] = [...run.input('drive', t)];
+    expect(events.some((e) => e.type === 'drive_start' && e.contested === true)).toBe(
+      true,
+    );
+    const drained = drain(run, t, 80);
+    events.push(...drained.events);
+
+    const resolved = events.find((e) => e.type === 'shot_resolved');
+    expect(resolved).toMatchObject({
+      type: 'shot_resolved',
+      kind: 'layup',
+      contested: true,
+      blocked: false,
+    });
+    const result = events.find((e) => e.type === 'result');
+    expect(result).toBeDefined();
+    if (resolved && resolved.type === 'shot_resolved' && resolved.made) {
+      expect(result).toMatchObject({
+        type: 'result',
+        text: 'LAYUP MIMO OBROŃCY\n+2',
+      });
+    } else {
+      expect(result).toMatchObject({
+        type: 'result',
+        text: 'PUDŁO\nobrońca już dobiegał',
+      });
+    }
+  });
+
   it('emits ankle_breaker at drive_start when the verdict is already known', () => {
     const base = levelConfig(2);
     const dual = createDualRng(42);

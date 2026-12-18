@@ -609,7 +609,9 @@ export function createRun(opts: CreateRunOptions): Run {
         buzzerBeater: isBuzzerBeater(pending.clockAtStart),
         moneyBall,
       });
-      const head = pending.contested && !layup.ankleBreaker ? 'LAYUP*' : 'LAYUP';
+      // Contested sliding lay-up (×0.5): spell out why, not the opaque LAYUP*.
+      const head =
+        pending.contested && !layup.ankleBreaker ? 'LAYUP MIMO OBROŃCY' : 'LAYUP';
       push({
         type: 'result',
         text: formatScoreResult({
@@ -639,7 +641,10 @@ export function createRun(opts: CreateRunOptions): Run {
       contested: pending.contested,
       defenderId: rivalId(),
     });
-    push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
+    push({
+      type: 'result',
+      text: pending.contested ? 'PUDŁO\nobrońca już dobiegał' : 'PUDŁO',
+    });
     applyLifeLoss('miss');
     armRestart(now, 'miss');
   };

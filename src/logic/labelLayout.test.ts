@@ -180,4 +180,27 @@ describe('labelLayout', () => {
     );
     expect(ankleBuzz).toBe('ANKLE BREAKER! SWISH · BUZZER!\n+21');
   });
+
+  it('keeps contested lay-up captions ≤2 lines with line 1 under RESULT_LINE1_MAX_PX (Etap 7c §7)', () => {
+    const miss = 'PUDŁO\nobrońca już dobiegał';
+    expect(miss.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(miss.split('\n')[0]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+    expect(measureTextWidth(miss.split('\n')[1]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+
+    const make = formatScoreResult({ kind: 'LAYUP MIMO OBROŃCY', points: 2 });
+    expect(make).toBe('LAYUP MIMO OBROŃCY\n+2');
+    expect(make.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(make.split('\n')[0]!)).toBeLessThanOrEqual(RESULT_LINE1_MAX_PX);
+
+    const makeBuzz = formatScoreResult({
+      kind: 'LAYUP MIMO OBROŃCY',
+      points: 2,
+      buzzer: true,
+    });
+    expect(makeBuzz.split('\n')).toHaveLength(2);
+    expect(measureTextWidth(makeBuzz.split('\n')[0]!)).toBeLessThanOrEqual(
+      RESULT_LINE1_MAX_PX,
+    );
+    expect(makeBuzz).toBe('LAYUP MIMO OBROŃCY · BUZZER!\n+2');
+  });
 });
