@@ -72,7 +72,7 @@ export const SFX: Record<SfxIdName, (number | undefined)[]> = {
   // Low method-read buzz.
   [SfxId.MethodBzzt]: [0.45, 0.02, 90, , 0.04, 0.08, 1, 0.4, , , , , , 0.5, , 0.4],
   // Release whoosh “fiuu”.
-  [SfxId.Shot]: [0.4, 0.05, 280, 0.02, 0.05, 0.16, 1, 1.4, -2, , , , , , , , 0.08],
+  [SfxId.Shot]: [0.8, 0.05, 280, 0.02, 0.05, 0.16, 1, 1.4, -2, , , , , , , , 0.08],
   // Ideal release ding.
   [SfxId.IdealDing]: [0.5, 0.01, 880, 0.01, 0.04, 0.18, 1, 1.8, , 0.15, 440, 0.05],
   // Rim clang.

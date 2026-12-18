@@ -10,8 +10,10 @@ export const MUSIC_BARS = 8;
 export const MUSIC_STEPS_PER_BAR = 16;
 /** Extra delay on odd 16ths → ~60% swing. */
 export const MUSIC_SWING = 0.2;
-/** Music bed vs SFX (30–40%). */
-export const MUSIC_GAIN = 0.35;
+/** Music bed vs SFX (kept quiet under effects). */
+export const MUSIC_GAIN = 0.13;
+/** Dense 16th hats from this level upward. */
+export const MUSIC_DENSE_FROM_LEVEL = 5;
 /** Level banner / pause duck. */
 export const MUSIC_DUCK_SCALE = 0.5;
 /** Quiet under the ?sfx board. */
@@ -319,11 +321,21 @@ let musicMuted = false;
 let ducked = false;
 let boardQuiet = false;
 let api: ZzfxApi | null = null;
-let audioBuffer: AudioBuffer | null = null;
+let normalBuffer: AudioBuffer | null = null;
+let denseBuffer: AudioBuffer | null = null;
 let building: Promise<void> | null = null;
 let source: AudioBufferSourceNode | null = null;
 let gainNode: GainNode | null = null;
 let started = false;
+/** Currently audible bed uses dense hats. */
+let activeDense = false;
+/** Desired dense state (from game level); applied at the next bar line. */
+let wantDense = false;
+/** AudioContext time when the current source started. */
+let sourceStartedAt = 0;
+/** Offset (seconds) into the loop buffer at start. */
+let sourceOffsetSec = 0;
+let pendingSwitchTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function isMusicMuted(): boolean {
   return musicMuted;
@@ -357,6 +369,18 @@ export function setMusicBoardQuiet(next: boolean): void {
   applyMusicGain();
 }
 
+/** Queue dense/normal bed from game level; swap lands on the next bar boundary. */
+export function setMusicGameLevel(level: number): void {
+  const next = level >= MUSIC_DENSE_FROM_LEVEL;
+  if (next === wantDense) return;
+  wantDense = next;
+  scheduleDenseSwitch();
+}
+
+export function musicUsesDenseHats(): boolean {
+  return activeDense;
+}
+
 function targetGain(): number {
   if (!isAudioUnlocked() || isMuted() || musicMuted) return 0;
   let g = MUSIC_GAIN;
@@ -381,80 +405,168 @@ async function loadApi(): Promise<ZzfxApi | null> {
   return api;
 }
 
-async function ensureBuffer(mod: ZzfxApi): Promise<AudioBuffer | null> {
-  if (audioBuffer) return audioBuffer;
+function finishMix(mix: Float32Array, sampleRate: number, seed: number): void {
+  const rnd = createMusicRng(seed);
+  const crackles = Math.floor((mix.length / sampleRate) * 7);
+  for (let i = 0; i < crackles; i++) {
+    const p = Math.floor(rnd() * mix.length);
+    const a = 0.015 + rnd() * 0.03;
+    mix[p]! += a * (rnd() < 0.5 ? -1 : 1);
+    mix[(p + 1) % mix.length]! -= a * 0.5;
+  }
+  let peak = 0;
+  for (const v of mix) peak = Math.max(peak, Math.abs(v));
+  if (peak > 0) {
+    const g = 0.89 / peak;
+    for (let i = 0; i < mix.length; i++) mix[i]! *= g;
+  }
+}
+
+async function renderLoopBuffer(
+  mod: ZzfxApi,
+  denseHats: boolean,
+  seed: number,
+): Promise<AudioBuffer> {
+  const sampleRate = mod.ZZFX.sampleRate || 44100;
+  const ctx = mod.ZZFX.audioContext;
+  const mix = new Float32Array(musicLoopSampleCount(sampleRate));
+  const cache = new Map<string, Float32Array>();
+  const buildSamples: BuildSamples = (p) => mod.ZZFX.buildSamples(...p);
+  for (let bar = 0; bar < MUSIC_BARS; bar++) {
+    renderMusicBar(mix, bar, buildSamples, { sampleRate, cache, denseHats });
+    await nextFrame();
+  }
+  finishMix(mix, sampleRate, seed);
+  const buf = ctx.createBuffer(1, mix.length, sampleRate);
+  buf.copyToChannel(mix, 0);
+  return buf;
+}
+
+async function ensureBuffers(mod: ZzfxApi): Promise<AudioBuffer | null> {
+  if (normalBuffer && denseBuffer) return wantDense ? denseBuffer : normalBuffer;
   if (building) {
     await building;
-    return audioBuffer;
+    return wantDense ? denseBuffer : normalBuffer;
   }
   building = (async () => {
-    const sampleRate = mod.ZZFX.sampleRate || 44100;
-    const ctx = mod.ZZFX.audioContext;
-    const mix = new Float32Array(musicLoopSampleCount(sampleRate));
-    const cache = new Map<string, Float32Array>();
-    const buildSamples: BuildSamples = (p) => mod.ZZFX.buildSamples(...p);
-
-    for (let bar = 0; bar < MUSIC_BARS; bar++) {
-      renderMusicBar(mix, bar, buildSamples, { sampleRate, cache });
-      await nextFrame();
-    }
-
-    const rnd = createMusicRng(11);
-    const crackles = Math.floor((mix.length / sampleRate) * 7);
-    for (let i = 0; i < crackles; i++) {
-      const p = Math.floor(rnd() * mix.length);
-      const a = 0.015 + rnd() * 0.03;
-      mix[p]! += a * (rnd() < 0.5 ? -1 : 1);
-      mix[(p + 1) % mix.length]! -= a * 0.5;
-    }
-    let peak = 0;
-    for (const v of mix) peak = Math.max(peak, Math.abs(v));
-    if (peak > 0) {
-      const g = 0.89 / peak;
-      for (let i = 0; i < mix.length; i++) mix[i]! *= g;
-    }
-
-    const buf = ctx.createBuffer(1, mix.length, sampleRate);
-    buf.copyToChannel(mix, 0);
-    audioBuffer = buf;
+    normalBuffer = await renderLoopBuffer(mod, false, 11);
+    denseBuffer = await renderLoopBuffer(mod, true, 13);
   })();
   try {
     await building;
   } finally {
     building = null;
   }
-  return audioBuffer;
+  return wantDense ? denseBuffer : normalBuffer;
 }
 
-function startSource(mod: ZzfxApi, buf: AudioBuffer): void {
-  if (source) return;
+function activeBuffer(): AudioBuffer | null {
+  return activeDense ? denseBuffer : normalBuffer;
+}
+
+function barDurationSec(buf: AudioBuffer): number {
+  return buf.duration / MUSIC_BARS;
+}
+
+function positionInLoop(ctx: AudioContext, buf: AudioBuffer): number {
+  const elapsed = Math.max(0, ctx.currentTime - sourceStartedAt);
+  return (sourceOffsetSec + elapsed) % buf.duration;
+}
+
+function clearPendingSwitch(): void {
+  if (pendingSwitchTimer !== null) {
+    clearTimeout(pendingSwitchTimer);
+    pendingSwitchTimer = null;
+  }
+}
+
+function startSource(
+  mod: ZzfxApi,
+  buf: AudioBuffer,
+  options: { when?: number; offsetSec?: number; dense: boolean } = { dense: false },
+): void {
   const ctx = mod.ZZFX.audioContext;
   if (!gainNode) {
     gainNode = ctx.createGain();
     gainNode.connect(ctx.destination);
   }
   applyMusicGain();
+  const when = options.when ?? ctx.currentTime;
+  const offsetSec = options.offsetSec ?? 0;
   const node = ctx.createBufferSource();
   node.buffer = buf;
   node.loop = true;
   node.connect(gainNode);
-  node.start(0);
+  node.start(when, offsetSec);
   source = node;
   started = true;
+  activeDense = options.dense;
+  sourceStartedAt = when;
+  sourceOffsetSec = offsetSec;
   node.onended = () => {
     if (source === node) source = null;
   };
 }
 
-/** Build (chunked) and start the single looping bed after AudioContext unlock. */
+function scheduleDenseSwitch(): void {
+  if (!api || !source || !normalBuffer || !denseBuffer) return;
+  if (wantDense === activeDense) {
+    clearPendingSwitch();
+    return;
+  }
+  clearPendingSwitch();
+  const ctx = api.ZZFX.audioContext;
+  const current = activeBuffer();
+  if (!current) return;
+  const barDur = barDurationSec(current);
+  const pos = positionInLoop(ctx, current);
+  const rem = pos % barDur;
+  const onBoundary = rem < 0.002 || barDur - rem < 0.002;
+  const delaySec = onBoundary ? 0 : barDur - rem;
+  const when = ctx.currentTime + delaySec;
+  const nextBar = onBoundary
+    ? Math.round(pos / barDur) % MUSIC_BARS
+    : (Math.floor(pos / barDur) + 1) % MUSIC_BARS;
+  const offsetSec = nextBar * barDur;
+  const nextBuf = wantDense ? denseBuffer : normalBuffer;
+  const nextDense = wantDense;
+  const old = source;
+
+  const arm = () => {
+    if (!api || !nextBuf) return;
+    if (wantDense !== nextDense) {
+      // Level changed again while waiting — reschedule.
+      scheduleDenseSwitch();
+      return;
+    }
+    try {
+      old.stop(when);
+    } catch {
+      // Already stopped.
+    }
+    startSource(api, nextBuf, { when, offsetSec, dense: nextDense });
+    pendingSwitchTimer = null;
+  };
+
+  if (delaySec <= 0.01) {
+    arm();
+    return;
+  }
+  pendingSwitchTimer = setTimeout(arm, Math.max(0, delaySec * 1000 - 8));
+}
+
+/** Build (chunked) both beds and start one looping source after unlock. */
 export async function ensureMusicPlaying(): Promise<void> {
   if (!isAudioUnlocked()) return;
   const mod = await loadApi();
   if (!mod) return;
-  const buf = await ensureBuffer(mod);
+  const buf = await ensureBuffers(mod);
   if (!buf) return;
-  startSource(mod, buf);
+  if (!source) {
+    startSource(mod, buf, { dense: wantDense });
+  }
   applyMusicGain();
+  scheduleDenseSwitch();
 }
 
 /** Hide tab: silence bed without tearing down (one copy on return). */
@@ -467,12 +579,15 @@ export async function onMusicDocumentVisible(): Promise<void> {
   if (!isAudioUnlocked() || !started) return;
   const mod = await loadApi();
   if (!mod) return;
-  if (audioBuffer && !source) startSource(mod, audioBuffer);
+  const buf = activeBuffer() ?? (await ensureBuffers(mod));
+  if (buf && !source) startSource(mod, buf, { dense: activeDense || wantDense });
   applyMusicGain();
+  scheduleDenseSwitch();
 }
 
 /** Test helper — drop runtime player state. */
 export function resetMusicForTests(): void {
+  clearPendingSwitch();
   if (source) {
     try {
       source.stop();
@@ -482,11 +597,16 @@ export function resetMusicForTests(): void {
   }
   source = null;
   gainNode = null;
-  audioBuffer = null;
+  normalBuffer = null;
+  denseBuffer = null;
   building = null;
   started = false;
   ducked = false;
   boardQuiet = false;
   musicMuted = false;
+  activeDense = false;
+  wantDense = false;
+  sourceStartedAt = 0;
+  sourceOffsetSec = 0;
   api = null;
 }

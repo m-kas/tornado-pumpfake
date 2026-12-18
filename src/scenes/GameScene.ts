@@ -49,7 +49,7 @@ import {
   setDribbleGate,
   setPitchScale,
 } from '../audio/engine';
-import { setMusicDucked } from '../audio/music';
+import { setMusicDucked, setMusicGameLevel } from '../audio/music';
 import { SfxId } from '../audio/sfx';
 import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
@@ -634,6 +634,7 @@ export class GameScene extends Phaser.Scene {
     this.actors?.sync(snap, this.gameClock.now(this.time.now));
     this.syncOpenMarker(snap);
     this.refreshTip(snap);
+    setMusicGameLevel(snap.level);
   }
 
   private refreshHud(snap: RunSnapshot): void {

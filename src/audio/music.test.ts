@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MUSIC_BARS,
   MUSIC_BPM,
+  MUSIC_DENSE_FROM_LEVEL,
+  MUSIC_GAIN,
   MUSIC_STEPS_PER_BAR,
   buildMusicPatternHits,
   musicLoopDurationSec,
@@ -22,6 +24,16 @@ describe('music pattern', () => {
       expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
       expect(Math.max(...steps)).toBeLessThan(16);
     }
+  });
+
+  it('uses a quieter bed gain and denser hats from level 5', () => {
+    expect(MUSIC_GAIN).toBe(0.13);
+    expect(MUSIC_DENSE_FROM_LEVEL).toBe(5);
+    const normalHats = buildMusicPatternHits().filter((h) => h.instrument === 'hat' || h.instrument === 'ohat');
+    const denseHats = buildMusicPatternHits({ denseHats: true }).filter(
+      (h) => h.instrument === 'hat' || h.instrument === 'ohat',
+    );
+    expect(denseHats.length).toBeGreaterThan(normalHats.length);
   });
 
   it('sizes the loop buffer for 8 bars at 90 BPM', () => {
