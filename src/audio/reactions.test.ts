@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAME_EVENT_NAMES, GameEvent } from '../logic/events';
 import { applyReaction, reactionFor } from './reactions';
 import { SfxId } from './sfx';
@@ -14,7 +14,7 @@ describe('reactionFor', () => {
 
   it('maps core actions to their cues', () => {
     expect(reactionFor(GameEvent.Crossover).sfx).toEqual([SfxId.Crossover]);
-    expect(reactionFor(GameEvent.FakeBitten).sfx).toEqual([SfxId.FakeSqueak, SfxId.CrowdOoo]);
+    expect(reactionFor(GameEvent.FakeBitten).sfx).toEqual([SfxId.FakeSqueak]);
     expect(reactionFor(GameEvent.MethodRead).sfx).toEqual([SfxId.MethodBzzt]);
     expect(reactionFor(GameEvent.ShotReleased, { quality: 'ideal' }).sfx).toEqual([
       SfxId.Shot,
@@ -25,7 +25,7 @@ describe('reactionFor', () => {
     expect(reactionFor(GameEvent.Turnover).sfx).toEqual([SfxId.Whistle]);
     expect(reactionFor(GameEvent.LevelUp).sfx).toEqual([SfxId.LevelFanfare]);
     expect(reactionFor(GameEvent.GameOver).sfx).toEqual([SfxId.GameOver]);
-    expect(reactionFor(GameEvent.LifeLost)).toEqual({ sfx: [SfxId.LifeLost], vibrateMs: 30 });
+    expect(reactionFor(GameEvent.LifeLost)).toEqual({ sfx: [SfxId.LifeLost], delayMs: 300 });
     expect(reactionFor(GameEvent.LifeRestored).sfx).toEqual([SfxId.LifeGain]);
     expect(reactionFor(GameEvent.RecordBroken).sfx).toEqual([SfxId.RecordFanfare]);
   });
@@ -60,11 +60,31 @@ describe('reactionFor', () => {
 });
 
 describe('applyReaction', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('plays and vibrates through injected handlers', () => {
     const play = vi.fn();
     const vibrate = vi.fn();
-    applyReaction(GameEvent.LifeLost, {}, { play, vibrate });
-    expect(play).toHaveBeenCalledWith(SfxId.LifeLost);
+    applyReaction(GameEvent.Blocked, {}, { play, vibrate });
+    expect(play).not.toHaveBeenCalled();
     expect(vibrate).toHaveBeenCalledWith(30);
+  });
+
+  it('delays life-loss SFX ~300 ms and does not double-vibrate on block', () => {
+    const play = vi.fn();
+    const vibrate = vi.fn();
+    applyReaction(GameEvent.LifeLost, {}, { play, vibrate });
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(299);
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(play).toHaveBeenCalledWith(SfxId.LifeLost);
+    expect(vibrate).not.toHaveBeenCalled();
   });
 });

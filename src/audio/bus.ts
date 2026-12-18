@@ -11,7 +11,7 @@ import { resumeAudioIfNeeded } from './engine';
 
 let installed = false;
 
-/** Attach GameEvent + contact listeners and document visibility handling. */
+/** Attach GameEvent + contact listeners and canvas / visibility audio resume. */
 export function installAudioBus(game: Phaser.Game): void {
   if (installed) return;
   installed = true;
@@ -36,11 +36,23 @@ export function installAudioBus(game: Phaser.Game): void {
     });
   }
 
-  // Global pointer resume after browser suspend (any scene).
-  game.events.on('resume-audio-gesture', () => {
+  const onPointerGesture = (): void => {
     void unlockAudio();
     void resumeAudioIfNeeded();
-  });
+  };
+
+  const bindCanvasResume = (): boolean => {
+    const canvas = game.canvas;
+    if (!canvas) return false;
+    canvas.addEventListener('pointerdown', onPointerGesture, { passive: true });
+    return true;
+  };
+
+  if (!bindCanvasResume()) {
+    game.events.once('ready', () => {
+      bindCanvasResume();
+    });
+  }
 }
 
 /** Emit a visual-frame contact cue on the shared game bus. */

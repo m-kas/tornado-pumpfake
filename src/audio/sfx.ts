@@ -79,8 +79,10 @@ export const SFX: Record<SfxIdName, (number | undefined)[]> = {
   [SfxId.Rim]: [0.65, 0.08, 420, , 0.01, 0.18, 1, 2.2, , , 200, 0.05, , 0.2],
   // Backboard thud.
   [SfxId.Board]: [0.6, 0.06, 160, , 0.02, 0.14, 4, 1.2, , , , , , 0.45],
-  // Net swish.
-  [SfxId.Swish]: [0.7, 0.02, 900, , 0.05, 0.22, 3, 0.4, , , , , , 0.8, , , 0.12],
+  // Net swish (variant B — softer mid + short high tail).
+  [SfxId.Swish]: [
+    0.88, 0, 500, 0.015, 0.05, 0.25, 4, 1, -0.5, 0, 0, 0, 0.05, 0, 0, 0, 0, 1, 0, 0.35, -2000,
+  ],
   // Floor bounce (caller lowers volume per hop).
   [SfxId.FloorBounce]: [0.4, 0.05, 130, , 0.01, 0.07, 1, 1.3, -2, , , , , 0.4],
   // Block slap.

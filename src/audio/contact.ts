@@ -41,13 +41,16 @@ export function sfxForContact(kind: AudioContactKind): SfxIdName | null {
   }
 }
 
+/** Successive floor hops get quieter (hop 0 = first / loudest). */
+export function floorBounceVolume(hop: number): number {
+  return Math.max(0.2, 1 - hop * 0.4);
+}
+
 export function playContact(payload: AudioContactPayload): void {
   const id = sfxForContact(payload.kind);
   if (!id) return;
   if (payload.kind === AudioContact.Floor) {
-    const hop = payload.hop ?? 0;
-    const volumeScale = Math.max(0.25, 1 - hop * 0.35);
-    playSfx(id, { volumeScale });
+    playSfx(id, { volumeScale: floorBounceVolume(payload.hop ?? 0) });
     return;
   }
   if (payload.kind === AudioContact.BlockHand) {

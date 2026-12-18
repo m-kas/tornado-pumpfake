@@ -28,6 +28,8 @@ export type Reaction = {
   /** One or more cues; empty = explicit silence for this event. */
   sfx: SfxIdName[];
   vibrateMs?: number;
+  /** Delay SFX/vibrate (e.g. life-loss thud after block slap / whistle). */
+  delayMs?: number;
 };
 
 /** Which cue(s) (and optional vibrate) a game event should trigger. */
@@ -46,7 +48,8 @@ export function reactionFor(
       return { sfx: [SfxId.Crossover] };
 
     case GameEvent.FakeBitten:
-      return { sfx: [SfxId.FakeSqueak, SfxId.CrowdOoo] };
+      // Shoes only — crowd “ooo” is reserved for block + buzzer make.
+      return { sfx: [SfxId.FakeSqueak] };
 
     case GameEvent.MethodRead:
       return { sfx: [SfxId.MethodBzzt] };
@@ -84,7 +87,8 @@ export function reactionFor(
       return { sfx: [SfxId.LifeGain] };
 
     case GameEvent.LifeLost:
-      return { sfx: [SfxId.LifeLost], vibrateMs: 30 };
+      // Thud after the cause (block slap / whistle / buzzer). Block vibrates once via Blocked.
+      return { sfx: [SfxId.LifeLost], delayMs: 300 };
 
     case GameEvent.PossessionEnd: {
       const reason = (payload as PossessionEndPayload | undefined)?.reason;
@@ -134,7 +138,14 @@ export function applyReaction(
   handlers: ReactionHandlers = defaultHandlers,
 ): Reaction {
   const reaction = reactionFor(event, payload);
-  for (const id of reaction.sfx) handlers.play(id);
-  if (reaction.vibrateMs !== undefined) handlers.vibrate(reaction.vibrateMs);
+  const run = (): void => {
+    for (const id of reaction.sfx) handlers.play(id);
+    if (reaction.vibrateMs !== undefined) handlers.vibrate(reaction.vibrateMs);
+  };
+  if (reaction.delayMs && reaction.delayMs > 0) {
+    setTimeout(run, reaction.delayMs);
+  } else {
+    run();
+  }
   return reaction;
 }

@@ -53,6 +53,20 @@ export function setDribbleGate(closed: boolean): void {
   dribbleGate = closed;
 }
 
+export function isDribbleGateClosed(): boolean {
+  return dribbleGate;
+}
+
+/** Gate mutes only the dribble tup — floor bounces still play (e.g. block land in restart). */
+export function shouldSuppressByDribbleGate(id: SfxIdName): boolean {
+  return dribbleGate && id === SfxId.Dribble;
+}
+
+/** True when AudioContext is suspended, interrupted (Safari), or otherwise not running. */
+export function audioContextNeedsResume(state: string): boolean {
+  return state !== 'running';
+}
+
 export function setPitchScale(scale: number): void {
   pitchScale = scale;
 }
@@ -95,7 +109,7 @@ export async function unlockAudio(): Promise<void> {
   const mod = await loadApi();
   if (!mod) return;
   const ctx = mod.ZZFX.audioContext;
-  if (ctx.state === 'suspended') {
+  if (audioContextNeedsResume(ctx.state)) {
     try {
       await ctx.resume();
     } catch {
@@ -106,12 +120,12 @@ export async function unlockAudio(): Promise<void> {
   pregenerate(mod);
 }
 
-/** Best-effort resume after the browser suspends audio (background / call). */
+/** Best-effort resume after the browser suspends audio (background / call / Safari interrupted). */
 export async function resumeAudioIfNeeded(): Promise<void> {
   if (!unlocked) return;
   const mod = await loadApi();
   if (!mod) return;
-  if (mod.ZZFX.audioContext.state === 'suspended') {
+  if (audioContextNeedsResume(mod.ZZFX.audioContext.state)) {
     try {
       await mod.ZZFX.audioContext.resume();
     } catch {
@@ -153,7 +167,7 @@ export type PlaySfxOptions = {
 export function playSfx(id: SfxIdName, options: PlaySfxOptions = {}): void {
   if (!unlocked || muted || typeof window === 'undefined') return;
   if (documentHidden()) return;
-  if (dribbleGate && (id === SfxId.Dribble || id === SfxId.FloorBounce)) return;
+  if (shouldSuppressByDribbleGate(id)) return;
 
   const now = performance.now();
   const last = lastPlayedAt.get(id) ?? 0;

@@ -35,9 +35,16 @@ export class SfxScene extends Phaser.Scene {
 
     const rowH = 14;
     const top = 20;
-    const bottom = GAME_HEIGHT - 20;
-    this.maxScroll = Math.max(0, SFX_IDS.length * rowH - (bottom - top));
+    // Clip list above MENU (button centered at GAME_HEIGHT - 10).
+    const listBottom = GAME_HEIGHT - 22;
+    const viewH = listBottom - top;
+    this.maxScroll = Math.max(0, SFX_IDS.length * rowH - viewH);
     this.list = this.add.container(0, top);
+
+    const maskShape = this.add
+      .rectangle(GAME_WIDTH / 2, top + viewH / 2, GAME_WIDTH, viewH, 0xffffff)
+      .setVisible(false);
+    this.list.setMask(maskShape.createGeometryMask());
 
     SFX_IDS.forEach((id, index) => {
       const y = index * rowH;

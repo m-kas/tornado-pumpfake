@@ -18,4 +18,10 @@ describe('SFX tables', () => {
       expect(typeof SFX[id][0]).toBe('number');
     }
   });
+
+  it('uses swish variant B params', () => {
+    expect(SFX[SfxId.Swish]).toEqual([
+      0.88, 0, 500, 0.015, 0.05, 0.25, 4, 1, -0.5, 0, 0, 0, 0.05, 0, 0, 0, 0, 1, 0, 0.35, -2000,
+    ]);
+  });
 });
