@@ -406,6 +406,11 @@ export type DemoBotMemory = {
   forceOpening: OpeningKind | null;
   lastOpening: OpeningKind | null;
   scoreAtPossession: number;
+  /**
+   * After max actions with a GOTOWY defender: finish with crossover then drive
+   * instead of a contested shot (cuts attract-mode blocks).
+   */
+  escapeDrive: boolean;
 };
 
 export const DEMO_MAX_ACTIONS = 3;
@@ -434,6 +439,7 @@ export function createDemoBotMemory(): DemoBotMemory {
     forceOpening: null,
     lastOpening: null,
     scoreAtPossession: 0,
+    escapeDrive: false,
   };
 }
 
@@ -573,20 +579,78 @@ export function nextDemoBotCue(
   }
 
   if (mem.stage === 'act' && mem.play) {
-    const forceShot = mem.actionsUsed >= DEMO_MAX_ACTIONS;
-    const action = forceShot
-      ? 'shoot'
-      : directorAction(mem.play, mem.step, snap, now);
-
-    if (action === 'shoot') {
+    // Escape finish: drive after the forced crossover.
+    if (mem.escapeDrive) {
       return {
-        cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth) },
+        cue: { kind: 'tap', input: 'drive' },
         mem: {
           ...mem,
           stage: 'pick',
           play: null,
           step: 0,
           actionsUsed: 0,
+          escapeDrive: false,
+        },
+      };
+    }
+
+    const atCap = mem.actionsUsed >= DEMO_MAX_ACTIONS;
+    const forceShot = atCap;
+    const action = forceShot
+      ? 'shoot'
+      : directorAction(mem.play, mem.step, snap, now);
+
+    if (action === 'shoot') {
+      let holdMs = demoHoldMs(rng, snap.greenWidth);
+      // Contested is evaluated at release (after hold). Keep the hold inside the
+      // OPEN window so the defender cannot recover to GOTOWY mid-charge.
+      const remaining = openRemainingMs(snap.defender, snap.playerSide, now);
+      const stunned =
+        snap.defender.state === 'ZACHWIANY' || snap.defender.state === 'WYCHYLONY';
+      const openNow = isOpen(snap.defender, snap.playerSide);
+      if (openNow && Number.isFinite(remaining) && remaining > 120) {
+        holdMs = Math.min(holdMs, Math.max(120, remaining - 40));
+      }
+      const safeOpen = openNow && (stunned || remaining >= holdMs);
+
+      if (!safeOpen) {
+        // Closing / short airborne window → drive (layup) while still open.
+        if (openNow && snap.defender.state !== 'GOTOWY') {
+          return {
+            cue: { kind: 'tap', input: 'drive' },
+            mem: {
+              ...mem,
+              stage: 'pick',
+              play: null,
+              step: 0,
+              actionsUsed: 0,
+              escapeDrive: false,
+            },
+          };
+        }
+        // After 3 actions (or contested GOTOWY): crossover → drive, not a block.
+        return {
+          cue: { kind: 'tap', input: 'crossover' },
+          mem: {
+            ...mem,
+            stage: 'react',
+            step: mem.step + 1,
+            actionsUsed: mem.actionsUsed + 1,
+            escapeDrive: true,
+            lastOpening: 'crossover',
+          },
+        };
+      }
+
+      return {
+        cue: { kind: 'shoot', holdMs },
+        mem: {
+          ...mem,
+          stage: 'pick',
+          play: null,
+          step: 0,
+          actionsUsed: 0,
+          escapeDrive: false,
         },
       };
     }
@@ -600,6 +664,7 @@ export function nextDemoBotCue(
           play: null,
           step: 0,
           actionsUsed: 0,
+          escapeDrive: false,
         },
       };
     }
@@ -618,7 +683,7 @@ export function nextDemoBotCue(
   // Fallback: green shot.
   return {
     cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth) },
-    mem: { ...mem, stage: 'pick', play: null, step: 0, actionsUsed: 0 },
+    mem: { ...mem, stage: 'pick', play: null, step: 0, actionsUsed: 0, escapeDrive: false },
   };
 }
 
@@ -647,6 +712,7 @@ export function settleDemoBotPossession(
     scoredOpenings,
     lastOpening: null,
     scoreAtPossession: score,
+    escapeDrive: false,
   };
 }
 
@@ -667,7 +733,7 @@ export function simulateDemoDirector(
   seed: number,
   durationMs = 60_000,
   level = 5,
-): { possessions: number; swish: number; ankle: number } {
+): { possessions: number; swish: number; ankle: number; blocks: number } {
   setActiveTreeSkill(DEMO_SKILL);
   const dual = createDualRng(seed);
   const run = createRun({
@@ -686,6 +752,7 @@ export function simulateDemoDirector(
   let possessions = 0;
   let swish = 0;
   let ankle = 0;
+  let blocks = 0;
   let waitUntil = 0;
   let releaseAt = -1;
   let shooting = false;
@@ -696,6 +763,7 @@ export function simulateDemoDirector(
     if (e.type === 'possession_end') possessions += 1;
     if (e.type === 'shot_resolved' && e.made && e.kind === 'swish') swish += 1;
     if (e.type === 'ankle_breaker') ankle += 1;
+    if (e.type === 'blocked') blocks += 1;
   };
 
   for (const e of run.advance(0)) onEvent(e);
@@ -770,7 +838,7 @@ export function simulateDemoDirector(
   }
 
   setActiveTreeSkill(GOOD_SKILL);
-  return { possessions, swish, ankle };
+  return { possessions, swish, ankle, blocks };
 }
 
 export { DIRECTOR_FIRST_MIN, DIRECTOR_FIRST_MAX, DIRECTOR_REACT_MIN, DIRECTOR_REACT_MAX };

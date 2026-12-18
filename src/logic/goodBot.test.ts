@@ -58,11 +58,12 @@ describe('demo director', () => {
     expect(DEMO_PLAYBOOK).toContain('cross_shot_close');
   });
 
-  it('60s seeded sim finishes ≥8 possessions with ≥3 SWISH and ≥1 ANKLE BREAKER', () => {
+  it('60s seeded sim finishes ≥8 possessions with ≥3 SWISH, ≥1 ANKLE, ≤2 blocks', () => {
     // Fixed seed chosen so the director playbook hits ankle + green swishes.
     const result = simulateDemoDirector(20261218, 60_000, 5);
     expect(result.possessions).toBeGreaterThanOrEqual(8);
     expect(result.swish).toBeGreaterThanOrEqual(3);
     expect(result.ankle).toBeGreaterThanOrEqual(1);
+    expect(result.blocks).toBeLessThanOrEqual(2);
   });
 });

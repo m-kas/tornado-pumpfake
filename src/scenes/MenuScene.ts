@@ -19,6 +19,14 @@ import { DEFAULT_MODE } from '../logic/modes';
 import { pulseActive, pulsePhaseFromClock, pulsePhaseFromMusic } from '../logic/pulsePhase';
 import { loadRecords } from '../storage';
 import { attachMuteButton, isAudioControlHit } from '../ui/muteButton';
+import {
+  TITLE_COLOR,
+  TITLE_SHINE_COLOR,
+  TITLE_SHINE_LETTER_MS,
+  TITLE_SHINE_LINE2_DELAY_MS,
+  TITLE_SHINE_PERIOD_MS,
+  titleShineStartMs,
+} from '../ui/titleShine';
 import { TEX_LOGO } from './BootScene';
 import type { GameScene } from './GameScene';
 
@@ -26,8 +34,10 @@ const TITLE = 'TORNADO\nPUMPFAKE';
 const REGISTRY_TITLE_DROPPED = 'menuTitleDropped';
 const LETTER_DROP_GAP_MS = 50;
 const LETTER_DROP_MAX_MS = 1200;
-const SHINE_PERIOD_MS = 5000;
 const WIND_ORBIT_MS = 1500;
+/** Wind trail ellipse — large enough to clear the 64 px logo. */
+const WIND_RX = 42;
+const WIND_RY = 36;
 const PULSE_MS = 120;
 const GRAJ_Y = 200;
 const RECORD_Y = 228;
@@ -169,7 +179,7 @@ export class MenuScene extends Phaser.Scene {
     const startY = 118;
     const letters: Phaser.GameObjects.BitmapText[] = [];
     let delay = 0;
-    const baseTint = tintFor(TEXT_PAIRS.hud.fg);
+    const baseTint = tintFor(TITLE_COLOR);
 
     for (let li = 0; li < lines.length; li += 1) {
       const line = lines[li]!;
@@ -183,6 +193,7 @@ export class MenuScene extends Phaser.Scene {
       const totalW = probe.width;
       probe.destroy();
       let x = Math.round(GAME_WIDTH / 2 - totalW / 2);
+      let indexInLine = 0;
       for (const ch of line) {
         // Invisible / above the top of the screen until the fall starts.
         const letter = pixelText(this, x, instant ? y : -size, ch, {
@@ -190,6 +201,8 @@ export class MenuScene extends Phaser.Scene {
           tint: baseTint,
           origin: [0, 0.5],
         }).setDepth(100);
+        letter.setData('line', li);
+        letter.setData('indexInLine', indexInLine);
         if (!instant) letter.setAlpha(0);
         letters.push(letter);
         if (!instant) {
@@ -208,6 +221,7 @@ export class MenuScene extends Phaser.Scene {
           delay += LETTER_DROP_GAP_MS;
         }
         x += letter.width + 1;
+        indexInLine += 1;
       }
     }
     this.titleLetters = letters;
@@ -217,38 +231,37 @@ export class MenuScene extends Phaser.Scene {
     const run = () => {
       if (!this.scene.isActive()) return;
       this.playShine();
-      this.time.delayedCall(SHINE_PERIOD_MS, run);
+      this.time.delayedCall(TITLE_SHINE_PERIOD_MS, run);
     };
-    this.time.delayedCall(SHINE_PERIOD_MS, run);
+    this.time.delayedCall(TITLE_SHINE_PERIOD_MS, run);
   }
 
   /**
-   * Diagonal 3 px shine on title letters only — brighten letter pixels in the band.
-   * No rotated rectangle flying across the court.
+   * L→R per-letter shine: each glyph bright ~80 ms; line 2 delayed +60 ms.
    */
   private playShine(): void {
     if (prefersReducedMotion() || this.titleLetters.length === 0) return;
-    const base = tintFor(TEXT_PAIRS.hud.fg);
-    const bright = hexToNumber(TEAM.paleta.bialy.swiatlo);
-    const band = 3;
-    const slope = Math.tan((25 * Math.PI) / 180);
-    let shineX = -20;
-    const tick = () => {
-      if (!this.scene.isActive()) return;
-      for (const letter of this.titleLetters) {
-        // Diagonal band: x + y*slope within [shineX, shineX+band].
-        const sample = letter.x + letter.width / 2 + (letter.y - 118) * slope;
-        const hit = sample >= shineX && sample < shineX + band + letter.width;
-        letter.setTint(hit ? bright : base);
-      }
-      shineX += 5;
-      if (shineX < GAME_WIDTH + 40) {
-        this.time.delayedCall(16, tick);
-      } else {
-        for (const letter of this.titleLetters) letter.setTint(base);
-      }
-    };
-    tick();
+    const base = tintFor(TITLE_COLOR);
+    const bright = tintFor(TITLE_SHINE_COLOR);
+    for (const letter of this.titleLetters) letter.setTint(base);
+    for (const letter of this.titleLetters) {
+      const line = Number(letter.getData('line') ?? 0);
+      const indexInLine = Number(letter.getData('indexInLine') ?? 0);
+      const start = titleShineStartMs(
+        line,
+        indexInLine,
+        TITLE_SHINE_LETTER_MS,
+        TITLE_SHINE_LINE2_DELAY_MS,
+      );
+      this.time.delayedCall(start, () => {
+        if (!this.scene.isActive()) return;
+        letter.setTint(bright);
+      });
+      this.time.delayedCall(start + TITLE_SHINE_LETTER_MS, () => {
+        if (!this.scene.isActive()) return;
+        letter.setTint(base);
+      });
+    }
   }
 
   private buildWindTrails(cx: number, cy: number): void {
@@ -276,8 +289,8 @@ export class MenuScene extends Phaser.Scene {
     if (prefersReducedMotion() || this.windGfx.length === 0) return;
     const cx = GAME_WIDTH / 2;
     const cy = 56;
-    const rx = 38;
-    const ry = 22;
+    const rx = WIND_RX;
+    const ry = WIND_RY;
     const t = (this.time.now % WIND_ORBIT_MS) / WIND_ORBIT_MS;
     for (const g of this.windGfx) {
       const tagged = g as Phaser.GameObjects.Graphics & {

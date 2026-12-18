@@ -1,14 +1,15 @@
 /**
- * Sideline LED marquee: 3×7 dots on the ad boards (y 30–40).
+ * Sideline LED marquee: variable-width 8-row dots on the ad boards (y 30–40).
  * RenderTexture redrawn only when scroll advances by 1 px.
- * Flash draws once centered — no left/right wrap copies.
+ * Flash draws twice — left and right of the backboard (no under-board ink).
  */
 
 import Phaser from 'phaser';
 import { COURT } from '../gfx/court';
-import { LED_GLYPH_H, renderLedText } from '../gfx/ledFont';
+import { LED_BOARD_Y0, LED_GLYPH_H, renderLedText } from '../gfx/ledFont';
 import { TEAM, hexToNumber } from '../data/team';
 import { GAME_WIDTH } from '../config';
+import { ledFlashBands, ledFlashOffsets } from './ledFlashLayout';
 
 const SCROLL_PX_PER_SEC = 20;
 const FLASH_HOLD_MS = 1500;
@@ -21,6 +22,12 @@ export type LedBoard = {
   flash: (text: string, holdMs?: number) => void;
   update: (deltaMs: number) => void;
   destroy: () => void;
+};
+
+type PaintPass = {
+  offset: number;
+  /** Inclusive-exclusive clip; omit for full width. */
+  clip?: { x0: number; x1: number };
 };
 
 /**
@@ -60,25 +67,28 @@ export function createLedBoard(
   let lastFlashAt = -LED_MIN_FLASH_GAP_MS;
 
   const paintDots = (
-    offset: number,
+    passes: PaintPass[],
     source: boolean[][],
     sourceW: number,
     wraps: boolean,
   ) => {
     rt.clear();
     rt.fill(bg, 1, 0, 0, w, h);
-    const y0 = Math.floor((h - LED_GLYPH_H) / 2);
+    const y0 = LED_BOARD_Y0;
     const gap = 16;
     const wrapOffsets = wraps ? [0, -(sourceW + gap), sourceW + gap] : [0];
-    for (let gy = 0; gy < LED_GLYPH_H; gy += 1) {
-      const row = source[gy];
-      if (!row) continue;
-      for (let gx = 0; gx < sourceW; gx += 1) {
-        if (!row[gx]) continue;
-        for (const wrap of wrapOffsets) {
-          const px = Math.round(offset + gx + wrap);
-          if (px < 0 || px >= w) continue;
-          rt.fill(ink, inkAlpha, px, y0 + gy, 1, 1);
+    for (const pass of passes) {
+      for (let gy = 0; gy < LED_GLYPH_H; gy += 1) {
+        const row = source[gy];
+        if (!row) continue;
+        for (let gx = 0; gx < sourceW; gx += 1) {
+          if (!row[gx]) continue;
+          for (const wrap of wrapOffsets) {
+            const px = Math.round(pass.offset + gx + wrap);
+            if (px < 0 || px >= w) continue;
+            if (pass.clip && (px < pass.clip.x0 || px >= pass.clip.x1)) continue;
+            rt.fill(ink, inkAlpha, px, y0 + gy, 1, 1);
+          }
         }
       }
     }
@@ -110,9 +120,18 @@ export function createLedBoard(
     flashUntil = now + holdMs;
     const g = renderLedText(msg);
     const fw = g[0]?.length ?? 0;
-    const centered = Math.floor((w - fw) / 2);
-    // Once, centered — no marquee wrap copies (fixes triple "REKORD POBITY!").
-    paintDots(centered, g, fw, false);
+    const bands = ledFlashBands(w);
+    const [leftOff, rightOff] = ledFlashOffsets(fw, w);
+    // Twice: centered in left band and right band — never under the backboard.
+    paintDots(
+      [
+        { offset: leftOff, clip: bands.left },
+        { offset: rightOff, clip: bands.right },
+      ],
+      g,
+      fw,
+      false,
+    );
     lastDrawnScroll = -1;
   };
 
@@ -132,7 +151,7 @@ export function createLedBoard(
     const drawn = Math.floor(scrollX);
     if (drawn === lastDrawnScroll) return;
     lastDrawnScroll = drawn;
-    paintDots(drawn, grid, textW, true);
+    paintDots([{ offset: drawn }], grid, textW, true);
   };
 
   const destroy = () => {

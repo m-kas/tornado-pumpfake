@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LED_BOARD_Y0,
   LED_GLYPH_H,
   ledFontCovers,
   ledGlyph,
   ledGlyphEquals,
+  ledGlyphWidth,
   ledTextWidth,
   renderLedText,
 } from './ledFont';
@@ -51,10 +53,11 @@ describe('ledFont', () => {
     }
   });
 
-  it('uses 3×7 cells so TORNADO RZESZÓW fits the board height', () => {
-    expect(LED_GLYPH_H).toBe(7);
+  it('uses 8-row glyphs from board row 1 so TORNADO RZESZÓW fits', () => {
+    expect(LED_GLYPH_H).toBe(8);
+    expect(LED_BOARD_Y0).toBe(1);
     const boardH = COURT.boardsBottom - COURT.boardsTop + 1;
-    expect(LED_GLYPH_H).toBeLessThanOrEqual(boardH);
+    expect(LED_BOARD_Y0 + LED_GLYPH_H).toBeLessThanOrEqual(boardH);
 
     const grid = renderLedText('TORNADO RZESZÓW');
     expect(grid.length).toBe(LED_GLYPH_H);
@@ -62,10 +65,52 @@ describe('ledFont', () => {
     expect(grid.some((row) => row.some(Boolean))).toBe(true);
   });
 
-  it('renders a non-empty grid for TORNADO', () => {
+  it('keeps M/W 5 px and N/Ń 4 px so N≠M and W≠H in TORNADO RZESZÓW', () => {
+    expect(ledGlyphWidth('M')).toBe(5);
+    expect(ledGlyphWidth('W')).toBe(5);
+    expect(ledGlyphWidth('N')).toBe(4);
+    expect(ledGlyphWidth('Ń')).toBe(4);
+    expect(ledGlyphWidth('T')).toBe(3);
+    expect(ledGlyphWidth('H')).toBe(3);
+
+    expect(ledGlyphEquals(ledGlyph('N'), ledGlyph('M'))).toBe(false);
+    expect(ledGlyphEquals(ledGlyph('W'), ledGlyph('H'))).toBe(false);
+
+    const m = ledGlyph('M')!;
+    expect(m[2]).toBe('#...#');
+    expect(m[3]).toBe('##.##');
+    expect(m[4]).toBe('#.#.#');
+    expect(m[5]).toBe('#...#');
+    expect(m[6]).toBe('#...#');
+
+    const w = ledGlyph('W')!;
+    expect(w[2]).toBe('#...#');
+    expect(w[3]).toBe('#...#');
+    expect(w[4]).toBe('#.#.#');
+    expect(w[5]).toBe('#.#.#');
+    expect(w[6]).toBe('.#.#.');
+
+    const n = ledGlyph('N')!;
+    expect(n[2]).toBe('#..#');
+    expect(n[3]).toBe('##.#');
+    expect(n[4]).toBe('#.##');
+    expect(n[5]).toBe('#..#');
+    expect(n[6]).toBe('#..#');
+  });
+
+  it('leaves an empty row between Ó accent and letter body', () => {
+    const o = ledGlyph('Ó')!;
+    expect(o[0]).toMatch(/#/); // accent ink
+    expect(o[1]).toBe('...'); // empty spacer
+    expect(o[2]).toMatch(/#/); // body starts
+  });
+
+  it('renders a non-empty grid for TORNADO with variable widths', () => {
     const grid = renderLedText('TORNADO');
-    expect(grid.length).toBe(7);
+    expect(grid.length).toBe(8);
     expect(ledTextWidth('TORNADO')).toBe(grid[0]!.length);
+    // T(3)+1+O(3)+1+R(3)+1+N(4)+1+A(3)+1+D(3)+1+O(3) = 28
+    expect(ledTextWidth('TORNADO')).toBe(28);
     expect(grid.some((row) => row.some(Boolean))).toBe(true);
   });
 });
