@@ -8,6 +8,7 @@ import { pixelText, tintFor } from '../gfx/pixelText';
 import { MONEY_BADGE_LAYOUT } from '../logic/labelLayout';
 import { shouldPulseStreak } from '../logic/streakPulse';
 import { HUD_HEART, pozX } from './hudLayout';
+import { PAUSE_ICON, pauseHitBox, pauseIconCenter } from './pauseHit';
 import { createScoreCountdown, updateScoreCountdown, type ScoreCountdown } from './scoreCountdown';
 
 export type HudState = {
@@ -52,8 +53,10 @@ export class Hud {
   private readonly busyHearts = new Set<number>();
   /** Pure score count-up — only restarts when the target changes. */
   private scoreCountdown: ScoreCountdown = createScoreCountdown(0);
+  private readonly pauseHit: Phaser.GameObjects.Zone;
+  private readonly pauseIcon: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(scene: Phaser.Scene, onPause?: () => void) {
     this.scene = scene;
     scene.add
       .rectangle(GAME_WIDTH / 2, HUD_BAND_H / 2, GAME_WIDTH, HUD_BAND_H, hexToNumber(TEAM.kolory.ciemny))
@@ -79,6 +82,26 @@ export class Hud {
       origin: [1, 0],
       depth: 50,
     });
+
+    const hit = pauseHitBox();
+    const iconAt = pauseIconCenter();
+    this.pauseHit = scene.add
+      .zone(hit.x + hit.w / 2, hit.y + hit.h / 2, hit.w, hit.h)
+      .setDepth(52)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    this.pauseIcon = scene.add.graphics().setDepth(52).setScrollFactor(0);
+    const barW = 2;
+    const gap = 1;
+    const totalW = barW * 2 + gap;
+    const left = iconAt.x - Math.floor(totalW / 2);
+    const top = iconAt.y - Math.floor(PAUSE_ICON.h / 2);
+    this.pauseIcon.fillStyle(hexToNumber(TEXT_PAIRS.hud.fg), 1);
+    this.pauseIcon.fillRect(left, top, barW, PAUSE_ICON.h);
+    this.pauseIcon.fillRect(left + barW + gap, top, barW, PAUSE_ICON.h);
+    if (onPause) {
+      this.pauseHit.on(Phaser.Input.Events.POINTER_UP, () => onPause());
+    }
 
     this.moneyBg = scene.add
       .rectangle(0, 0, MONEY_BADGE.w, MONEY_BADGE.h, hexToNumber(TEAM.kolory.akcent))

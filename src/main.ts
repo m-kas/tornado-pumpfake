@@ -7,6 +7,7 @@ import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PaletteScene } from './scenes/PaletteScene';
+import { PauseScene } from './scenes/PauseScene';
 import { SelectScene } from './scenes/SelectScene';
 import { SfxScene } from './scenes/SfxScene';
 import { VsScene } from './scenes/VsScene';
@@ -46,6 +47,7 @@ const game = new Phaser.Game({
     SelectScene,
     VsScene,
     GameScene,
+    PauseScene,
     GameOverScene,
     PaletteScene,
     SfxScene,

@@ -40,7 +40,9 @@ import {
   getDeviceHighScore,
   getPlayerRecord,
   loadSelectedPlayerId,
+  loadTutorialSeen,
   saveSelectedPlayerId,
+  saveTutorialSeen,
   updatePlayerRecord,
   wouldBeatHighScore,
 } from '../storage';
@@ -64,6 +66,7 @@ import { DebugHud, isDebugEnabled } from '../ui/debug';
 import { Hud, HUD_BAND_H } from '../ui/hud';
 import { GameInput, type InputEventName } from '../ui/input';
 import { ShotMeter } from '../ui/shotMeter';
+import { createTutorialOverlay, type TutorialOverlay } from '../ui/tutorial';
 import { setSfxEffectsEnabled } from '../audio/bus';
 import {
   DEMO_FPS_MIN,
@@ -147,6 +150,9 @@ export class GameScene extends Phaser.Scene {
   private slowMoUntilReal = 0;
   private frozenVisual = false;
   private ended = false;
+  /** User / visibility pause overlay is open. */
+  private userPaused = false;
+  private tutorial?: TutorialOverlay;
 
   constructor() {
     super('Game');
@@ -155,6 +161,47 @@ export class GameScene extends Phaser.Scene {
   /** Menu pushes attract-mode LED copy after launch. */
   setDemoLedText(text: string): void {
     this.arena?.led.setText(text);
+  }
+
+  /** PauseScene → GRAJ DALEJ. */
+  resumeFromPause(): void {
+    if (!this.userPaused) return;
+    this.userPaused = false;
+    setMusicDucked(this.bannerShownAt > 0 || !!this.tutorial);
+    this.gameClock.resume(this.time.now);
+    if (this.scene.isPaused()) this.scene.resume();
+  }
+
+  /** PauseScene → ZAKOŃCZ (same as a normal game over). */
+  endFromPause(): void {
+    this.userPaused = false;
+    setMusicDucked(false);
+    this.gameClock.resume(this.time.now);
+    if (this.scene.isPaused()) this.scene.resume();
+    this.goGameOver();
+  }
+
+  /** Snapshot for pause status line. */
+  pauseStatus(): { level: number; score: number } {
+    const snap = this.run.snapshot();
+    return { level: snap.level, score: snap.score };
+  }
+
+  /** Open the pause overlay (HUD / P / Esc / tab hidden). */
+  requestPause(): void {
+    if (!this.pres.interactive || this.ended || this.userPaused || this.tutorial) return;
+    this.userPaused = true;
+    this.gameClock.pause(this.time.now);
+    setMusicDucked(true);
+    // Hide court captions so they don't poke through pause buttons.
+    this.tipText?.setVisible(false);
+    this.qualityText?.setVisible(false);
+    this.resultText?.setVisible(false);
+    this.openMarker?.setVisible(false);
+    const status = this.pauseStatus();
+    this.scene.pause();
+    this.scene.launch('Pause', status);
+    this.scene.bringToTop('Pause');
   }
 
   create(data?: {
@@ -169,6 +216,12 @@ export class GameScene extends Phaser.Scene {
     this.slowMoUntilReal = 0;
     this.frozenVisual = false;
     this.ended = false;
+    this.userPaused = false;
+    this.tutorial?.destroy();
+    this.tutorial = undefined;
+    if (this.scene.isActive('Pause') || this.scene.isPaused('Pause')) {
+      this.scene.stop('Pause');
+    }
     this.pres = data?.demo ? DEMO_PRESENTATION : LIVE_PRESENTATION;
     this.demoDriver = undefined;
     this.demoFrozen = false;
@@ -234,6 +287,9 @@ export class GameScene extends Phaser.Scene {
     if (!player) throw new Error('Roster is empty');
     this.actors = new CourtActors(this, player, this.arena.root);
 
+    // Always clear — demo leaves sparks false; a stale destroyed emitter throws on explode.
+    this.sparks?.destroy();
+    this.sparks = undefined;
     if (this.pres.sparks) {
       this.sparks = this.add
         .particles(0, 0, TEX_SPARK, {
@@ -255,7 +311,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.pres.hud && this.pres.meter && this.pres.buttons) {
-      this.hud = new Hud(this);
+      this.hud = new Hud(this, () => this.requestPause());
       this.meter = new ShotMeter(this);
       const buttons = createActionButtons(this);
       this.inputController = new GameInput(this, buttons, (event, realMs) =>
@@ -353,7 +409,7 @@ export class GameScene extends Phaser.Scene {
       this.debugHud = new DebugHud(this);
       this.debugHud.setSeed(seed);
       this.add
-        .text(GAME_WIDTH - 4, COURT.height - 10, 'ESC: koniec', {
+        .text(GAME_WIDTH - 4, COURT.height - 10, 'P/ESC: pauza', {
           fontFamily: 'monospace',
           fontSize: '7px',
           color: TEXT_PAIRS.hud.fg,
@@ -363,20 +419,30 @@ export class GameScene extends Phaser.Scene {
         .setDepth(101);
     }
 
-    const onEsc = () => {
-      if (!this.pres.interactive) return;
-      this.goGameOver();
+    const onPauseKey = (event: KeyboardEvent) => {
+      if (!this.pres.interactive || event.repeat) return;
+      if (event.code !== 'Escape' && event.code !== 'KeyP') return;
+      this.requestPause();
     };
-    if (this.pres.interactive) this.input.keyboard?.once('keydown-ESC', onEsc);
+    if (this.pres.interactive) this.input.keyboard?.on('keydown', onPauseKey);
 
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
       if (!this.pres.interactive) return;
+      if (this.tutorial) {
+        if (!this.tutorial.isSkipHit(pointer.x, pointer.y)) this.tutorial.advance();
+        return;
+      }
       const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
       if (!bannerTapCanDismiss(this.bannerShownAt, pointer.downTime, upAt)) return;
       this.dismissLevelBanner();
     };
     const onSpace = (event: KeyboardEvent) => {
       if (!this.pres.interactive) return;
+      if (this.tutorial) {
+        if (event.repeat) return;
+        this.tutorial.advance();
+        return;
+      }
       if (!bannerKeyCanDismiss(this.bannerShownAt, event.timeStamp, event.repeat)) return;
       this.dismissLevelBanner();
     };
@@ -387,36 +453,61 @@ export class GameScene extends Phaser.Scene {
     }
 
     const onVisibility = () => {
-      if (!this.pres.demo) return;
-      if (document.hidden) this.scene.pause();
-      else if (this.scene.isPaused()) this.scene.resume();
+      if (typeof document === 'undefined') return;
+      if (this.pres.demo) {
+        if (document.hidden) this.scene.pause();
+        else if (this.scene.isPaused() && !this.userPaused) this.scene.resume();
+        return;
+      }
+      if (!this.pres.interactive) return;
+      if (document.hidden) this.requestPause();
     };
-    if (this.pres.demo && typeof document !== 'undefined') {
+    if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      if (this.pres.demo && typeof document !== 'undefined') {
+      if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility);
       }
       setSfxEffectsEnabled(true);
-      this.input.keyboard?.off('keydown-ESC', onEsc);
+      setMusicDucked(false);
+      this.input.keyboard?.off('keydown', onPauseKey);
       this.input.off(Phaser.Input.Events.POINTER_UP, onPointerUp);
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
       this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
+      this.inputController = undefined;
       this.meter?.destroy();
+      this.meter = undefined;
+      this.hud = undefined;
       this.flight?.clear();
+      this.flight = undefined;
       this.clearSlowMo();
       this.sparks?.destroy();
+      this.sparks = undefined;
       this.arena?.led.destroy();
+      this.arena = undefined;
+      this.actors = undefined;
+      this.openMarker = undefined;
+      this.tipText = undefined;
+      this.qualityText = undefined;
+      this.resultText = undefined;
+      this.dimOverlay = undefined;
       this.demoDriver = undefined;
       this.demoDim?.destroy();
       this.demoDim = undefined;
+      this.tutorial?.destroy();
+      this.tutorial = undefined;
+      this.debugHud = undefined;
+      if (this.scene.isActive('Pause') || this.scene.isPaused('Pause')) {
+        this.scene.stop('Pause');
+      }
       if (this.bannerDismissHint) this.tweens.killTweensOf(this.bannerDismissHint);
       this.bannerShownAt = 0;
       this.bannerRoot = undefined;
       this.bannerDismissHint = undefined;
+      this.userPaused = false;
     });
 
     // Apply the t=0 possession_start from createRun.
@@ -425,8 +516,39 @@ export class GameScene extends Phaser.Scene {
     if (this.pres.demo && this.run.snapshot().phase === 'banner') {
       this.applyEvents(this.run.dismissBanner(0));
     }
+    // First-run tutorial: level 1 has no banner, so do not require banner phase.
+    if (this.pres.interactive && !loadTutorialSeen()) {
+      this.beginFirstRunTutorial();
+    }
     this.syncFromSnapshot(this.run.snapshot());
     this.refreshLedBoard(this.run.snapshot());
+  }
+
+  private beginFirstRunTutorial(): void {
+    // Hide any level banner under the boards; freeze clock until boards finish.
+    this.clearLevelBanner();
+    this.gameClock.pause(this.time.now);
+    setDribbleGate(true);
+    setMusicDucked(true);
+    this.tipText?.setVisible(false);
+    this.tutorial = createTutorialOverlay(this, {
+      finishMode: 'play',
+      onDone: () => this.finishFirstRunTutorial(),
+    });
+  }
+
+  private finishFirstRunTutorial(): void {
+    saveTutorialSeen(true);
+    this.tutorial?.destroy();
+    this.tutorial = undefined;
+    playSfx(SfxId.UiClick);
+    if (this.run.snapshot().phase === 'banner') {
+      this.dismissLevelBanner();
+    } else {
+      this.gameClock.resume(this.time.now);
+      setMusicDucked(false);
+      setDribbleGate(false);
+    }
   }
 
   update(_time: number, delta: number): void {
@@ -438,6 +560,15 @@ export class GameScene extends Phaser.Scene {
 
     if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
       this.clearSlowMo();
+    }
+
+    if (this.tutorial) {
+      this.gameClock.hold(realNow);
+      const held = this.run.snapshot();
+      this.actors?.sync(held, this.gameClock.now(realNow));
+      this.debugHud?.update(this);
+      this.refreshHud(held);
+      return;
     }
 
     if (this.demoFrozen || this.frozenVisual) {
@@ -513,6 +644,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onInput(event: InputEventName, eventRealMs?: number): void {
+    if (this.userPaused || this.tutorial) return;
     this.debugHud?.noteInput(event);
     const mapped = INPUT_MAP[event];
     if (!mapped) return;

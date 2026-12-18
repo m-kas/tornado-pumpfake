@@ -93,4 +93,19 @@ describe('gameClock', () => {
     expect(clock.tick(5_000_016)).toBe(16);
     expect(clock.now()).toBe(16);
   });
+
+  it('pause mid-flight leaves game time unchanged across a long wall gap', () => {
+    // Ball flight is visual; action outcome is already fixed. Pausing must not
+    // dump tab-blur wall time into the possession clock.
+    const clock = createGameClock();
+    clock.tick(0);
+    clock.tick(400); // shot released, flight started
+    const atFlight = clock.now();
+    clock.pause(400);
+    clock.tick(400 + 5_000);
+    expect(clock.now()).toBe(atFlight);
+    clock.resume(5_400);
+    clock.tick(5_416);
+    expect(clock.now()).toBe(atFlight + 16);
+  });
 });

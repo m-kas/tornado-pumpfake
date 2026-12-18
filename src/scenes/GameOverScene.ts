@@ -1,16 +1,40 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
-import { TEAM, hexToNumber } from '../data/team';
-import { FONT_DARK } from '../gfx/install';
+import { hexToNumber } from '../data/team';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
-import { buildDebugReport, favouritePlay, shotAccuracy, type RunStats } from '../logic/runStats';
+import { buildDebugReport, shotAccuracy, type RunStats } from '../logic/runStats';
 import { playSfx } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
 import { isDebugEnabled } from '../ui/debug';
+import {
+  formatGameOverMeta,
+  GAME_OVER_PLAY_AGAIN,
+  GAME_OVER_PLAYER,
+  GAME_OVER_SHARE,
+  GAME_OVER_STAT_LABELS,
+  GAME_OVER_TITLE_GAME,
+  GAME_OVER_TITLE_RECORD,
+  gameOverPlayerMenuRow,
+  gameOverPrimaryButton,
+  gameOverShareButton,
+  gameOverStatsTop,
+  gameOverTitleCenterY,
+} from '../ui/gameOverLayout';
 import { attachMuteButton } from '../ui/muteButton';
+import {
+  OVERLAY_TITLE_SIZE,
+  addOverlayCard,
+  addPrimaryButton,
+  addSecondaryButton,
+} from '../ui/overlayStyle';
+import {
+  buildShareText,
+  currentSharePageUrl,
+  shareOrCopy,
+} from '../ui/share';
 import { appVersion } from '../version';
 
 export type GameOverPayload = {
@@ -29,6 +53,8 @@ export type GameOverPayload = {
   version: string;
   defenders: string[];
 };
+
+const REGISTRY_TITLE_DROPPED = 'menuTitleDropped';
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -69,84 +95,103 @@ export class GameOverScene extends Phaser.Scene {
       defenders: data.defenders ?? [],
     };
 
-    this.add.rectangle(
-      GAME_WIDTH / 2,
-      GAME_HEIGHT / 2,
-      GAME_WIDTH,
-      GAME_HEIGHT,
-      hexToNumber(TEAM.kolory.ciemny),
-    );
+    addOverlayCard(this, 1);
 
     attachMuteButton(this);
 
+    const title = payload.isNewRecord ? GAME_OVER_TITLE_RECORD : GAME_OVER_TITLE_GAME;
+    const titleY = gameOverTitleCenterY(title);
     if (payload.isNewRecord) {
-      this.add.rectangle(GAME_WIDTH / 2, 16, 108, 14, hexToNumber(TEXT_PAIRS.accentButton.bg));
-      pixelText(this, GAME_WIDTH / 2, 16, 'NOWY REKORD', {
+      this.add
+        .rectangle(GAME_WIDTH / 2, titleY, 120, 16, hexToNumber(TEXT_PAIRS.accentButton.bg))
+        .setDepth(5);
+      pixelText(this, GAME_WIDTH / 2, titleY, GAME_OVER_TITLE_RECORD, {
+        size: OVERLAY_TITLE_SIZE,
         origin: [0.5, 0.5],
         align: 'center',
         tint: tintFor(TEXT_PAIRS.accentButton.fg),
+        depth: 6,
       });
     } else {
-      pixelText(this, GAME_WIDTH / 2, 16, 'GAME OVER', {
-        size: 12,
+      pixelText(this, GAME_WIDTH / 2, titleY, GAME_OVER_TITLE_GAME, {
+        size: OVERLAY_TITLE_SIZE,
         origin: [0.5, 0.5],
         align: 'center',
         tint: tintFor(TEXT_PAIRS.hud.fg),
+        depth: 6,
       });
     }
 
-    this.add.image(40, 72, TEX_LOGO);
+    this.add.image(40, 72, TEX_LOGO).setDepth(5);
 
-    pixelText(this, 124, 54, `${payload.score}`, {
+    pixelText(this, 124, 58, `${payload.score}`, {
       size: 18,
       origin: [0.5, 0.5],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 6,
     });
-
     pixelText(this, 124, 78, 'PKT', {
       origin: [0.5, 0.5],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+      depth: 6,
     });
 
     const acc = Math.round(shotAccuracy(payload.stats) * 100);
-    const fav = favouritePlay(payload.stats);
-    const date = new Date();
-    const dateLabel = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    const values = [
+      `${payload.level}`,
+      `${acc}%`,
+      `${payload.stats.longestStreak}`,
+      `${payload.highScore} PKT`,
+      `${payload.deviceHighScore} PKT`,
+    ];
 
-    const lines = [
-      `Poziom ${payload.level}`,
-      `Skuteczność ${acc}%`,
-      `Najdłuższa seria ${payload.stats.longestStreak}`,
-      fav ? `Ulubione: ${fav}` : null,
-      ...(payload.rivalryLine ? payload.rivalryLine.split('\n') : []),
-      payload.playerLabel ? `Rekord ${payload.playerLabel} ${payload.highScore}` : `Rekord ${payload.highScore}`,
-      `Urządzenie ${payload.deviceHighScore}`,
-      `${dateLabel} · #${formatSeedCode(payload.seed)}`,
-    ].filter((line): line is string => Boolean(line));
+    let statY = gameOverStatsTop();
+    for (let i = 0; i < GAME_OVER_STAT_LABELS.length; i += 1) {
+      const label = GAME_OVER_STAT_LABELS[i]!;
+      const value = values[i]!;
+      pixelText(this, 8, statY, label, {
+        tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+        depth: 6,
+      });
+      pixelText(this, GAME_WIDTH - 8, statY, value, {
+        origin: [1, 0],
+        align: 'right',
+        tint: tintFor(TEXT_PAIRS.hud.fg),
+        depth: 6,
+      });
+      statY += 14;
+    }
 
-    pixelText(this, GAME_WIDTH / 2, 112, lines.join('\n'), {
+    const meta = formatGameOverMeta(new Date(), formatSeedCode(payload.seed));
+    pixelText(this, GAME_WIDTH / 2, statY + 4, meta, {
       origin: [0.5, 0],
       align: 'center',
-      maxWidth: GAME_WIDTH - 16,
-      lineSpacing: 3,
-      tint: tintFor(TEXT_PAIRS.hud.fg),
+      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+      depth: 6,
     });
 
-    const btnW = 76;
-    const btnH = 28;
-    const margin = 8;
-    const btnY = GAME_HEIGHT - margin - btnH / 2;
+    const restart = () => {
+      this.scene.start('Game', { playerId: payload.playerId || undefined });
+    };
+    const changePlayer = () => {
+      this.scene.start('Select');
+    };
+    const goMenu = () => {
+      this.registry.set(REGISTRY_TITLE_DROPPED, true);
+      this.scene.start('Menu');
+    };
 
     if (isDebugEnabled()) {
       const copyBtn = this.add
-        .text(GAME_WIDTH / 2, btnY - btnH / 2 - 16, 'Kopiuj raport', {
+        .text(GAME_WIDTH / 2, 210, 'Kopiuj raport', {
           fontFamily: 'monospace',
           fontSize: '8px',
           color: TEXT_PAIRS.hudMuted.fg,
         })
         .setOrigin(0.5)
+        .setDepth(12)
         .setInteractive({ useHandCursor: true });
       copyBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
         const text = buildDebugReport({
@@ -177,68 +222,70 @@ export class GameOverScene extends Phaser.Scene {
       });
     }
 
-    const restart = () => {
-      this.scene.start('Game');
-    };
-    const changePlayer = () => {
-      this.scene.start('Select');
-    };
-
-    // Same order as Select: secondary on the left, accent play on the right.
-    addChoiceButton(
+    const shareBtn = gameOverShareButton();
+    let shareText: Phaser.GameObjects.BitmapText | undefined;
+    const shareMade = addSecondaryButton(
       this,
-      margin + btnW / 2,
-      btnY,
-      btnW,
-      btnH,
-      'ZMIEŃ',
-      TEXT_PAIRS.lightButton.bg,
-      TEXT_PAIRS.lightButton.fg,
-      changePlayer,
+      shareBtn.x,
+      shareBtn.y,
+      shareBtn.w,
+      shareBtn.h,
+      GAME_OVER_SHARE,
+      () => {
+        playSfx(SfxId.UiClick);
+        const text = buildShareText(
+          {
+            playerLabel: payload.playerLabel || 'GRACZ',
+            score: payload.score,
+            level: payload.level,
+            seed: payload.seed,
+          },
+          currentSharePageUrl(),
+        );
+        void shareOrCopy(text).then((result) => {
+          if (result === 'copied') shareText?.setText('SKOPIOWANO');
+          else if (result === 'shared') shareText?.setText('WYSŁANO');
+        });
+      },
+      { depth: 11, fontSize: 6 },
     );
-    addChoiceButton(
+    shareText = shareMade.text;
+
+    const row = gameOverPlayerMenuRow();
+    for (const btn of row.buttons) {
+      const action =
+        btn.label === GAME_OVER_PLAYER
+          ? () => {
+              playSfx(SfxId.UiClick);
+              changePlayer();
+            }
+          : () => {
+              playSfx(SfxId.UiClick);
+              goMenu();
+            };
+      addSecondaryButton(this, btn.x, row.y, btn.w, row.h, btn.label, action, {
+        depth: 11,
+        fontSize: 6,
+      });
+    }
+
+    const primary = gameOverPrimaryButton();
+    addPrimaryButton(
       this,
-      GAME_WIDTH - margin - btnW / 2,
-      btnY,
-      btnW,
-      btnH,
-      'ZAGRAJ',
-      TEXT_PAIRS.accentButton.bg,
-      TEXT_PAIRS.accentButton.fg,
-      restart,
+      primary.x,
+      primary.y,
+      primary.w,
+      primary.h,
+      GAME_OVER_PLAY_AGAIN,
+      () => {
+        playSfx(SfxId.UiClick);
+        restart();
+      },
+      { depth: 11 },
     );
 
     this.input.keyboard?.once('keydown-ENTER', restart);
     this.input.keyboard?.once('keydown-SPACE', restart);
-    this.input.keyboard?.once('keydown-ESC', changePlayer);
+    this.input.keyboard?.once('keydown-ESC', goMenu);
   }
-}
-
-function addChoiceButton(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  label: string,
-  fill: string,
-  ink: string,
-  onUp: () => void,
-): void {
-  const rect = scene.add
-    .rectangle(x, y, width, height, hexToNumber(fill))
-    .setDepth(11)
-    .setInteractive({ useHandCursor: true });
-  const onLight = ink === TEXT_PAIRS.lightButton.fg;
-  pixelText(scene, x, y, label, {
-    origin: [0.5, 0.5],
-    align: 'center',
-    font: onLight ? FONT_DARK : undefined,
-    tint: onLight ? undefined : tintFor(ink),
-    depth: 12,
-  });
-  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
-    playSfx(SfxId.UiClick);
-    onUp();
-  });
 }

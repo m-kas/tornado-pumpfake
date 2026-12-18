@@ -3,6 +3,7 @@
  */
 
 import { CONFIG, GAME_WIDTH } from '../config';
+import { pauseHitBox } from './pauseHit';
 
 /** Atlas cell width for the 5×9 pixel font (glyph + 1 px padding). */
 export const HUD_CHAR_W = 6;
@@ -45,6 +46,16 @@ export function hudElementBoxes(lives = CONFIG.lives): HudBox[] {
   }
   const poz = pozX(lives);
   boxes.push(textBox('poz', poz, 1, 6)); // "POZ 99"
+  // Ink only (7×7). The 24×20 touch target may cover empty HUD band / row 2.
+  const pause = pauseHitBox(lives);
+  const pauseInk = 7;
+  boxes.push({
+    name: 'pause',
+    x: pause.x + Math.floor((pause.w - pauseInk) / 2),
+    y: pause.y + Math.floor((10 - pauseInk) / 2),
+    w: pauseInk,
+    h: pauseInk,
+  });
   boxes.push({
     name: 'clock',
     x: GAME_WIDTH - 2 - 4 * HUD_CHAR_W,

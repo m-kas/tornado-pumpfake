@@ -7,13 +7,16 @@ import {
   loadSelectedPlayerId,
   loadMusicMuted,
   loadSoundMuted,
+  loadTutorialSeen,
   resolveSelectedPlayerId,
   saveMusicMuted,
   saveRecords,
   saveSelectedPlayerId,
   saveSoundMuted,
+  saveTutorialSeen,
   MUSIC_KEY,
   SOUND_KEY,
+  TUTORIAL_KEY,
   updatePlayerRecord,
   wouldBeatHighScore,
 } from './storage';
@@ -121,5 +124,15 @@ describe('storage records', () => {
     saveMusicMuted(false);
     expect(mem.get(MUSIC_KEY)).toBe('1');
     expect(loadMusicMuted()).toBe(false);
+  });
+
+  it('stores tutorial seen under tpf.v1.samouczek', () => {
+    expect(loadTutorialSeen()).toBe(false);
+    expect(saveTutorialSeen(true)).toBe(true);
+    expect(mem.get(TUTORIAL_KEY)).toBe('1');
+    expect(loadTutorialSeen()).toBe(true);
+    saveTutorialSeen(false);
+    expect(mem.get(TUTORIAL_KEY)).toBe('0');
+    expect(loadTutorialSeen()).toBe(false);
   });
 });
