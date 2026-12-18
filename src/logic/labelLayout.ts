@@ -202,6 +202,35 @@ export function pickLabelCenterY(
   return bands[0] ?? 96;
 }
 
+/**
+ * When a new obstacle appears (shot meter, MONEY BALL badge), decide whether a
+ * hanging result plate should stay, move to a free band, or hide (Etap 6e / 7d §5).
+ * Returns the current centre Y (`keep`), a new centre Y (`move`), or `hide`.
+ */
+export function reflowOrHideResultCenterY(
+  plate: Rect,
+  crowding: readonly Rect[],
+  obstacles: readonly Rect[],
+  gap = LABEL_CLEARANCE_PX,
+): { action: 'keep'; cy: number } | { action: 'move'; cy: number } | { action: 'hide' } {
+  const currentCy = plate.y + plate.h / 2;
+  if (!crowding.some((o) => rectsTooClose(plate, o, gap))) {
+    return { action: 'keep', cy: currentCy };
+  }
+  const size = { w: plate.w, h: plate.h };
+  const cy = pickLabelCenterY(size, obstacles, GAME_WIDTH / 2, LABEL_BANDS_Y, gap);
+  const next: Rect = {
+    x: GAME_WIDTH / 2 - size.w / 2,
+    y: cy - size.h / 2,
+    w: size.w,
+    h: size.h,
+  };
+  if (crowding.some((o) => rectsTooClose(next, o, gap)) || next.y < LABEL_MIN_TOP) {
+    return { action: 'hide' };
+  }
+  return { action: 'move', cy };
+}
+
 /** Hold times for arcade result / quality plates (Etap 6c §8). */
 export function resultHoldMs(text: string): number {
   const lines = text.split('\n').filter((line) => line.length > 0).length;

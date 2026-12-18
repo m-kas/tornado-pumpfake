@@ -13,7 +13,6 @@ import { isOpen, type Side } from '../logic/defender';
 import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
-  LABEL_MIN_TOP,
   MONEY_BALL_CAPTION,
   MONEY_BALL_CAPTION_MS,
   moneyBadgeObstacleRect,
@@ -22,6 +21,7 @@ import {
   plateSize,
   rectsOverlap,
   rectsTooClose,
+  reflowOrHideResultCenterY,
   resultHoldMs,
   type Rect,
 } from '../logic/labelLayout';
@@ -366,6 +366,8 @@ export class GameScene extends Phaser.Scene {
           this.actors?.setMoney(ev.moneyBall);
           this.meter?.hide();
           this.placeMeter(ev.side);
+          // Money Ball badge just appeared — move/hide a hanging result (Etap 7d §5).
+          if (ev.moneyBall) this.reflowOrHideResultLabel();
           this.refreshTip(this.run.snapshot());
           this.finishRestartDim();
           this.game.events.emit(GameEvent.PossessionStart, ev);
@@ -1038,8 +1040,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * If a result plate is still up and now crowds the shot meter, move it to a
-   * free band or hide it. OPEN proximity always hides (see hideResultIfTooCloseToOpen).
+   * If a result plate is still up and now crowds the shot meter or MONEY BALL
+   * badge, move it to a free band or hide it. OPEN proximity always hides
+   * (see hideResultIfTooCloseToOpen).
    */
   private reflowOrHideResultLabel(): void {
     const plate = this.resultText;
@@ -1047,23 +1050,19 @@ export class GameScene extends Phaser.Scene {
     this.hideResultIfTooCloseToOpen();
     if (!plate.isVisible()) return;
 
-    if (!this.meter?.isVisible()) return;
-    const bounds = plate.getBounds();
-    const meter = this.meter.getBounds();
-    if (!rectsTooClose(bounds, meter, LABEL_CLEARANCE_PX)) return;
+    const crowding: Rect[] = [];
+    if (this.meter?.isVisible()) crowding.push(this.meter.getBounds());
+    if (this.moneyBadgeActive()) crowding.push(moneyBadgeObstacleRect());
+    if (crowding.length === 0) return;
 
-    const size = { w: bounds.w, h: bounds.h };
-    const cy = pickLabelCenterY(size, this.courtObstacles());
-    const next: Rect = {
-      x: GAME_WIDTH / 2 - size.w / 2,
-      y: cy - size.h / 2,
-      w: size.w,
-      h: size.h,
-    };
-    if (rectsTooClose(next, meter, LABEL_CLEARANCE_PX) || next.y < LABEL_MIN_TOP) {
+    const bounds = plate.getBounds();
+    const decision = reflowOrHideResultCenterY(bounds, crowding, this.courtObstacles());
+    if (decision.action === 'keep') return;
+    if (decision.action === 'hide') {
       this.hideCourtLabel(plate);
       return;
     }
+    const cy = decision.cy;
     // Re-home on the free band and finish the fade from there.
     this.tweens.killTweensOf(plate.root);
     plate.root.setY(cy);

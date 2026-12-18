@@ -23,6 +23,7 @@ import {
   plateSize,
   rectsOverlap,
   rectsTooClose,
+  reflowOrHideResultCenterY,
   RESULT_LINE1_MAX_PX,
   resultHoldMs,
   type Rect,
@@ -207,6 +208,38 @@ describe('labelLayout', () => {
       h: result.h,
     };
     expect(rectsTooClose(resultRect, badge, LABEL_CLEARANCE_PX)).toBe(false);
+  });
+
+  it('reflows or hides a top-band result when Money Ball badge appears (Etap 7d §5)', () => {
+    const badge = moneyBadgeObstacleRect();
+    const size = plateSize('ANKLE BREAKER! SWISH\n+21');
+    // Force the previous (non-MB) result into the top band, then sit at the
+    // post-hop hold (cy − 4) where the plate crowds the badge by <2 px.
+    const midBlock: Rect = { x: 40, y: 80, w: 100, h: 40 };
+    const lowBlock: Rect = { x: 40, y: 120, w: 100, h: 50 };
+    const topCy = pickLabelCenterY(size, [hudObstacleRect(), midBlock, lowBlock]);
+    expect(topCy).toBe(36);
+    const heldCy = topCy - 4;
+    const hanging: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: heldCy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    expect(rectsTooClose(hanging, badge, LABEL_CLEARANCE_PX)).toBe(true);
+
+    const obstacles = [hudObstacleRect(), badge, midBlock, lowBlock];
+    const decision = reflowOrHideResultCenterY(hanging, [badge], obstacles);
+    expect(decision.action).not.toBe('keep');
+    if (decision.action === 'hide') return;
+    const moved: Rect = {
+      x: GAME_WIDTH / 2 - size.w / 2,
+      y: decision.cy - size.h / 2,
+      w: size.w,
+      h: size.h,
+    };
+    expect(moved.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    expect(rectsTooClose(moved, badge, LABEL_CLEARANCE_PX)).toBe(false);
   });
 
   it('keeps contested lay-up captions ≤2 lines with line 1 under RESULT_LINE1_MAX_PX (Etap 7c §7)', () => {
