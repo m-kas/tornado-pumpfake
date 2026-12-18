@@ -1,53 +1,105 @@
 import Phaser from 'phaser';
+import { isAudioUnlocked, playSfx, prefersReducedMotion } from '../audio/engine';
+import { isMusicMuted, musicLoopPositionSec, MUSIC_BPM } from '../audio/music';
+import { SfxId } from '../audio/sfx';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { pickOtherPlayer, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
+import { playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { portraitKey } from '../gfx/actors';
-import { FONT_LINE_GAP } from '../gfx/fontGlyphs';
-import { FONT_DARK } from '../gfx/install';
+import { ATK, attackerKey } from '../gfx/actors';
+import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
+import {
+  pulseActive,
+  pulsePhaseFromClock,
+  pulsePhaseFromMusic,
+} from '../logic/pulsePhase';
+import { createRng, seedFromUrl } from '../logic/rng';
+import { buildSpinPath, pickSpinTarget } from '../logic/selectSpin';
+import { selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
 import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
-import { playSfx } from '../audio/engine';
-import { SfxId } from '../audio/sfx';
 import { attachMuteButton } from '../ui/muteButton';
 import {
-  CARD_H,
-  CARD_META_BOTTOM,
-  CARD_META_SIZE,
-  CARD_NAME_Y,
-  CARD_NUMBER_SIZE,
-  CARD_NUMBER_Y,
-  CARD_W,
-  SELECT_COLS,
-  SELECT_GAP,
-  SELECT_PAD,
-  cardMetaLine,
-  cardNameLines,
+  grajButtonRect,
+  losujButtonRect,
+  moveTileCursor,
+  SELECT_ACTOR_CX,
+  SELECT_ACTOR_FEET_Y,
+  SELECT_ACTOR_SCALE,
+  SELECT_BTN_H,
+  SELECT_BTN_W,
+  SELECT_BTN_Y,
+  SELECT_FOOTER_TOP,
+  SELECT_GRID_BOTTOM,
+  SELECT_HEADER_H,
+  SELECT_META_Y,
+  SELECT_NATIVE_SIZE,
+  SELECT_PLAQUE_SIZE,
+  SELECT_PLAQUE_Y,
+  SELECT_STAGE_BOTTOM,
+  SELECT_STAGE_TOP,
+  SELECT_TILE_H,
+  SELECT_TILE_NUMBER_SIZE,
+  SELECT_TILE_W,
+  SELECT_TITLE_Y,
+  tileRect,
 } from '../ui/selectLayout';
 
-const GRID_TOP = 26;
-const GRID_BOTTOM = GAME_HEIGHT - 48;
+const PULSE_MS = 120;
+const SLIDE_MS = 160;
+const PUMP_FAKE_MS = 600;
+const WHITE_FLASH_MS = 60;
+
+type TileView = {
+  id: string;
+  index: number;
+  rect: Phaser.GameObjects.Rectangle;
+};
+
+type Phase = 'idle' | 'spinning' | 'confirming';
 
 export class SelectScene extends Phaser.Scene {
   private selectedId = '';
-  private cards: Array<{ id: string; rect: Phaser.GameObjects.Rectangle }> = [];
-  private scroll = 0;
-  private maxScroll = 0;
-  private grid?: Phaser.GameObjects.Container;
-  private drag: { y: number; moved: number } | null = null;
-  private suppressTap = false;
+  private cursorIndex = 0;
+  private tiles: TileView[] = [];
+  private phase: Phase = 'idle';
+  private pulseClockStart = 0;
+  private spinTimers: Phaser.Time.TimerEvent[] = [];
+  private spinTargetId: string | null = null;
+  private runSeed = 0;
+  private cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
+
+  private stageRoot?: Phaser.GameObjects.Container;
+  private actor?: Phaser.GameObjects.Sprite;
+  private ball?: Phaser.GameObjects.Image;
+  private plaque?: Phaser.GameObjects.BitmapText;
+  private meta?: Phaser.GameObjects.BitmapText;
+  private slideTween?: Phaser.Tweens.Tween;
+  private confirmTimers: Phaser.Time.TimerEvent[] = [];
+  private flashRect?: Phaser.GameObjects.Rectangle;
+  private reduced = false;
 
   constructor() {
     super('Select');
   }
 
   create(): void {
+    this.phase = 'idle';
+    this.tiles = [];
+    this.spinTimers = [];
+    this.confirmTimers = [];
+    this.spinTargetId = null;
+    this.pulseClockStart = this.time.now;
+    this.reduced = prefersReducedMotion();
+    this.cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
+
     const ids = ROSTER.map((player) => player.id);
     this.selectedId = loadSelectedPlayerId(ids);
-    this.cards = [];
-    this.scroll = 0;
+    this.cursorIndex = Math.max(
+      0,
+      ROSTER.findIndex((player) => player.id === this.selectedId),
+    );
 
     this.add.rectangle(
       GAME_WIDTH / 2,
@@ -57,165 +109,186 @@ export class SelectScene extends Phaser.Scene {
       hexToNumber(TEAM.kolory.ciemny),
     );
 
-    const rows = Math.ceil(ROSTER.length / SELECT_COLS);
-    const contentH = rows * CARD_H + Math.max(0, rows - 1) * SELECT_GAP;
-    const viewH = GRID_BOTTOM - GRID_TOP;
-    this.maxScroll = Math.max(0, contentH - viewH);
+    this.drawHeader();
+    this.buildStage();
+    this.buildTiles();
+    this.drawFooter();
+    attachMuteButton(this, SELECT_TITLE_Y);
+    this.showPlayer(this.selectedId, 0, true);
+    this.paintTiles();
 
-    this.grid = this.add.container(0, GRID_TOP).setDepth(1);
-
-    ROSTER.forEach((player, index) => {
-      const col = index % SELECT_COLS;
-      const row = Math.floor(index / SELECT_COLS);
-      const x = SELECT_PAD + col * (CARD_W + SELECT_GAP);
-      const y = row * (CARD_H + SELECT_GAP);
-      this.addCard(player, x, y);
-    });
-
-    this.paintSelection();
-    this.scrollToSelected();
-    this.drawChrome();
-    attachMuteButton(this);
-
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
-      this.suppressTap = false;
-      if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
-      this.drag = { y: pointer.y, moved: 0 };
-    });
-    this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (!this.drag || !pointer.isDown) return;
-      const dy = pointer.y - this.drag.y;
-      this.drag.moved += Math.abs(dy);
-      this.drag.y = pointer.y;
-      this.scroll = Math.min(this.maxScroll, Math.max(0, this.scroll - dy));
-      this.grid?.setY(GRID_TOP - this.scroll);
-    });
-    this.input.on(Phaser.Input.Events.POINTER_UP, () => {
-      if (this.drag && this.drag.moved > 8) this.suppressTap = true;
-      this.drag = null;
-    });
+    this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
 
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      const onKey = (event: KeyboardEvent) => {
-        if (event.code === 'Enter' || event.code === 'Space') this.startGame();
-      };
+      const onKey = (event: KeyboardEvent) => this.onKey(event);
       keyboard.on('keydown', onKey);
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => keyboard.off('keydown', onKey));
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.input.off(Phaser.Input.Events.POINTER_DOWN);
-      this.input.off(Phaser.Input.Events.POINTER_MOVE);
-      this.input.off(Phaser.Input.Events.POINTER_UP);
+      this.input.off(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
+      this.clearSpinTimers();
+      this.clearConfirmTimers();
+      this.slideTween?.stop();
     });
   }
 
-  private addCard(player: RosterPlayer, x: number, y: number): void {
-    const record = getPlayerRecord(DEFAULT_MODE.id, player.id);
-    const rect = this.add
-      .rectangle(x + CARD_W / 2, y + CARD_H / 2, CARD_W, CARD_H, hexToNumber(TEXT_PAIRS.card.bg))
-      .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
-      .setInteractive({ useHandCursor: true });
-    const portrait = this.add.image(x + CARD_W / 2, y + 2, portraitKey(player.id)).setOrigin(0.5, 0);
-    const number = pixelText(this, x + CARD_W / 2, y + CARD_NUMBER_Y, String(player.nr), {
-      size: CARD_NUMBER_SIZE,
-      origin: [0.5, 0],
-      align: 'center',
-      tint: tintFor(TEXT_PAIRS.card.fg),
-    });
-    const name = pixelText(this, x + CARD_W / 2, y + CARD_NAME_Y, cardNameLines(player.nazwa), {
-      origin: [0.5, 0],
-      align: 'center',
-      lineSpacing: FONT_LINE_GAP,
-      tint: tintFor(TEXT_PAIRS.card.fg),
-    });
-    const meta = pixelText(
-      this,
-      x + CARD_W / 2,
-      y + CARD_META_BOTTOM,
-      cardMetaLine(record.highScore, record.gamesPlayed),
-      {
-        size: CARD_META_SIZE,
-        origin: [0.5, 1],
-        align: 'center',
-        tint: tintFor(TEXT_PAIRS.cardMeta.fg),
-      },
-    );
-    this.grid?.add([rect, portrait, number, name, meta]);
-    this.cards.push({ id: player.id, rect });
-    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.y < GRID_TOP || pointer.y > GRID_BOTTOM) return;
-      if (this.suppressTap || (this.drag && this.drag.moved > 8)) return;
-      playSfx(SfxId.UiClick);
-      this.selectedId = player.id;
-      saveSelectedPlayerId(player.id);
-      this.paintSelection();
-    });
-  }
-
-  private paintSelection(): void {
+  update(): void {
+    if (this.phase !== 'idle' || this.reduced) return;
+    const musicPos = musicLoopPositionSec();
+    const useMusic = musicPos !== null && isAudioUnlocked() && !isMusicMuted();
+    const phase = useMusic
+      ? pulsePhaseFromMusic(musicPos, MUSIC_BPM)
+      : pulsePhaseFromClock(this.time.now - this.pulseClockStart, MUSIC_BPM);
+    const on = pulseActive(phase, PULSE_MS, MUSIC_BPM);
     const accent = hexToNumber(TEAM.kolory.akcent);
-    const idle = hexToNumber(TEAM.kolory.linia);
-    for (const card of this.cards) {
-      const on = card.id === this.selectedId;
-      card.rect.setStrokeStyle(on ? 2 : 1, on ? accent : idle);
+    const white = hexToNumber(TEAM.paleta.bialy.baza);
+    for (const tile of this.tiles) {
+      if (tile.id !== this.selectedId) continue;
+      tile.rect.setStrokeStyle(2, on ? white : accent);
     }
   }
 
-  private drawChrome(): void {
-    const bg = hexToNumber(TEAM.kolory.ciemny);
-    const bottomH = GAME_HEIGHT - GRID_BOTTOM;
+  private drawHeader(): void {
     this.add
-      .rectangle(GAME_WIDTH / 2, GRID_TOP / 2, GAME_WIDTH, GRID_TOP, bg)
+      .rectangle(
+        GAME_WIDTH / 2,
+        SELECT_HEADER_H / 2,
+        GAME_WIDTH,
+        SELECT_HEADER_H,
+        hexToNumber(TEAM.kolory.ciemny),
+      )
       .setDepth(10);
-    pixelText(this, GAME_WIDTH / 2, GRID_TOP / 2, 'WYBIERZ ZAWODNIKA', {
+    pixelText(this, GAME_WIDTH / 2, SELECT_TITLE_Y, 'WYBIERZ ZAWODNIKA', {
       origin: [0.5, 0.5],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.hud.fg),
       depth: 11,
     });
-    this.add
-      .rectangle(GAME_WIDTH / 2, GRID_BOTTOM + bottomH / 2, GAME_WIDTH, bottomH, bg)
-      .setDepth(10);
+  }
 
-    const btnW = 76;
-    const btnH = 28;
-    const btnY = GRID_BOTTOM + bottomH / 2;
+  private buildStage(): void {
+    const floorY = SELECT_ACTOR_FEET_Y;
+    const g = this.add.graphics().setDepth(1);
+    g.fillStyle(hexToNumber(TEAM.paleta.parkiet.baza), 1);
+    g.fillRect(0, SELECT_STAGE_TOP + 40, GAME_WIDTH, SELECT_STAGE_BOTTOM - (SELECT_STAGE_TOP + 40));
+    g.fillStyle(hexToNumber(TEAM.paleta.parkiet.swiatlo), 0.85);
+    g.fillEllipse(SELECT_ACTOR_CX, floorY - 2, 70, 18);
+
+    this.stageRoot = this.add.container(0, 0).setDepth(2);
+    const actorShadow = this.add
+      .image(SELECT_ACTOR_CX, floorY, TEX_SHADOW)
+      .setOrigin(0.5, 0.5)
+      .setScale(SELECT_ACTOR_SCALE * 0.9, SELECT_ACTOR_SCALE * 0.55);
+    this.actor = this.add
+      .sprite(SELECT_ACTOR_CX, floorY, attackerKey(ROSTER[0]!.id), ATK.dribbleA)
+      .setOrigin(0.5, 1)
+      .setScale(SELECT_ACTOR_SCALE);
+    this.ball = this.add
+      .image(SELECT_ACTOR_CX + 10, floorY - 10, TEX_BALL)
+      .setOrigin(0.5, 0.5)
+      .setScale(SELECT_ACTOR_SCALE);
+    this.stageRoot.add([actorShadow, this.actor, this.ball]);
+
+    this.plaque = pixelText(this, SELECT_ACTOR_CX, SELECT_PLAQUE_Y, '', {
+      size: SELECT_PLAQUE_SIZE,
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 5,
+    });
+    this.meta = pixelText(this, SELECT_ACTOR_CX, SELECT_META_Y, '', {
+      size: SELECT_NATIVE_SIZE,
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+      depth: 5,
+    });
+  }
+
+  private buildTiles(): void {
+    ROSTER.forEach((player, index) => {
+      const r = tileRect(index);
+      const cx = r.x + Math.floor(r.w / 2);
+      const cy = r.y + Math.floor(r.h / 2);
+      const rect = this.add
+        .rectangle(cx, cy, SELECT_TILE_W, SELECT_TILE_H, hexToNumber(TEXT_PAIRS.card.bg))
+        .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
+        .setInteractive({ useHandCursor: true })
+        .setDepth(3);
+      pixelText(this, cx, cy, String(player.nr), {
+        size: SELECT_TILE_NUMBER_SIZE,
+        origin: [0.5, 0.5],
+        align: 'center',
+        tint: tintFor(TEXT_PAIRS.card.fg),
+        depth: 4,
+      });
+      this.tiles.push({ id: player.id, index, rect });
+      rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        if (this.phase === 'spinning') {
+          this.finishSpinEarly();
+          return;
+        }
+        if (this.phase !== 'idle') return;
+        this.selectIndex(index, index - this.cursorIndex);
+      });
+    });
+  }
+
+  private drawFooter(): void {
+    const bottomH = GAME_HEIGHT - SELECT_FOOTER_TOP;
+    this.add
+      .rectangle(
+        GAME_WIDTH / 2,
+        SELECT_FOOTER_TOP + bottomH / 2,
+        GAME_WIDTH,
+        bottomH,
+        hexToNumber(TEAM.kolory.ciemny),
+      )
+      .setDepth(10);
+    if (SELECT_GRID_BOTTOM < SELECT_FOOTER_TOP) {
+      this.add
+        .rectangle(
+          GAME_WIDTH / 2,
+          (SELECT_GRID_BOTTOM + SELECT_FOOTER_TOP) / 2,
+          GAME_WIDTH,
+          SELECT_FOOTER_TOP - SELECT_GRID_BOTTOM,
+          hexToNumber(TEAM.kolory.ciemny),
+        )
+        .setDepth(2);
+    }
+
+    const losuj = losujButtonRect();
+    const graj = grajButtonRect();
     this.makeBarButton(
-      8 + btnW / 2,
-      btnY,
-      btnW,
-      btnH,
+      losuj.x + SELECT_BTN_W / 2,
+      SELECT_BTN_Y,
       'LOSUJ',
       TEXT_PAIRS.lightButton.bg,
       TEXT_PAIRS.lightButton.fg,
-      () => this.pickRandom(),
+      () => this.startSpin(),
     );
     this.makeBarButton(
-      GAME_WIDTH - 8 - btnW / 2,
-      btnY,
-      btnW,
-      btnH,
+      graj.x + SELECT_BTN_W / 2,
+      SELECT_BTN_Y,
       'GRAJ',
       TEXT_PAIRS.accentButton.bg,
       TEXT_PAIRS.accentButton.fg,
-      () => this.startGame(),
+      () => this.startConfirm(),
     );
   }
 
   private makeBarButton(
     x: number,
     y: number,
-    width: number,
-    height: number,
     label: string,
     fill: string,
     ink: string,
     onUp: () => void,
   ): void {
     const rect = this.add
-      .rectangle(x, y, width, height, hexToNumber(fill))
+      .rectangle(x, y, SELECT_BTN_W, SELECT_BTN_H, hexToNumber(fill))
       .setDepth(11)
       .setInteractive({ useHandCursor: true });
     const onLight = ink === TEXT_PAIRS.lightButton.fg;
@@ -226,32 +299,268 @@ export class SelectScene extends Phaser.Scene {
       tint: onLight ? undefined : tintFor(ink),
       depth: 12,
     });
-    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
+    rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      if (this.phase === 'spinning') {
+        this.finishSpinEarly();
+        return;
+      }
+      if (this.phase !== 'idle') return;
+      onUp();
+    });
   }
 
-  private pickRandom(): void {
+  private onPointerDown = (): void => {
+    if (this.phase === 'spinning') this.finishSpinEarly();
+    else if (this.phase === 'confirming') this.skipConfirm();
+  };
+
+  private onKey(event: KeyboardEvent): void {
+    if (this.phase === 'spinning') {
+      this.finishSpinEarly();
+      return;
+    }
+    if (this.phase === 'confirming') {
+      this.skipConfirm();
+      return;
+    }
+    if (this.phase !== 'idle') return;
+    if (event.code === 'Enter' || event.code === 'Space') {
+      this.startConfirm();
+      return;
+    }
+    let dx = 0;
+    let dy = 0;
+    if (event.code === 'ArrowLeft') dx = -1;
+    else if (event.code === 'ArrowRight') dx = 1;
+    else if (event.code === 'ArrowUp') dy = -1;
+    else if (event.code === 'ArrowDown') dy = 1;
+    else return;
+    const next = moveTileCursor(this.cursorIndex, dx, dy, ROSTER.length);
+    if (next !== this.cursorIndex) this.selectIndex(next, dx !== 0 ? dx : dy);
+  }
+
+  private selectIndex(index: number, dir: number): void {
+    const player = ROSTER[index];
+    if (!player) return;
     playSfx(SfxId.UiClick);
-    const pick = pickOtherPlayer(ROSTER, this.selectedId);
-    if (!pick) return;
-    this.selectedId = pick.id;
-    saveSelectedPlayerId(pick.id);
-    this.paintSelection();
-    this.scrollToSelected();
+    this.cursorIndex = index;
+    this.selectedId = player.id;
+    saveSelectedPlayerId(player.id);
+    this.paintTiles();
+    this.showPlayer(player.id, dir, false);
   }
 
-  private scrollToSelected(): void {
-    const index = ROSTER.findIndex((player) => player.id === this.selectedId);
-    if (index < 0) return;
-    const row = Math.floor(index / SELECT_COLS);
-    const y = row * (CARD_H + SELECT_GAP);
-    this.scroll = Math.min(this.maxScroll, Math.max(0, y - 8));
-    this.grid?.setY(GRID_TOP - this.scroll);
+  private paintTiles(): void {
+    const accent = hexToNumber(TEAM.kolory.akcent);
+    const idle = hexToNumber(TEAM.kolory.linia);
+    for (const tile of this.tiles) {
+      const on = tile.id === this.selectedId;
+      tile.rect.setStrokeStyle(on ? 2 : 1, on ? accent : idle);
+    }
   }
 
-  private startGame(): void {
-    if (!this.selectedId) return;
+  private showPlayer(id: string, dir: number, instant: boolean): void {
+    const player = playerById(id) ?? ROSTER[0]!;
+    const record = getPlayerRecord(DEFAULT_MODE.id, player.id);
+    this.plaque?.setText(selectPlayerLabel(player));
+    this.meta?.setText(selectRecordLine(record));
+
+    const key = attackerKey(player.id);
+    const applyPose = () => {
+      if (!this.actor || !this.ball) return;
+      this.actor.setTexture(key, ATK.dribbleA);
+      const anim = `${key}:dribble`;
+      if (this.anims.exists(anim)) this.actor.play(anim);
+      this.stickBall();
+    };
+
+    this.slideTween?.stop();
+    if (instant || this.reduced || dir === 0 || !this.stageRoot) {
+      this.stageRoot?.setX(0);
+      applyPose();
+      return;
+    }
+
+    const outX = dir > 0 ? -GAME_WIDTH : GAME_WIDTH;
+    const inX = dir > 0 ? GAME_WIDTH : -GAME_WIDTH;
+    this.slideTween = this.tweens.add({
+      targets: this.stageRoot,
+      x: outX,
+      duration: Math.floor(SLIDE_MS / 2),
+      ease: 'Linear',
+      onUpdate: () => {
+        if (this.stageRoot) this.stageRoot.x = Math.round(this.stageRoot.x);
+      },
+      onComplete: () => {
+        applyPose();
+        if (!this.stageRoot) return;
+        this.stageRoot.x = inX;
+        this.slideTween = this.tweens.add({
+          targets: this.stageRoot,
+          x: 0,
+          duration: Math.floor(SLIDE_MS / 2),
+          ease: 'Linear',
+          onUpdate: () => {
+            if (this.stageRoot) this.stageRoot.x = Math.round(this.stageRoot.x);
+          },
+        });
+      },
+    });
+  }
+
+  private stickBall(): void {
+    if (!this.actor || !this.ball) return;
+    this.ball.setPosition(
+      Math.round(this.actor.x + 6 * SELECT_ACTOR_SCALE),
+      Math.round(this.actor.y - 8 * SELECT_ACTOR_SCALE),
+    );
+  }
+
+  private startSpin(): void {
+    if (this.phase !== 'idle') return;
+    const target = pickSpinTarget(ROSTER, this.selectedId, () => this.cosmeticRng.next());
+    if (!target) return;
+
+    if (this.reduced) {
+      playSfx(SfxId.UiClick);
+      this.commitSelection(target.id);
+      return;
+    }
+
+    this.phase = 'spinning';
+    this.spinTargetId = target.id;
+    const ids = ROSTER.map((p) => p.id);
+    const path = buildSpinPath(ids, target.id, () => this.cosmeticRng.next());
+    this.clearSpinTimers();
+    let elapsed = 0;
+    path.forEach((step, i) => {
+      elapsed += step.delayMs;
+      const timer = this.time.delayedCall(elapsed, () => {
+        const idx = ROSTER.findIndex((p) => p.id === step.id);
+        if (idx >= 0) {
+          this.cursorIndex = idx;
+          this.selectedId = step.id;
+          this.paintTiles();
+          playSfx(SfxId.UiClick, { volumeScale: 0.55 });
+        }
+        if (i === path.length - 1) this.finishSpin(target.id);
+      });
+      this.spinTimers.push(timer);
+    });
+  }
+
+  private finishSpinEarly(): void {
+    if (!this.spinTargetId || this.phase !== 'spinning') return;
+    const targetId = this.spinTargetId;
+    this.clearSpinTimers();
+    this.finishSpin(targetId);
+  }
+
+  private finishSpin(targetId: string): void {
+    this.clearSpinTimers();
+    this.phase = 'idle';
+    this.spinTargetId = null;
+    this.commitSelection(targetId);
+    const tile = this.tiles.find((t) => t.id === targetId);
+    if (tile && !this.reduced) {
+      const white = hexToNumber(TEAM.paleta.bialy.swiatlo);
+      tile.rect.setFillStyle(white, 1);
+      this.time.delayedCall(80, () => {
+        tile.rect.setFillStyle(hexToNumber(TEXT_PAIRS.card.bg), 1);
+      });
+    }
+  }
+
+  private commitSelection(id: string): void {
+    const idx = ROSTER.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+    this.cursorIndex = idx;
+    this.selectedId = id;
+    saveSelectedPlayerId(id);
+    this.paintTiles();
+    this.showPlayer(id, 0, true);
+  }
+
+  private startConfirm(): void {
+    if (this.phase !== 'idle' || !this.selectedId) return;
+    this.phase = 'confirming';
     playSfx(SfxId.UiClick);
     saveSelectedPlayerId(this.selectedId);
-    this.scene.start('Game', { playerId: this.selectedId });
+    // Seed once before VS so the first defender matches GameScene.
+    this.runSeed = seedFromUrl();
+
+    const player = playerById(this.selectedId) ?? ROSTER[0]!;
+    const key = attackerKey(player.id);
+
+    const goVs = () => {
+      this.scene.start('Vs', { playerId: this.selectedId, seed: this.runSeed });
+    };
+
+    if (this.reduced || !this.actor) {
+      goVs();
+      return;
+    }
+
+    this.actor.stop();
+    this.actor.setTexture(key, ATK.fakeSet);
+    this.stickBall();
+    const frames: Array<{ frame: number; at: number }> = [
+      { frame: ATK.fakeSet, at: 0 },
+      { frame: ATK.fakeFace, at: 100 },
+      { frame: ATK.fakePump, at: 200 },
+      { frame: ATK.release, at: 320 },
+      { frame: ATK.fakeFace, at: 440 },
+      { frame: ATK.fakeBack, at: 520 },
+    ];
+    for (const step of frames) {
+      this.confirmTimers.push(
+        this.time.delayedCall(step.at, () => {
+          this.actor?.setFrame(step.frame);
+          this.stickBall();
+        }),
+      );
+    }
+
+    this.confirmTimers.push(
+      this.time.delayedCall(PUMP_FAKE_MS, () => {
+        this.plaque?.setText(`${selectPlayerLabel(player)}!`);
+        playSfx(SfxId.AnkleCrowd, { volumeScale: 0.45 });
+        this.flashRect = this.add
+          .rectangle(
+            GAME_WIDTH / 2,
+            GAME_HEIGHT / 2,
+            GAME_WIDTH,
+            GAME_HEIGHT,
+            hexToNumber(TEAM.paleta.bialy.swiatlo),
+            0.85,
+          )
+          .setDepth(50);
+        this.confirmTimers.push(
+          this.time.delayedCall(WHITE_FLASH_MS, () => {
+            this.flashRect?.destroy();
+            this.flashRect = undefined;
+            goVs();
+          }),
+        );
+      }),
+    );
+  }
+
+  private clearSpinTimers(): void {
+    for (const t of this.spinTimers) t.remove(false);
+    this.spinTimers = [];
+  }
+
+  private skipConfirm(): void {
+    if (this.phase !== 'confirming') return;
+    this.clearConfirmTimers();
+    this.flashRect?.destroy();
+    this.flashRect = undefined;
+    this.scene.start('Vs', { playerId: this.selectedId, seed: this.runSeed });
+  }
+
+  private clearConfirmTimers(): void {
+    for (const t of this.confirmTimers) t.remove(false);
+    this.confirmTimers = [];
   }
 }

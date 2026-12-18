@@ -1,84 +1,154 @@
-import { GAME_WIDTH } from '../config';
-import { FONT_LINE_GAP, FONT_LINE_HEIGHT, measureTextWidth, wrapOnSpaces } from '../gfx/fontGlyphs';
-
-export const SELECT_COLS = 3;
-export const SELECT_PAD = 4;
-export const SELECT_GAP = 3;
-export const CARD_W = Math.floor(
-  (GAME_WIDTH - SELECT_PAD * 2 - SELECT_GAP * (SELECT_COLS - 1)) / SELECT_COLS,
-);
-/** Tall enough for portrait + ×2 number + 2-line name + native meta. */
-export const CARD_H = 84;
-export const CARD_INNER_PAD = 2;
-export const CARD_NAME_MAX_W = CARD_W - CARD_INNER_PAD * 2;
-
-/** Matches PIXEL in install.ts — native BitmapText size for the 5×11 font. */
-export const CARD_NATIVE_SIZE = 6;
-/** Big jersey number: native font ×2. */
-export const CARD_NUMBER_SIZE = CARD_NATIVE_SIZE * 2;
-export const CARD_NUMBER_Y = 18;
-export const CARD_NUMBER_H = FONT_LINE_HEIGHT * (CARD_NUMBER_SIZE / CARD_NATIVE_SIZE);
-/** Name starts just under the number band (no overlap). */
-export const CARD_NAME_Y = CARD_NUMBER_Y + CARD_NUMBER_H;
-
 /**
- * Bottom edge of the meta line (BitmapText origin Y = 1).
- * Keeps “rek · gry” inside the card, clear of the border.
+ * Arcade player-select layout (Etap 8b) — pure geometry for tests.
+ * 180×320, no scroll, ≥2 px gaps, integer positions.
  */
-export const CARD_META_BOTTOM = CARD_H - 3;
-/** Top of the meta line band (for fit checks). */
-export const CARD_META_Y = CARD_META_BOTTOM - FONT_LINE_HEIGHT;
 
-/** Meta row at native ×1 only (no fractional scale). */
-export const CARD_META_SIZE = CARD_NATIVE_SIZE;
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
 
-export function cardNameLines(name: string): string {
-  return wrapOnSpaces(name, CARD_NAME_MAX_W);
+export const SELECT_MIN_GAP = 2;
+
+/** Top chrome: title + mute icons. */
+export const SELECT_HEADER_H = 18;
+export const SELECT_TITLE_Y = Math.floor(SELECT_HEADER_H / 2);
+
+/** Stage band under the title (~110 px). */
+export const SELECT_STAGE_TOP = SELECT_HEADER_H + SELECT_MIN_GAP;
+export const SELECT_STAGE_H = 110;
+export const SELECT_STAGE_BOTTOM = SELECT_STAGE_TOP + SELECT_STAGE_H;
+
+/** Tile grid: 14 players, 5×3, tiles ≥ 32×22. */
+export const SELECT_TILE_COLS = 5;
+export const SELECT_TILE_ROWS = 3;
+export const SELECT_TILE_GAP = SELECT_MIN_GAP;
+export const SELECT_TILE_W = 32;
+export const SELECT_TILE_H = 28;
+export const SELECT_TILE_PAD_X = Math.floor(
+  (GAME_WIDTH -
+    SELECT_TILE_COLS * SELECT_TILE_W -
+    SELECT_TILE_GAP * (SELECT_TILE_COLS - 1)) /
+    2,
+);
+
+export const SELECT_GRID_TOP = SELECT_STAGE_BOTTOM + SELECT_MIN_GAP * 2;
+export const SELECT_GRID_H =
+  SELECT_TILE_ROWS * SELECT_TILE_H + SELECT_TILE_GAP * (SELECT_TILE_ROWS - 1);
+export const SELECT_GRID_BOTTOM = SELECT_GRID_TOP + SELECT_GRID_H;
+
+/** Bottom bar with LOSUJ / GRAJ. */
+export const SELECT_FOOTER_H = 44;
+export const SELECT_FOOTER_TOP = GAME_HEIGHT - SELECT_FOOTER_H;
+export const SELECT_BTN_W = 76;
+export const SELECT_BTN_H = 28;
+export const SELECT_BTN_Y = SELECT_FOOTER_TOP + Math.floor(SELECT_FOOTER_H / 2);
+export const SELECT_BTN_PAD = 8;
+
+/** Stage actor: full body ×2. */
+export const SELECT_ACTOR_SCALE = 2;
+export const SELECT_ACTOR_CX = Math.floor(GAME_WIDTH / 2);
+/** Feet on the stage floor band. */
+export const SELECT_ACTOR_FEET_Y = SELECT_STAGE_TOP + 78;
+export const SELECT_PLAQUE_Y = SELECT_STAGE_TOP + 88;
+export const SELECT_META_Y = SELECT_PLAQUE_Y + FONT_LINE_HEIGHT + 2;
+
+/** Native BitmapText size (matches install PIXEL). */
+export const SELECT_NATIVE_SIZE = 6;
+export const SELECT_TITLE_SIZE = SELECT_NATIVE_SIZE;
+export const SELECT_PLAQUE_SIZE = SELECT_NATIVE_SIZE * 2;
+export const SELECT_TILE_NUMBER_SIZE = SELECT_NATIVE_SIZE * 2;
+
+export type Rect = { x: number; y: number; w: number; h: number };
+
+export function tileRect(index: number): Rect {
+  const col = index % SELECT_TILE_COLS;
+  const row = Math.floor(index / SELECT_TILE_COLS);
+  return {
+    x: SELECT_TILE_PAD_X + col * (SELECT_TILE_W + SELECT_TILE_GAP),
+    y: SELECT_GRID_TOP + row * (SELECT_TILE_H + SELECT_TILE_GAP),
+    w: SELECT_TILE_W,
+    h: SELECT_TILE_H,
+  };
 }
 
-export function cardNameHeight(name: string): number {
-  const lines = cardNameLines(name).split('\n');
-  if (lines.length <= 0) return 0;
-  return lines.length * FONT_LINE_HEIGHT + Math.max(0, lines.length - 1) * FONT_LINE_GAP;
+export function tileCenter(index: number): { x: number; y: number } {
+  const r = tileRect(index);
+  return { x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };
 }
 
-export function cardNameBottom(name: string): number {
-  return CARD_NAME_Y + cardNameHeight(name);
-}
-
-/** Full “rek · gry” when it fits; otherwise “rek N” only. */
-export function cardMetaLine(highScore: number, gamesPlayed: number): string {
-  const full = `rek ${highScore} · gry ${gamesPlayed}`;
-  if (measureTextWidth(full) <= CARD_NAME_MAX_W) return full;
-  return `rek ${highScore}`;
-}
-
-export function cardMetaWidth(highScore: number, gamesPlayed: number): number {
-  return measureTextWidth(cardMetaLine(highScore, gamesPlayed));
-}
-
-export function cardTextFits(name: string): boolean {
-  const lines = cardNameLines(name).split('\n');
-  if (lines.length > 2) return false;
-  for (const line of lines) {
-    if (measureTextWidth(line) > CARD_NAME_MAX_W) return false;
+/** Cursor move on the 5×3 grid; clamps to [0, count). */
+export function moveTileCursor(
+  index: number,
+  dx: number,
+  dy: number,
+  count: number,
+): number {
+  if (count <= 0) return 0;
+  const cols = SELECT_TILE_COLS;
+  let col = index % cols;
+  let row = Math.floor(index / cols);
+  col = Math.min(cols - 1, Math.max(0, col + dx));
+  row = Math.max(0, row + dy);
+  let next = row * cols + col;
+  if (next >= count) {
+    // Land on last tile of the incomplete row.
+    next = count - 1;
   }
-  return cardNameBottom(name) <= CARD_META_Y;
+  return next;
 }
 
-/** Axis-aligned band of the jersey number inside the card. */
-export function cardNumberRect(): { x: number; y: number; w: number; h: number } {
-  return { x: CARD_INNER_PAD, y: CARD_NUMBER_Y, w: CARD_NAME_MAX_W, h: CARD_NUMBER_H };
-}
-
-/** Axis-aligned band of the name block for a given roster name. */
-export function cardNameRect(name: string): { x: number; y: number; w: number; h: number } {
-  return { x: CARD_INNER_PAD, y: CARD_NAME_Y, w: CARD_NAME_MAX_W, h: cardNameHeight(name) };
-}
-
-export function rectsOverlap(
-  a: { x: number; y: number; w: number; h: number },
-  b: { x: number; y: number; w: number; h: number },
-): boolean {
+export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+export function gapBetween(a: Rect, b: Rect): number {
+  if (rectsOverlap(a, b)) return 0;
+  const dx = a.x + a.w <= b.x ? b.x - (a.x + a.w) : b.x + b.w <= a.x ? a.x - (b.x + b.w) : 0;
+  const dy = a.y + a.h <= b.y ? b.y - (a.y + a.h) : b.y + b.h <= a.y ? a.y - (b.y + b.h) : 0;
+  if (dx > 0 && dy > 0) return Math.min(dx, dy);
+  return dx + dy;
+}
+
+export function headerRect(): Rect {
+  return { x: 0, y: 0, w: GAME_WIDTH, h: SELECT_HEADER_H };
+}
+
+export function stageRect(): Rect {
+  return { x: 0, y: SELECT_STAGE_TOP, w: GAME_WIDTH, h: SELECT_STAGE_H };
+}
+
+export function gridRect(): Rect {
+  return {
+    x: SELECT_TILE_PAD_X,
+    y: SELECT_GRID_TOP,
+    w: SELECT_TILE_COLS * SELECT_TILE_W + SELECT_TILE_GAP * (SELECT_TILE_COLS - 1),
+    h: SELECT_GRID_H,
+  };
+}
+
+export function footerRect(): Rect {
+  return { x: 0, y: SELECT_FOOTER_TOP, w: GAME_WIDTH, h: SELECT_FOOTER_H };
+}
+
+export function losujButtonRect(): Rect {
+  return {
+    x: SELECT_BTN_PAD,
+    y: SELECT_BTN_Y - Math.floor(SELECT_BTN_H / 2),
+    w: SELECT_BTN_W,
+    h: SELECT_BTN_H,
+  };
+}
+
+export function grajButtonRect(): Rect {
+  return {
+    x: GAME_WIDTH - SELECT_BTN_PAD - SELECT_BTN_W,
+    y: SELECT_BTN_Y - Math.floor(SELECT_BTN_H / 2),
+    w: SELECT_BTN_W,
+    h: SELECT_BTN_H,
+  };
+}
+
+/** True when plaque / meta text fits the stage width with side pad. */
+export function stageTextFits(text: string, size = SELECT_NATIVE_SIZE): boolean {
+  const scale = size / SELECT_NATIVE_SIZE;
+  return measureTextWidth(text) * scale <= GAME_WIDTH - 8;
 }
