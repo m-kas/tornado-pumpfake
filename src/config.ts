@@ -160,8 +160,13 @@ export const CONFIG = {
   levelBannerMs: 1500,
   /** Quiet gap after a possession before the next tip-off (ball lands, result readable). */
   possessionRestartMs: 700,
-  /** Court dim fade out+in between possessions (ms). */
+  /**
+   * Court dim at the end of restart (not on make): 75 ms darken → reset at 60% →
+   * 75 ms brighten. Total matches possessionDimMs.
+   */
   possessionDimMs: 150,
+  /** Peak overlay alpha during the possession dim. */
+  possessionDimPeak: 0.6,
   /** Approximate ball-flight durations (must match visual tweens). */
   ballFlightMs: {
     swish: 600,

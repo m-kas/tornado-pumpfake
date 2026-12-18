@@ -3,7 +3,7 @@ import { TEX_SHADOW } from '../gfx/install';
 import { ballArcPoint } from '../logic/ballArc';
 import type { ShotKind } from '../logic/shot';
 
-export type FlightKind = ShotKind | 'block';
+export type FlightKind = ShotKind | 'block' | 'layup';
 
 export type FlightEndpoints = {
   fromX: number;
@@ -226,6 +226,23 @@ export function playBallFlight(
       });
       break;
     }
+    case 'layup':
+      // Short glide from the lay-up hand into the rim, then through the net.
+      add({
+        targets: ball,
+        x: ends.hoopX,
+        y: ends.hoopY,
+        duration: 90,
+        ease: 'Quad.easeIn',
+        onUpdate: () => placeShadow(ball.x, 0.85, ball.y),
+        onComplete: () => {
+          if (done) return;
+          onReachHoop?.();
+          ball.setDepth(depths.underNet);
+          dropToFloorWithBounces(ends.hoopX, ends.hoopY + 4, ends.groundToY, [6, 2], 4);
+        },
+      });
+      break;
     case 'swish':
       arcToHoop(420, () => {
         ball.setDepth(depths.underNet);

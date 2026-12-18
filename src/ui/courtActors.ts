@@ -6,6 +6,7 @@ import { ATK, ballInHand, attackerKey, defenderKey } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SHADOW } from '../gfx/install';
 import type { DefenderStateName, Side } from '../logic/defender';
+import { meterCenterY } from '../logic/labelLayout';
 import type { RunSnapshot } from '../logic/possession';
 
 type Pose =
@@ -268,7 +269,31 @@ export class CourtActors {
   }
 
   meterPoint(): { x: number; y: number } {
-    return { x: this.player.x, y: this.player.y - this.player.height - 6 };
+    return {
+      x: this.player.x,
+      y: meterCenterY(this.player.y, this.player.height),
+    };
+  }
+
+  /** Contact bounce on offense foul — both bodies nudge 2 px apart (Etap 6c §9). */
+  foulContactBounce(defenderSide: Side): void {
+    const away = defenderSide === 'left' ? 1 : -1;
+    this.scene.tweens.killTweensOf(this.player);
+    this.scene.tweens.killTweensOf(this.defender);
+    this.scene.tweens.add({
+      targets: this.player,
+      x: this.player.x + away * 2,
+      duration: 80,
+      ease: 'Quad.easeOut',
+    });
+    if (this.defender.visible) {
+      this.scene.tweens.add({
+        targets: this.defender,
+        x: this.defender.x - away * 2,
+        duration: 80,
+        ease: 'Quad.easeOut',
+      });
+    }
   }
 
   /** Ball leaves from the throwing hand on the release frame. */
@@ -285,6 +310,14 @@ export class CourtActors {
     return { x: this.defender.x, y: this.defender.y - this.defender.height + 4 };
   }
 
+  /** Ball stuck to the current attack frame (lay-up hand, gather, etc.). */
+  heldBallPoint(): { x: number; y: number } | null {
+    const frame = Number(this.player.frame.name);
+    const offset = ballInHand(Number.isFinite(frame) ? frame : ATK.layupB, this.hand);
+    if (!offset) return null;
+    return { x: this.player.x + offset.x, y: this.player.y + offset.y };
+  }
+
   sync(snap: RunSnapshot, now: number): void {
     this.syncNow = now;
     this.followPhase(snap, now);
@@ -298,6 +331,19 @@ export class CourtActors {
 
   private followPhase(snap: RunSnapshot, now: number): void {
     let next: Pose = this.pose;
+
+    if (snap.phase === 'restart') {
+      // Freeze the end-of-play pose; no fresh ball until tip-off under the dim (Etap 6c §2).
+      this.holdShotBall = false;
+      this.showBall = false;
+      this.driveKind = null;
+      return;
+    }
+    if (snap.phase === 'banner') {
+      // Positions were reset under the dim; keep the tip-off pose + ball.
+      this.driveKind = null;
+      return;
+    }
 
     if (snap.phase === 'charging') {
       next = 'gather';
@@ -477,6 +523,8 @@ export class CourtActors {
       x += snap.defender.side === 'left' ? -2 : 2;
     }
 
+    // Always pin feet to the current state so an airborne defender lands when
+    // W_POWIETRZU ends mid-drive (Etap 6c §4) — never hang past the jump.
     if (this.blockJump) body.setX(x);
     else body.setPosition(x, feet);
 

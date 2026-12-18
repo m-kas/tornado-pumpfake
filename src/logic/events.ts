@@ -18,6 +18,7 @@ export const GameEvent = {
   MoneyBall: 'moneyBall',
   RecordBroken: 'recordBroken',
   LifeRestored: 'lifeRestored',
+  LifeLost: 'lifeLost',
   MethodRead: 'methodRead',
 } as const;
 

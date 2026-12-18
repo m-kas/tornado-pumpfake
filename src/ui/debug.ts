@@ -32,6 +32,7 @@ export class DebugHud {
   private seed = 0;
   private defenderInfo: DebugDefenderInfo | null = null;
   private collapsed = false;
+  private overlapNote = '';
 
   constructor(scene: Phaser.Scene) {
     const top = HUD_BAND_H + 2;
@@ -69,6 +70,10 @@ export class DebugHud {
     this.defenderInfo = info;
   }
 
+  setOverlapNote(note: string): void {
+    this.overlapNote = note;
+  }
+
   update(scene: Phaser.Scene): void {
     if (this.collapsed) {
       this.text.setText('dbg · tap');
@@ -90,6 +95,7 @@ export class DebugHud {
     } else {
       lines.push('def:OFF');
     }
+    if (this.overlapNote) lines.push(this.overlapNote);
 
     this.text.setText(lines.join('\n'));
     this.hit.setSize(GAME_WIDTH - 4, Math.max(16, this.text.height + 4));

@@ -89,6 +89,20 @@ export class PixelPlate {
   setVisible(on: boolean): void {
     this.root.setVisible(on);
   }
+
+  isVisible(): boolean {
+    return this.root.visible;
+  }
+
+  /** Axis-aligned bounds of the plate (for overlap checks). */
+  getBounds(): { x: number; y: number; w: number; h: number } {
+    return {
+      x: this.root.x - this.bg.width / 2,
+      y: this.root.y - this.bg.height / 2,
+      w: this.bg.width,
+      h: this.bg.height,
+    };
+  }
 }
 
 export { FONT_DARK, FONT_LIGHT, PIXEL };

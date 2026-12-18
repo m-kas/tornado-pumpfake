@@ -118,6 +118,7 @@ export type RunEvent =
       defenderLabel: string;
     }
   | { type: 'life_restored'; lives: number }
+  | { type: 'life_lost'; lives: number }
   | { type: 'record_broken'; score: number }
   | { type: 'money_ball' }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
@@ -263,9 +264,17 @@ export function createRun(opts: CreateRunOptions): Run {
       profile?.methodMemory,
       probe,
     );
-    methodMemory = nextState;
-    if (modifiers.announce) {
-      push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+    // Keep the logic penalty, but hide the banner while the defender is mid-air
+    // or staggered / on the floor (Etap 6c §9). Defer signalShown so it can
+    // still flash once the defender settles.
+    const hideRead = defender.state === 'W_POWIETRZU' || defender.state === 'ZACHWIANY';
+    if (modifiers.announce && hideRead) {
+      methodMemory = { ...nextState, signalShown: false };
+    } else {
+      methodMemory = nextState;
+      if (modifiers.announce) {
+        push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+      }
     }
     return modifiers;
   };
@@ -323,8 +332,13 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const applyLifeLoss = () => {
     if (level === 1 && mode.hasTutorLevel) return;
+    const before = lives;
     lives = Math.max(0, lives - 1);
+    if (lives < before) push({ type: 'life_lost', lives });
   };
+
+  /** After a level-up make, show the result during restart, then the banner. */
+  let pendingLevelBanner = false;
 
   const armRestart = (now: number, reason: PossessionEndReason) => {
     push({ type: 'possession_end', reason });
@@ -448,10 +462,8 @@ export function createRun(opts: CreateRunOptions): Run {
       actionRng,
     );
 
-    push({ type: 'quality', quality: result.quality });
-    if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
-
     if (result.blocked) {
+      // No release-quality flash on a block — the cause is "no OPEN" (Etap 6c §9).
       const id = rivalId();
       addRivalry(stats, id, { blocks: 1 });
       push({ type: 'blocked', defenderId: id });
@@ -463,13 +475,16 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: true,
         defenderId: id,
       });
-      push({ type: 'result', text: 'BLOCKED!' });
+      push({ type: 'result', text: 'BLOCKED!\nrzut bez OPEN' });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
       applyLifeLoss();
       armRestart(now, 'block');
       return;
     }
+
+    push({ type: 'quality', quality: result.quality });
+    if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
 
     // Perfect freeze is visual-only (scene holds the game clock). Flight uses game time.
     const flightMs = CONFIG.ballFlightMs[result.kind];
@@ -515,7 +530,8 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: `${head}${buzz}\n+${gained}` });
       if (leveled) {
         assignOpponent();
-        showLevelBanner();
+        pendingLevelBanner = true;
+        armRestart(now, 'make');
         return;
       }
       armRestart(now, 'make');
@@ -545,7 +561,7 @@ export function createRun(opts: CreateRunOptions): Run {
       const id = rivalId();
       addRivalry(stats, id, { turnovers: 1 });
       push({ type: 'turnover', defenderId: id });
-      push({ type: 'result', text: 'FAUL W ATAKU' });
+      push({ type: 'result', text: 'FAUL W ATAKU\nobrońca stał przed tobą' });
       streak = 0;
       recordTurnover(stats);
       applyLifeLoss();
@@ -582,7 +598,8 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: label });
       if (leveled) {
         assignOpponent();
-        showLevelBanner();
+        pendingLevelBanner = true;
+        armRestart(now, 'make');
         return;
       }
       armRestart(now, 'make');
@@ -844,7 +861,12 @@ export function createRun(opts: CreateRunOptions): Run {
           endGame();
           return take();
         }
-        startPossession(now);
+        if (pendingLevelBanner) {
+          pendingLevelBanner = false;
+          showLevelBanner();
+        } else {
+          startPossession(now);
+        }
       }
 
       // Shot clock only while playable.
