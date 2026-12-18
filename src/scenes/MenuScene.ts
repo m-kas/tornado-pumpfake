@@ -169,7 +169,7 @@ export class MenuScene extends Phaser.Scene {
     const startY = 118;
     const letters: Phaser.GameObjects.BitmapText[] = [];
     let delay = 0;
-    let index = 0;
+    const baseTint = tintFor(TEXT_PAIRS.hud.fg);
 
     for (let li = 0; li < lines.length; li += 1) {
       const line = lines[li]!;
@@ -177,31 +177,35 @@ export class MenuScene extends Phaser.Scene {
       // Measure full line width for centering.
       const probe = pixelText(this, 0, 0, line, {
         size,
-        tint: tintFor(TEXT_PAIRS.hud.fg),
+        tint: baseTint,
         origin: [0, 0.5],
       });
       const totalW = probe.width;
       probe.destroy();
       let x = Math.round(GAME_WIDTH / 2 - totalW / 2);
       for (const ch of line) {
-        const letter = pixelText(this, x, instant ? y : y - 40, ch, {
+        // Invisible / above the top of the screen until the fall starts.
+        const letter = pixelText(this, x, instant ? y : -size, ch, {
           size,
-          tint: tintFor(TEXT_PAIRS.hud.fg),
+          tint: baseTint,
           origin: [0, 0.5],
         }).setDepth(100);
+        if (!instant) letter.setAlpha(0);
         letters.push(letter);
         if (!instant) {
           const catchDelay = Math.min(delay, LETTER_DROP_MAX_MS - 200);
           this.tweens.add({
             targets: letter,
             y,
+            alpha: 1,
             duration: 180,
             delay: catchDelay,
             ease: 'Bounce.easeOut',
+            onStart: () => {
+              letter.setAlpha(1);
+            },
           });
           delay += LETTER_DROP_GAP_MS;
-          index += 1;
-          void index;
         }
         x += letter.width + 1;
       }
@@ -218,38 +222,51 @@ export class MenuScene extends Phaser.Scene {
     this.time.delayedCall(SHINE_PERIOD_MS, run);
   }
 
+  /**
+   * Diagonal 3 px shine on title letters only — brighten letter pixels in the band.
+   * No rotated rectangle flying across the court.
+   */
   private playShine(): void {
     if (prefersReducedMotion() || this.titleLetters.length === 0) return;
-    // Diagonal bright bar clipped to letter bounds via a moving highlight rect.
-    const bar = this.add
-      .rectangle(0, 100, 3, 36, hexToNumber(TEAM.paleta.bialy.swiatlo))
-      .setDepth(110)
-      .setAlpha(0.85)
-      .setAngle(25);
-    this.tweens.add({
-      targets: bar,
-      x: GAME_WIDTH + 20,
-      duration: 420,
-      onStart: () => {
-        bar.x = -10;
-      },
-      onComplete: () => bar.destroy(),
-    });
+    const base = tintFor(TEXT_PAIRS.hud.fg);
+    const bright = hexToNumber(TEAM.paleta.bialy.swiatlo);
+    const band = 3;
+    const slope = Math.tan((25 * Math.PI) / 180);
+    let shineX = -20;
+    const tick = () => {
+      if (!this.scene.isActive()) return;
+      for (const letter of this.titleLetters) {
+        // Diagonal band: x + y*slope within [shineX, shineX+band].
+        const sample = letter.x + letter.width / 2 + (letter.y - 118) * slope;
+        const hit = sample >= shineX && sample < shineX + band + letter.width;
+        letter.setTint(hit ? bright : base);
+      }
+      shineX += 5;
+      if (shineX < GAME_WIDTH + 40) {
+        this.time.delayedCall(16, tick);
+      } else {
+        for (const letter of this.titleLetters) letter.setTint(base);
+      }
+    };
+    tick();
   }
 
   private buildWindTrails(cx: number, cy: number): void {
     const colors = [
       hexToNumber(TEAM.paleta.bialy.baza),
       hexToNumber(TEAM.paleta.czerwony.baza),
-      hexToNumber(TEAM.paleta.bialy.cien),
-      hexToNumber(TEAM.paleta.czerwony.swiatlo),
+      hexToNumber(TEAM.paleta.bialy.baza),
+      hexToNumber(TEAM.paleta.czerwony.baza),
     ];
     for (let i = 0; i < 4; i += 1) {
-      const g = this.add.graphics().setDepth(99).setAlpha(0.6);
-      g.lineStyle(1, colors[i % colors.length]!, 1);
+      const g = this.add.graphics().setDepth(99).setAlpha(0.8);
       this.windGfx.push(g);
-      // Stagger phase via data.
-      (g as Phaser.GameObjects.Graphics & { windPhase: number }).windPhase = i * 0.25;
+      const tagged = g as Phaser.GameObjects.Graphics & {
+        windPhase: number;
+        windColor: number;
+      };
+      tagged.windPhase = i * 0.25;
+      tagged.windColor = colors[i % colors.length]!;
     }
     void cx;
     void cy;
@@ -263,26 +280,27 @@ export class MenuScene extends Phaser.Scene {
     const ry = 22;
     const t = (this.time.now % WIND_ORBIT_MS) / WIND_ORBIT_MS;
     for (const g of this.windGfx) {
-      const phase = (g as Phaser.GameObjects.Graphics & { windPhase: number }).windPhase ?? 0;
+      const tagged = g as Phaser.GameObjects.Graphics & {
+        windPhase: number;
+        windColor: number;
+      };
+      const phase = tagged.windPhase ?? 0;
+      const color = tagged.windColor ?? hexToNumber(TEAM.paleta.bialy.baza);
       const a = (t + phase) * Math.PI * 2;
-      const x = Math.round(cx + Math.cos(a) * rx);
-      const y = Math.round(cy + Math.sin(a) * ry);
-      // Keep trails off the logo center (inner radius ~18).
-      const dx = x - cx;
-      const dy = y - cy;
-      if (dx * dx + dy * dy < 18 * 18) {
-        g.clear();
-        continue;
-      }
+      // Continuous arc 8–12 px along the ellipse, 1 px line, fading tail.
+      const arcPx = 8 + (Math.floor(phase * 100) % 5);
+      const steps = Math.max(6, arcPx);
+      const dAngle = arcPx / Math.max(rx, 1);
       g.clear();
-      const color = hexToNumber(TEAM.paleta.bialy.baza);
-      g.lineStyle(1, color, 1);
-      // Short pixel arc (3–4 px).
-      for (let k = 0; k < 4; k += 1) {
-        const aa = a - k * 0.12;
+      for (let k = 0; k < steps; k += 1) {
+        const aa = a - (k / steps) * dAngle;
         const px = Math.round(cx + Math.cos(aa) * rx);
         const py = Math.round(cy + Math.sin(aa) * ry);
-        g.fillStyle(color, 0.6);
+        const dx = px - cx;
+        const dy = py - cy;
+        if (dx * dx + dy * dy < 18 * 18) continue;
+        const alpha = 0.8 * (1 - k / steps);
+        g.fillStyle(color, alpha);
         g.fillRect(px, py, 1, 1);
       }
     }

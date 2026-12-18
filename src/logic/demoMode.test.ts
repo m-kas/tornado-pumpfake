@@ -20,6 +20,11 @@ describe('demo mode', () => {
     }
   });
 
+  it('uses an 8s action clock in attract mode', () => {
+    const mode = createDemoGameMode(5);
+    expect(mode.levelTuning(5).actionClockMs).toBe(8000);
+  });
+
   it('never ends and never writes records when the scene skips storage', () => {
     mem.clear();
     Object.defineProperty(globalThis, 'localStorage', {

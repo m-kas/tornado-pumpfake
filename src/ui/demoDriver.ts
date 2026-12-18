@@ -1,15 +1,16 @@
 /**
- * Schedules good-bot cues into GameScene inputs for the title attract mode.
+ * Schedules director-bot cues into GameScene inputs for the title attract mode.
  */
 
 import {
-  DEMO_ACTION_PAUSE_MAX_MS,
-  DEMO_ACTION_PAUSE_MIN_MS,
+  DEMO_FIRST_PAUSE_MAX_MS,
+  DEMO_FIRST_PAUSE_MIN_MS,
 } from '../logic/demoMode';
 import {
-  GOOD_SKILL,
+  DEMO_SKILL,
   GOOD_ZONE_MIX,
   createDemoBotMemory,
+  demoReactMs,
   nextDemoBotCue,
   noteDemoBotMethodRead,
   settleDemoBotPossession,
@@ -26,7 +27,8 @@ export type DemoInputSink = {
 };
 
 /**
- * Live demo bot: pauses 300–600 ms before each action, then issues taps / shot holds.
+ * Live demo director: 400–700 ms pause before the first action of a possession,
+ * 150–250 ms mid-play reacts, green-centre releases.
  */
 export class DemoDriver {
   private mem: DemoBotMemory = createDemoBotMemory();
@@ -42,7 +44,7 @@ export class DemoDriver {
   constructor(rng: Rng, sink: DemoInputSink) {
     this.rng = rng;
     this.sink = sink;
-    setActiveTreeSkill(GOOD_SKILL);
+    setActiveTreeSkill(DEMO_SKILL);
   }
 
   setFrozen(frozen: boolean): void {
@@ -56,11 +58,17 @@ export class DemoDriver {
   update(realNow: number, snap: RunSnapshot, gameNow: number): void {
     if (this.frozen) return;
 
-    // Possession settled back to idle — record make / reset stage.
+    // Phase returned to idle — either mid-play react or possession settled.
     if (this.lastPhase !== 'idle' && snap.phase === 'idle' && !this.shooting) {
-      this.mem = settleDemoBotPossession(this.mem, snap.score);
       this.busy = false;
-      this.waitUntilReal = realNow + this.rng.int(DEMO_ACTION_PAUSE_MIN_MS, DEMO_ACTION_PAUSE_MAX_MS);
+      if (this.mem.stage === 'react') {
+        this.waitUntilReal = realNow + demoReactMs(this.rng);
+      } else if (this.mem.stage === 'pick') {
+        this.mem = settleDemoBotPossession(this.mem, snap.score);
+        this.waitUntilReal = realNow;
+      } else {
+        this.waitUntilReal = realNow + demoReactMs(this.rng);
+      }
     }
     this.lastPhase = snap.phase;
 
@@ -69,7 +77,7 @@ export class DemoDriver {
         this.shooting = false;
         this.sink.shootRelease();
         this.busy = false;
-        this.waitUntilReal = realNow + this.rng.int(DEMO_ACTION_PAUSE_MIN_MS, DEMO_ACTION_PAUSE_MAX_MS);
+        this.waitUntilReal = realNow;
       }
       return;
     }
@@ -91,8 +99,8 @@ export class DemoDriver {
       this.mem,
       this.rng,
       GOOD_ZONE_MIX,
-      DEMO_ACTION_PAUSE_MIN_MS,
-      DEMO_ACTION_PAUSE_MAX_MS,
+      DEMO_FIRST_PAUSE_MIN_MS,
+      DEMO_FIRST_PAUSE_MAX_MS,
     );
     this.mem = mem;
 
@@ -107,7 +115,6 @@ export class DemoDriver {
       return;
     }
 
-    // shoot
     this.busy = true;
     this.shooting = true;
     this.releaseAtReal = realNow + cue.holdMs;

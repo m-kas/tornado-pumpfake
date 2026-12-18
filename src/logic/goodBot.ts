@@ -4,8 +4,11 @@
  */
 
 import { CONFIG, type DefenderProfile } from '../config';
+import { ROSTER } from '../data/roster';
 import { isOpen, type DefenderSnapshot } from './defender';
-import { holdMsForZone, type Run, type RunEvent } from './possession';
+import { createDemoGameMode } from './demoMode';
+import { createDualRng } from './dualRng';
+import { createRun, holdMsForZone, type Run, type RunEvent } from './possession';
 import type { Side } from './possessionLog';
 import type { Rng } from './rng';
 import type { MeterZone } from './shot';
@@ -366,7 +369,25 @@ export function goodBotShootContested(
   return shootContested(run, rng, zoneMix, t, onEvent);
 }
 
-// --- Step-wise planner for the live demo (same decisions, one input at a time) ---
+// --- Attract-mode director: pick a play at possession start, then execute ---
+
+export type DemoPlay =
+  | 'fake_shot'
+  | 'cross_drive'
+  | 'ankle_combo'
+  | 'cross_shot_close';
+
+/** Showcase playlist — rotated so ankle / swish show up in a short attract loop. */
+export const DEMO_PLAYBOOK: readonly DemoPlay[] = [
+  'ankle_combo',
+  'fake_shot',
+  'cross_drive',
+  'cross_shot_close',
+  'fake_shot',
+  'ankle_combo',
+  'cross_shot_close',
+  'cross_drive',
+];
 
 export type DemoBotCue =
   | { kind: 'pause'; ms: number }
@@ -374,17 +395,41 @@ export type DemoBotCue =
   | { kind: 'shoot'; holdMs: number };
 
 export type DemoBotMemory = {
-  stage: 'need_pause' | 'decide' | 'after_fake' | 'after_cross';
+  /** Waiting for first-action pause, mid-play react, or next action. */
+  stage: 'pick' | 'first_pause' | 'act' | 'react';
+  play: DemoPlay | null;
+  /** Index into the current play's action list (0-based). */
+  step: number;
+  actionsUsed: number;
+  playIndex: number;
   scoredOpenings: OpeningKind[];
   forceOpening: OpeningKind | null;
   lastOpening: OpeningKind | null;
-  /** Score at possession start — detect makes. */
   scoreAtPossession: number;
+};
+
+export const DEMO_MAX_ACTIONS = 3;
+
+// Keep numbers aligned with demoMode (DEMO_FIRST_PAUSE_* / DEMO_REACT_*).
+const DIRECTOR_FIRST_MIN = 400;
+const DIRECTOR_FIRST_MAX = 700;
+const DIRECTOR_REACT_MIN = 150;
+const DIRECTOR_REACT_MAX = 250;
+
+/** Demo skill: release near green centre for mostly SWISH. */
+export const DEMO_SKILL: TreeSkill = {
+  reactMin: DIRECTOR_REACT_MIN,
+  reactMax: DIRECTOR_REACT_MAX,
+  greenCentreHold: true,
 };
 
 export function createDemoBotMemory(): DemoBotMemory {
   return {
-    stage: 'need_pause',
+    stage: 'pick',
+    play: null,
+    step: 0,
+    actionsUsed: 0,
+    playIndex: 0,
     scoredOpenings: [],
     forceOpening: null,
     lastOpening: null,
@@ -392,13 +437,97 @@ export function createDemoBotMemory(): DemoBotMemory {
   };
 }
 
-function demoHoldMs(rng: Rng, greenWidth: number, zoneMix: ZoneMix): number {
-  return treeHoldMs(rng, greenWidth, zoneMix);
+function demoHoldMs(rng: Rng, greenWidth: number): number {
+  return holdMsNearGreenCenter(greenWidth, rng);
+}
+
+function pickDemoPlay(mem: DemoBotMemory, rng: Rng): { play: DemoPlay; playIndex: number } {
+  if (mem.forceOpening === 'fake') {
+    return { play: 'fake_shot', playIndex: mem.playIndex };
+  }
+  if (mem.forceOpening === 'crossover') {
+    return { play: 'cross_shot_close', playIndex: mem.playIndex };
+  }
+  const idx = mem.playIndex % DEMO_PLAYBOOK.length;
+  // Tiny jitter so two seeds don't lock forever on the same order.
+  const offset = rng.chance(0.15) ? 1 : 0;
+  const playIndex = idx + offset;
+  return {
+    play: DEMO_PLAYBOOK[playIndex % DEMO_PLAYBOOK.length]!,
+    playIndex: playIndex + 1,
+  };
+}
+
+function openingForPlay(play: DemoPlay): OpeningKind | null {
+  if (play === 'fake_shot' || play === 'ankle_combo') return 'fake';
+  if (play === 'cross_drive' || play === 'cross_shot_close') return 'crossover';
+  return null;
 }
 
 /**
- * Next cue for the attract-mode bot. Caller applies pauses before actions.
- * `now` is game-clock ms (for OPEN window / slide timing).
+ * Next scripted action for the current play, or null when the possession should end
+ * with a forced green-centre shot.
+ */
+function directorAction(
+  play: DemoPlay,
+  step: number,
+  snap: {
+    profile: DefenderProfile | null;
+    defender: DefenderSnapshot;
+    playerSide: Side;
+  },
+  now: number,
+): 'fake' | 'crossover' | 'drive' | 'shoot' {
+  if (!snap.profile) return 'shoot';
+
+  // Opportunistic finishes mid-script.
+  if (
+    snap.defender.state === 'WYCHYLONY' ||
+    snap.defender.state === 'ZACHWIANY'
+  ) {
+    return play === 'cross_drive' || step >= 1 ? 'drive' : 'shoot';
+  }
+
+  switch (play) {
+    case 'fake_shot':
+      if (step === 0) return 'fake';
+      return 'shoot';
+    case 'cross_drive':
+      if (step === 0) return 'crossover';
+      return 'drive';
+    case 'ankle_combo':
+      if (step === 0) return 'fake';
+      if (step === 1) {
+        // Airborne bite → crossover for ANKLE BREAKER; else retry fake once.
+        if (snap.defender.state === 'W_POWIETRZU') return 'crossover';
+        if (snap.defender.state === 'GOTOWY') return 'fake';
+        return 'crossover';
+      }
+      if (step === 2) {
+        if (snap.defender.state === 'W_POWIETRZU') return 'crossover';
+        return 'shoot';
+      }
+      return 'shoot';
+    case 'cross_shot_close':
+      if (step === 0) return 'crossover';
+      // Shoot when defender closes (sliding / contested) or window is short.
+      if (
+        !isOpen(snap.defender, snap.playerSide) ||
+        openRemainingMs(snap.defender, snap.playerSide, now) < GOOD_OPEN_SHOT_MS
+      ) {
+        return 'shoot';
+      }
+      // Still open long enough — wait one more react then shoot anyway.
+      return step >= 1 ? 'shoot' : 'shoot';
+    default:
+      return 'shoot';
+  }
+}
+
+/**
+ * Next cue for the attract-mode director bot.
+ * Pause 400–700 ms only before the first action; mid-play react 150–250 ms.
+ * Max 3 actions then forced shot. `now` is game-clock ms.
  */
 export function nextDemoBotCue(
   snap: {
@@ -412,121 +541,93 @@ export function nextDemoBotCue(
   now: number,
   mem: DemoBotMemory,
   rng: Rng,
-  zoneMix: ZoneMix,
-  pauseMinMs: number,
-  pauseMaxMs: number,
+  _zoneMix: ZoneMix,
+  firstPauseMinMs = DIRECTOR_FIRST_MIN,
+  firstPauseMaxMs = DIRECTOR_FIRST_MAX,
 ): { cue: DemoBotCue; mem: DemoBotMemory } {
-  const pause = (): DemoBotCue => ({
-    kind: 'pause',
-    ms: rng.int(pauseMinMs, pauseMaxMs),
-  });
-
   if (snap.phase !== 'idle') {
-    return { cue: pause(), mem };
+    return { cue: { kind: 'pause', ms: DIRECTOR_REACT_MIN }, mem };
   }
 
-  if (mem.stage === 'need_pause') {
+  if (mem.stage === 'pick') {
+    const { play, playIndex } = pickDemoPlay(mem, rng);
     return {
-      cue: pause(),
+      cue: { kind: 'pause', ms: rng.int(firstPauseMinMs, firstPauseMaxMs) },
       mem: {
         ...mem,
-        stage: 'decide',
+        stage: 'first_pause',
+        play,
+        playIndex,
+        step: 0,
+        actionsUsed: 0,
+        forceOpening: null,
+        lastOpening: openingForPlay(play),
         scoreAtPossession: snap.score,
       },
     };
   }
 
-  if (mem.stage === 'decide') {
-    if (!snap.profile) {
+  if (mem.stage === 'first_pause' || mem.stage === 'react') {
+    // Pause already consumed by the driver — execute next action.
+    mem = { ...mem, stage: 'act' };
+  }
+
+  if (mem.stage === 'act' && mem.play) {
+    const forceShot = mem.actionsUsed >= DEMO_MAX_ACTIONS;
+    const action = forceShot
+      ? 'shoot'
+      : directorAction(mem.play, mem.step, snap, now);
+
+    if (action === 'shoot') {
       return {
-        cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth, zoneMix) },
-        mem: { ...mem, stage: 'need_pause', lastOpening: null },
+        cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth) },
+        mem: {
+          ...mem,
+          stage: 'pick',
+          play: null,
+          step: 0,
+          actionsUsed: 0,
+        },
       };
     }
 
-    if (
-      snap.defender.state === 'WYCHYLONY' ||
-      snap.defender.state === 'ZACHWIANY' ||
-      snap.defender.state === 'W_POWIETRZU'
-    ) {
+    if (action === 'drive') {
       return {
         cue: { kind: 'tap', input: 'drive' },
-        mem: { ...mem, stage: 'need_pause', lastOpening: null },
+        mem: {
+          ...mem,
+          stage: 'pick',
+          play: null,
+          step: 0,
+          actionsUsed: 0,
+        },
       };
     }
 
-    const openings =
-      mem.forceOpening !== null
-        ? mem.forceOpening === 'fake'
-          ? (['crossover', 'crossover'] as OpeningKind[])
-          : (['fake', 'fake'] as OpeningKind[])
-        : mem.scoredOpenings;
-    const opening = pickOpening(openings, rng, snap.profile);
-    const cleared: DemoBotMemory = {
-      ...mem,
-      forceOpening: null,
-      lastOpening: opening,
-    };
-
-    if (opening === 'fake') {
-      return {
-        cue: { kind: 'tap', input: 'fake' },
-        mem: { ...cleared, stage: 'after_fake' },
-      };
-    }
     return {
-      cue: { kind: 'tap', input: 'crossover' },
-      mem: { ...cleared, stage: 'after_cross' },
+      cue: { kind: 'tap', input: action },
+      mem: {
+        ...mem,
+        stage: 'react',
+        step: mem.step + 1,
+        actionsUsed: mem.actionsUsed + 1,
+      },
     };
   }
 
-  if (mem.stage === 'after_fake') {
-    if (snap.defender.state === 'W_POWIETRZU' && rng.chance(0.25)) {
-      return {
-        cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth, zoneMix) },
-        mem: { ...mem, stage: 'need_pause' },
-      };
-    }
-    return {
-      cue: { kind: 'tap', input: 'crossover' },
-      mem: { ...mem, stage: 'after_cross' },
-    };
-  }
-
-  // after_cross
-  if (
-    snap.defender.state === 'WYCHYLONY' ||
-    snap.defender.state === 'ZACHWIANY' ||
-    snap.defender.state === 'W_POWIETRZU'
-  ) {
-    return {
-      cue: { kind: 'tap', input: 'drive' },
-      mem: { ...mem, stage: 'need_pause' },
-    };
-  }
-
-  const openLeft = openRemainingMs(snap.defender, snap.playerSide, now);
-  if (isOpen(snap.defender, snap.playerSide) && openLeft >= GOOD_OPEN_SHOT_MS) {
-    return {
-      cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth, zoneMix) },
-      mem: { ...mem, stage: 'need_pause' },
-    };
-  }
-
-  if (defenderNotMovedYet(snap.defender, now) || isOpen(snap.defender, snap.playerSide)) {
-    return {
-      cue: { kind: 'tap', input: 'drive' },
-      mem: { ...mem, stage: 'need_pause' },
-    };
-  }
-
+  // Fallback: green shot.
   return {
-    cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth, zoneMix) },
-    mem: { ...mem, stage: 'need_pause' },
+    cue: { kind: 'shoot', holdMs: demoHoldMs(rng, snap.greenWidth) },
+    mem: { ...mem, stage: 'pick', play: null, step: 0, actionsUsed: 0 },
   };
 }
 
-/** After a possession returns to idle, record opening if we scored. */
+/** Mid-play react delay for the live driver (after a tap returns to idle). */
+export function demoReactMs(rng: Rng): number {
+  return rng.int(DIRECTOR_REACT_MIN, DIRECTOR_REACT_MAX);
+}
+
+/** After a possession returns to idle, advance playbook / record opening if we scored. */
 export function settleDemoBotPossession(
   mem: DemoBotMemory,
   score: number,
@@ -539,7 +640,10 @@ export function settleDemoBotPossession(
   }
   return {
     ...mem,
-    stage: 'need_pause',
+    stage: 'pick',
+    play: null,
+    step: 0,
+    actionsUsed: 0,
     scoredOpenings,
     lastOpening: null,
     scoreAtPossession: score,
@@ -554,3 +658,120 @@ export function noteDemoBotMethodRead(mem: DemoBotMemory): DemoBotMemory {
     forceOpening: last === 'fake' ? 'crossover' : 'fake',
   };
 }
+
+/**
+ * Pure director simulation for Vitest — counts finished possessions, SWISH, ANKLE.
+ * Uses the same cue loop as the live DemoDriver (seeded).
+ */
+export function simulateDemoDirector(
+  seed: number,
+  durationMs = 60_000,
+  level = 5,
+): { possessions: number; swish: number; ankle: number } {
+  setActiveTreeSkill(DEMO_SKILL);
+  const dual = createDualRng(seed);
+  const run = createRun({
+    mode: createDemoGameMode(level),
+    planRng: dual.planRng,
+    actionRng: dual.actionRng,
+    seed,
+    playerId: ROSTER[0]!.id,
+    roster: ROSTER,
+    startLevel: level,
+    wouldBeatHighScore: () => false,
+  });
+
+  let t = 0;
+  let mem = createDemoBotMemory();
+  let possessions = 0;
+  let swish = 0;
+  let ankle = 0;
+  let waitUntil = 0;
+  let releaseAt = -1;
+  let shooting = false;
+  let busy = false;
+  let lastPhase = '';
+
+  const onEvent = (e: RunEvent) => {
+    if (e.type === 'possession_end') possessions += 1;
+    if (e.type === 'shot_resolved' && e.made && e.kind === 'swish') swish += 1;
+    if (e.type === 'ankle_breaker') ankle += 1;
+  };
+
+  for (const e of run.advance(0)) onEvent(e);
+  if (run.snapshot().phase === 'banner') {
+    for (const e of run.dismissBanner(0)) onEvent(e);
+  }
+
+  const STEP = 16;
+  while (t < durationMs) {
+    t += STEP;
+    for (const e of run.advance(t)) onEvent(e);
+    const snap = run.snapshot();
+
+    if (lastPhase !== 'idle' && snap.phase === 'idle' && !shooting) {
+      busy = false;
+      if (mem.stage === 'react') {
+        waitUntil = t + demoReactMs(dual.actionRng);
+      } else if (mem.stage === 'pick') {
+        mem = settleDemoBotPossession(mem, snap.score);
+        waitUntil = t;
+      } else {
+        waitUntil = t + demoReactMs(dual.actionRng);
+      }
+    }
+    lastPhase = snap.phase;
+
+    if (shooting) {
+      if (t >= releaseAt) {
+        shooting = false;
+        busy = false;
+        for (const e of run.input('shootRelease', t)) onEvent(e);
+        waitUntil = t;
+      }
+      continue;
+    }
+
+    if (busy) continue;
+    if (snap.phase !== 'idle') continue;
+    if (t < waitUntil) continue;
+
+    const { cue, mem: next } = nextDemoBotCue(
+      {
+        phase: snap.phase,
+        profile: snap.profile,
+        defender: snap.defender,
+        playerSide: snap.playerSide,
+        greenWidth: snap.greenWidth,
+        score: snap.score,
+      },
+      t,
+      mem,
+      dual.actionRng,
+      GOOD_ZONE_MIX,
+      DIRECTOR_FIRST_MIN,
+      DIRECTOR_FIRST_MAX,
+    );
+    mem = next;
+
+    if (cue.kind === 'pause') {
+      waitUntil = t + cue.ms;
+      continue;
+    }
+    if (cue.kind === 'tap') {
+      busy = true;
+      for (const e of run.input(cue.input, t)) onEvent(e);
+      continue;
+    }
+    busy = true;
+    shooting = true;
+    releaseAt = t + cue.holdMs;
+    for (const e of run.input('shootStart', t)) onEvent(e);
+  }
+
+  setActiveTreeSkill(GOOD_SKILL);
+  return { possessions, swish, ankle };
+}
+
+export { DIRECTOR_FIRST_MIN, DIRECTOR_FIRST_MAX, DIRECTOR_REACT_MIN, DIRECTOR_REACT_MAX };
+

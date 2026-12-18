@@ -1,6 +1,7 @@
 /**
- * Sideline LED marquee: 3×5 dots on the ad boards (y 30–40).
+ * Sideline LED marquee: 3×7 dots on the ad boards (y 30–40).
  * RenderTexture redrawn only when scroll advances by 1 px.
+ * Flash draws once centered — no left/right wrap copies.
  */
 
 import Phaser from 'phaser';
@@ -58,17 +59,23 @@ export function createLedBoard(
   let flashUntil = 0;
   let lastFlashAt = -LED_MIN_FLASH_GAP_MS;
 
-  const paint = (offset: number, source: boolean[][], sourceW: number) => {
+  const paintDots = (
+    offset: number,
+    source: boolean[][],
+    sourceW: number,
+    wraps: boolean,
+  ) => {
     rt.clear();
     rt.fill(bg, 1, 0, 0, w, h);
     const y0 = Math.floor((h - LED_GLYPH_H) / 2);
     const gap = 16;
+    const wrapOffsets = wraps ? [0, -(sourceW + gap), sourceW + gap] : [0];
     for (let gy = 0; gy < LED_GLYPH_H; gy += 1) {
       const row = source[gy];
       if (!row) continue;
       for (let gx = 0; gx < sourceW; gx += 1) {
         if (!row[gx]) continue;
-        for (const wrap of [0, -(sourceW + gap), sourceW + gap]) {
+        for (const wrap of wrapOffsets) {
           const px = Math.round(offset + gx + wrap);
           if (px < 0 || px >= w) continue;
           rt.fill(ink, inkAlpha, px, y0 + gy, 1, 1);
@@ -104,7 +111,8 @@ export function createLedBoard(
     const g = renderLedText(msg);
     const fw = g[0]?.length ?? 0;
     const centered = Math.floor((w - fw) / 2);
-    paint(centered, g, fw);
+    // Once, centered — no marquee wrap copies (fixes triple "REKORD POBITY!").
+    paintDots(centered, g, fw, false);
     lastDrawnScroll = -1;
   };
 
@@ -124,7 +132,7 @@ export function createLedBoard(
     const drawn = Math.floor(scrollX);
     if (drawn === lastDrawnScroll) return;
     lastDrawnScroll = drawn;
-    paint(drawn, grid, textW);
+    paintDots(drawn, grid, textW, true);
   };
 
   const destroy = () => {

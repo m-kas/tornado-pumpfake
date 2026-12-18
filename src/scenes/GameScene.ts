@@ -66,11 +66,13 @@ import { GameInput, type InputEventName } from '../ui/input';
 import { ShotMeter } from '../ui/shotMeter';
 import { setSfxEffectsEnabled } from '../audio/bus';
 import {
-  DEMO_FLAGS,
   DEMO_FPS_MIN,
   DEMO_FPS_WINDOW_MS,
+  DEMO_PRESENTATION,
+  LIVE_PRESENTATION,
   createDemoGameMode,
   pickDemoLevel,
+  type Presentation,
 } from '../logic/demoMode';
 import { gameLedText, LED_FLASH } from '../logic/ledBoardText';
 import { DemoDriver } from '../ui/demoDriver';
@@ -133,8 +135,8 @@ export class GameScene extends Phaser.Scene {
   private playerId = '';
   /** `?debug=1&poziom=N` runs do not write high scores. */
   private skipRecords = false;
-  /** Title-screen attract mode (Etap 8). */
-  private demo = false;
+  /** Title-screen attract mode presentation flags (Etap 8). */
+  private pres: Presentation = LIVE_PRESENTATION;
   private demoDriver?: DemoDriver;
   private demoFpsWindowStart = 0;
   private demoFpsAccum = 0;
@@ -167,7 +169,7 @@ export class GameScene extends Phaser.Scene {
     this.slowMoUntilReal = 0;
     this.frozenVisual = false;
     this.ended = false;
-    this.demo = !!data?.demo;
+    this.pres = data?.demo ? DEMO_PRESENTATION : LIVE_PRESENTATION;
     this.demoDriver = undefined;
     this.demoFrozen = false;
     this.demoFpsWindowStart = 0;
@@ -180,8 +182,8 @@ export class GameScene extends Phaser.Scene {
     this.tweens.timeScale = 1;
     this.anims.globalTimeScale = 1;
 
-    // One place: demo disables effect SFX/vibrate; restore on shutdown.
-    setSfxEffectsEnabled(!this.demo);
+    // One place: presentation.sfx gates effect SFX/vibrate; restore on shutdown.
+    setSfxEffectsEnabled(this.pres.sfx);
 
     const rosterIds = ROSTER.map((player) => player.id);
     const seed =
@@ -191,7 +193,7 @@ export class GameScene extends Phaser.Scene {
     const dual = createDualRng(seed);
     this.gameClock = createGameClock();
 
-    if (this.demo) {
+    if (this.pres.demo) {
       const level = data?.startLevel ?? pickDemoLevel(() => dual.planRng.next());
       const playerIndex = dual.planRng.int(0, ROSTER.length - 1);
       const player = ROSTER[playerIndex]!;
@@ -211,9 +213,9 @@ export class GameScene extends Phaser.Scene {
       const requested = data?.playerId;
       this.playerId =
         requested && rosterIds.includes(requested) ? requested : loadSelectedPlayerId(rosterIds);
-      saveSelectedPlayerId(this.playerId);
+      if (this.pres.selection) saveSelectedPlayerId(this.playerId);
       const startLevel = debugStartLevel(window.location.search);
-      this.skipRecords = startLevel !== null;
+      this.skipRecords = startLevel !== null || !this.pres.records;
       this.run = createRun({
         mode: DEFAULT_MODE,
         planRng: dual.planRng,
@@ -232,7 +234,7 @@ export class GameScene extends Phaser.Scene {
     if (!player) throw new Error('Roster is empty');
     this.actors = new CourtActors(this, player, this.arena.root);
 
-    if (!this.demo) {
+    if (this.pres.sparks) {
       this.sparks = this.add
         .particles(0, 0, TEX_SPARK, {
           emitting: false,
@@ -252,7 +254,7 @@ export class GameScene extends Phaser.Scene {
       this.arena.root.add(this.sparks);
     }
 
-    if (!this.demo) {
+    if (this.pres.hud && this.pres.meter && this.pres.buttons) {
       this.hud = new Hud(this);
       this.meter = new ShotMeter(this);
       const buttons = createActionButtons(this);
@@ -271,7 +273,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.actors?.setDribbleContactHandler(() => {
-      if (this.demo) return;
+      if (!this.pres.sfx) return;
       emitAudioContact(this.game, { kind: AudioContact.Dribble });
     });
     setDribbleGate(false);
@@ -279,7 +281,7 @@ export class GameScene extends Phaser.Scene {
     setMusicDucked(false);
     this.lastClockTickSec = -1;
 
-    if (!this.demo) {
+    if (this.pres.labels) {
       this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
         tint: tintFor(TEXT_PAIRS.open.fg),
       });
@@ -324,7 +326,7 @@ export class GameScene extends Phaser.Scene {
       .setVisible(false);
     this.restartDimAt = 0;
 
-    if (this.demo) {
+    if (this.pres.courtDimAlpha > 0) {
       this.demoDim = this.add
         .rectangle(
           GAME_WIDTH / 2,
@@ -334,7 +336,7 @@ export class GameScene extends Phaser.Scene {
           hexToNumber(TEAM.kolory.ciemny),
         )
         .setDepth(25)
-        .setAlpha(DEMO_FLAGS.courtDimAlpha);
+        .setAlpha(this.pres.courtDimAlpha);
       // Hide lower button strip in attract mode (court only).
       this.add
         .rectangle(
@@ -347,7 +349,7 @@ export class GameScene extends Phaser.Scene {
         .setDepth(90);
     }
 
-    if (!this.demo && isDebugEnabled()) {
+    if (this.pres.interactive && isDebugEnabled()) {
       this.debugHud = new DebugHud(this);
       this.debugHud.setSeed(seed);
       this.add
@@ -362,39 +364,39 @@ export class GameScene extends Phaser.Scene {
     }
 
     const onEsc = () => {
-      if (this.demo) return;
+      if (!this.pres.interactive) return;
       this.goGameOver();
     };
-    if (!this.demo) this.input.keyboard?.once('keydown-ESC', onEsc);
+    if (this.pres.interactive) this.input.keyboard?.once('keydown-ESC', onEsc);
 
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
-      if (this.demo) return;
+      if (!this.pres.interactive) return;
       const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
       if (!bannerTapCanDismiss(this.bannerShownAt, pointer.downTime, upAt)) return;
       this.dismissLevelBanner();
     };
     const onSpace = (event: KeyboardEvent) => {
-      if (this.demo) return;
+      if (!this.pres.interactive) return;
       if (!bannerKeyCanDismiss(this.bannerShownAt, event.timeStamp, event.repeat)) return;
       this.dismissLevelBanner();
     };
-    if (!this.demo) {
+    if (this.pres.interactive) {
       this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
       this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
       this.input.keyboard?.on('keydown-SPACE', onSpace);
     }
 
     const onVisibility = () => {
-      if (!this.demo) return;
+      if (!this.pres.demo) return;
       if (document.hidden) this.scene.pause();
       else if (this.scene.isPaused()) this.scene.resume();
     };
-    if (this.demo && typeof document !== 'undefined') {
+    if (this.pres.demo && typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
     }
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      if (this.demo && typeof document !== 'undefined') {
+      if (this.pres.demo && typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibility);
       }
       setSfxEffectsEnabled(true);
@@ -420,7 +422,7 @@ export class GameScene extends Phaser.Scene {
     // Apply the t=0 possession_start from createRun.
     this.applyEvents(this.run.advance(0));
     // Demo starts at level 4–6 — skip the level banner so the attract loop runs.
-    if (this.demo && this.run.snapshot().phase === 'banner') {
+    if (this.pres.demo && this.run.snapshot().phase === 'banner') {
       this.applyEvents(this.run.dismissBanner(0));
     }
     this.syncFromSnapshot(this.run.snapshot());
@@ -471,17 +473,17 @@ export class GameScene extends Phaser.Scene {
     this.maybeClockTick(snap);
     this.refreshCrowdBoost(realNow);
 
-    if (this.demo && this.demoDriver) {
+    if (this.pres.demo && this.demoDriver) {
       this.demoDriver.update(realNow, snap, now);
     }
 
-    if (!this.demo && snap.gameOver && !this.ended) {
+    if (this.pres.interactive && snap.gameOver && !this.ended) {
       this.goGameOver();
     }
   }
 
   private trackDemoFps(delta: number): void {
-    if (!this.demo || this.demoFrozen) return;
+    if (!this.pres.demo || this.demoFrozen) return;
     const realNow = this.time.now;
     if (this.demoFpsWindowStart <= 0) this.demoFpsWindowStart = realNow;
     this.demoFpsFrames += 1;
@@ -500,6 +502,8 @@ export class GameScene extends Phaser.Scene {
 
   private refreshLedBoard(snap: RunSnapshot): void {
     if (!this.arena) return;
+    // Menu owns showcase text in attract mode — possession_start must not overwrite.
+    if (!this.pres.ledOpponentScroll) return;
     this.arena.led.setText(gameLedText(snap.opponent));
   }
 
@@ -530,23 +534,23 @@ export class GameScene extends Phaser.Scene {
           this.flight?.clear();
           this.flight = undefined;
           this.clearLevelBanner();
-          this.tipSuppressed = this.demo ? true : false;
+          this.tipSuppressed = !this.pres.labels;
           setDribbleGate(false);
           this.actors?.placeOpening(ev.side);
           this.actors?.setMoney(ev.moneyBall);
           this.meter?.hide();
-          if (!this.demo) this.placeMeter(ev.side);
+          if (this.pres.meter) this.placeMeter(ev.side);
           // Money Ball badge just appeared — move/hide a hanging result (Etap 7d §5).
-          if (ev.moneyBall && !this.demo) this.reflowOrHideResultLabel();
+          if (ev.moneyBall && this.pres.labels) this.reflowOrHideResultLabel();
           this.refreshTip(this.run.snapshot());
-          if (!this.demo) this.finishRestartDim();
+          if (this.pres.interactive) this.finishRestartDim();
           this.refreshLedBoard(this.run.snapshot());
           this.game.events.emit(GameEvent.PossessionStart, ev);
           break;
         case 'money_ball':
           this.game.events.emit(GameEvent.MoneyBall, { first: ev.first });
           this.flashLed('MONEY');
-          if (ev.first && !this.demo) this.showMoneyBallCaption();
+          if (ev.first && this.pres.labels) this.showMoneyBallCaption();
           break;
         case 'shot_start': {
           const snap = this.run.snapshot();
@@ -562,8 +566,8 @@ export class GameScene extends Phaser.Scene {
         }
         case 'quality':
           this.actors?.releaseShot();
-          if (!this.demo) this.showQuality(QUALITY_LABEL[ev.quality]);
-          if (ev.quality === 'ideal' && !this.demo) {
+          if (this.pres.labels) this.showQuality(QUALITY_LABEL[ev.quality]);
+          if (ev.quality === 'ideal' && this.pres.meter) {
             this.frozenVisual = true;
             this.meter?.flashIdeal();
             this.time.delayedCall(CONFIG.perfectFreezeMs, () => {
@@ -667,7 +671,7 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.Crossover, ev);
           break;
         case 'method_read':
-          if (!this.demo) this.showSignal(ev.text);
+          if (this.pres.labels) this.showSignal(ev.text);
           this.demoDriver?.noteMethodRead();
           this.game.events.emit(GameEvent.MethodRead, ev);
           break;
@@ -689,7 +693,7 @@ export class GameScene extends Phaser.Scene {
         case 'possession_end':
           // Dim moves to the end of restart (Etap 6c §2) — no flash on the make.
           setDribbleGate(true);
-          if (!this.demo) this.armRestartDim();
+          if (this.pres.interactive) this.armRestartDim();
           this.game.events.emit(GameEvent.PossessionEnd, ev);
           break;
         case 'shot_clock_low':
@@ -712,7 +716,7 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.FakeBitten, ev);
           break;
         case 'ankle_breaker':
-          if (!this.demo) this.triggerAnkleBreaker();
+          if (this.pres.ankleSlowMo) this.triggerAnkleBreaker();
           this.actors?.triggerFall();
           this.boostCrowd();
           this.flashLed('ANKLE');
@@ -723,13 +727,13 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.Turnover, ev);
           break;
         case 'result':
-          if (!this.demo) this.showResult(ev.text);
+          if (this.pres.labels) this.showResult(ev.text);
           break;
         case 'signal':
-          if (!this.demo) this.showSignal(ev.text);
+          if (this.pres.labels) this.showSignal(ev.text);
           break;
         case 'level_banner': {
-          if (this.demo) break;
+          if (this.pres.demo) break;
           this.clearLevelBanner();
           const snap = this.run.snapshot();
           // Reset under the dim peak so both players are on the new tip-off spots.
@@ -824,7 +828,7 @@ export class GameScene extends Phaser.Scene {
     this.actors?.sync(snap, this.gameClock.now(this.time.now));
     this.syncOpenMarker(snap);
     this.refreshTip(snap);
-    if (!this.demo) setMusicGameLevel(snap.level);
+    if (this.pres.musicLevel) setMusicGameLevel(snap.level);
   }
 
   private refreshHud(snap: RunSnapshot): void {
@@ -965,7 +969,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private goGameOver(): void {
-    if (this.demo) return;
+    if (!this.pres.interactive) return;
     if (this.ended) return;
     this.ended = true;
     setDribbleGate(true);
@@ -1066,7 +1070,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onFlightContact(contact: FlightContact): void {
-    if (this.demo) return;
+    if (!this.pres.sfx) return;
     const map: Record<FlightContact['kind'], (typeof AudioContact)[keyof typeof AudioContact]> = {
       rim: AudioContact.Rim,
       board: AudioContact.Board,
@@ -1098,7 +1102,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Tick once per whole second in the last 3 s of the action clock. */
   private maybeClockTick(snap: RunSnapshot): void {
-    if (this.demo) return;
+    if (!this.pres.clockTick) return;
     if (snap.phase === 'banner' || snap.phase === 'restart' || snap.phase === 'game_over') return;
     if (snap.clockMs <= 0 || snap.clockMs > CONFIG.clockLowMs) {
       this.lastClockTickSec = -1;
@@ -1264,7 +1268,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Shake only the court layer — HUD and buttons stay still. */
   private shakeCourt(): void {
-    if (this.demo) return;
+    if (!this.pres.shake) return;
     if (prefersReducedMotion()) return;
     const root = this.arena?.root;
     if (!root) return;
