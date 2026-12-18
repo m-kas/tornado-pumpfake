@@ -727,6 +727,42 @@ Gotowe, gdy:
 - [ ] Plansza ?sfx odtwarza każdy dźwięk z listy.
 - [ ] Przy włączonym przełączniku wyciszenia iPhone milczy, a gra działa normalnie (tak ma być).
 
+### Etap 7b · Muzyka w tle (ok. 45 min)
+
+Cel: w tle gra prosta pętla w stylu retro hip-hopu, która nie zagłusza efektów i nie przycina gry. Brzmienie jest ustalone: prototyp `muzyka-prototyp-90bpm.wav` z 18 grudnia, odtwarzany skryptem `tools/muzyka-prototyp.mjs`.
+
+```text
+ETAP 7b: muzyka w tle. Bez plików audio: pętla składana z jednorazowych dźwięków ZzFX, w src/audio/music.ts. Wzór taktów i instrumenty są czytelnymi danymi (kroki 16-tkowe, parametry ZzFX jak w sfx.ts). Wzorzec brzmienia: tools/muzyka-prototyp.mjs (renderuje tę samą pętlę do WAV). Zasady z etapu 7 i z „Fundamenty od etapu 6” obowiązują dalej.
+1. Tempo 90 BPM, siatka 16-tek, swing 60% (co druga 16-tka później o 0,2 kroku). Pętla 8 taktów, ok. 21,3 s. Łączy się bez szwu: ogony dźwięków z końca pętli dopisz na jej początek.
+2. Instrumenty (parametry ZzFX):
+   - stopa: [0.9, 0, 120, 0.002, 0.03, 0.17, 0, 1, -1.2] i klik [0.35, 0, 3000, 0.001, 0, 0.006, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1500]
+   - werbel: ciało [0.5, 0, 190, 0.001, 0.01, 0.08, 1, 1, -0.5] i szum [0.5, 0, 1000, 0.001, 0.01, 0.16, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 600]
+   - hi-hat zamknięty [0.22, 0, 3000, 0.001, 0, 0.035, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3500], otwarty [0.18, 0, 3000, 0.002, 0.02, 0.18, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3500]
+   - bas (piła z filtrem, o oktawę wyżej niż nuty niżej): [0.2, 0, f, 0.005, długość − 0.06, 0.05, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, -450]
+   - klawisze lo-fi, każda nuta akordu osobno: [0.09, 0, f, 0.012, długość, 0.45, 0, 1, 0, 0, 0, 0, 0.21, 0, 0, 0.03, 0, 1, 0, 0.12]
+3. Wzór taktu (kroki 0–15; takty 5–8 powtarzają 1–4):
+   - stopa: 0, 7, 10; w taktach 2, 4, 6, 8: 0, 7, 10 i 11 (70%)
+   - werbel: 4 i 12; w taktach 1, 3, 5, 7 cichy duch na 9 (sam szum, 18%); w takcie 8 przejście na 13, 14, 15 (25%, 37%, 49%)
+   - hi-hat: ósemki, akcent na 0, 4, 8, 12 (100%), reszta 60%; w taktach parzystych dodatkowa 16-tka na 15 (35%); w taktach 4 i 8 na kroku 14 otwarty zamiast zamkniętego
+   - akordy: Am7 (A3 C4 E4 G4) – Fmaj7 (F3 A3 C4 E4) – Dm7 (F3 A3 C4 D4) – E7 (E3 G#3 B3 D4), po jednym na takt; uderzenie na kroku 0 (5 kroków) i ponownie na 10 (2 kroki, 70%)
+   - bas (nuta/krok/długość w krokach): Am7: A1 0/6, E2 7/2, G1 10/3, A1 14/2; Fmaj7: F1 0/6, C2 7/2, E1 10/3, F1 14/2; Dm7: D2 0/6, A1 7/2, C2 10/3, D2 14/2; E7: E1 0/6, B1 7/2, D2 10/3, E1 14/2
+   - trzaski winylu: ok. 7 krótkich trzasków na sekundę, amplituda 1,5–4,5%, z osobnego generatora losowości (nie tego z gry)
+4. Miks: pętla znormalizowana, w grze muzyka ok. 30–40% głośności efektów. Głośnik telefonu nie odda basu poniżej ok. 150 Hz: dodaj trochę średnich (np. stopa startuje ze 150 Hz, mocniejszy klik) i porównaj na telefonie i na słuchawkach.
+5. Generowanie: bufor pętli renderuj raz, po odblokowaniu dźwięku, w kawałkach (np. jeden takt na klatkę) albo w Web Workerze, żeby nic się nie przycięło. Odtwarzanie: jedno AudioBufferSourceNode z loop = true przez osobny węzeł głośności muzyki.
+6. Kiedy gra: start w menu po pierwszym dotknięciu, potem bez przerwy przez wybór zawodnika, grę i koniec gry, bez restartu przy zmianie sceny. W banerze poziomu i w pauzie (etap 8) ściszona do ok. 50%. Na planszy ?sfx cicho. Ukryta karta: muzyka stoi i wraca po powrocie, bez drugiej kopii.
+7. Przełączniki: ikona nuty obok ikony głośnika (menu, wybór zawodnika, koniec gry) i klawisz N. Nuta wycisza tylko muzykę, głośnik wycisza wszystko. Stan nuty w tpf.v1.muzyka przez moduł storage, domyślnie muzyka włączona.
+8. Opcjonalnie: od poziomu 5 gęstszy hi-hat (wszystkie 16-tki, nieakcentowane 40%). Druga wersja pętli generowana z góry i przełączana na granicy taktu, bez przerwy.
+9. Testy: dane wzoru mają 8 taktów po 16 kroków; długość bufora odpowiada 8 taktom przy 90 BPM; muzyka nie startuje przed odblokowaniem dźwięku; stan nuty zapisuje moduł storage; żaden plik w src/logic nie importuje z src/audio.
+```
+
+Gotowe, gdy:
+
+- [ ] Pętla brzmi jak prototyp i nie ma słyszalnego szwu przy powtórzeniu.
+- [ ] Muzyka nie przycina gry przy starcie ani przy zmianie ekranu.
+- [ ] Swish, buzzer i gwizdek są wyraźnie słyszalne na tle muzyki.
+- [ ] Nuta wycisza tylko muzykę, głośnik wszystko; oba stany zostają po odświeżeniu.
+- [ ] Po powrocie z tła gra jedna kopia muzyki, nigdy dwie.
+
 ### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
 
 Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny.
