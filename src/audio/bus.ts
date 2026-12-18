@@ -8,6 +8,7 @@ import {
 import { applyStoredMute, unlockAudio } from './mute';
 import { applyReaction } from './reactions';
 import { resumeAudioIfNeeded } from './engine';
+import { onMusicDocumentHidden, onMusicDocumentVisible } from './music';
 
 let installed = false;
 
@@ -29,9 +30,11 @@ export function installAudioBus(game: Phaser.Game): void {
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
-        // Do not flush a queue — just allow the next gesture to resume.
+      if (document.hidden) {
+        onMusicDocumentHidden();
+      } else {
         void resumeAudioIfNeeded();
+        void onMusicDocumentVisible();
       }
     });
   }

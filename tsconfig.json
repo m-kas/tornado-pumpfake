@@ -24,6 +24,7 @@
   "exclude": [
     // Read the repo from Node. types are vite/client only, and this stage does not add @types/node.
     "src/data/contrast.test.ts",
-    "src/data/teamAssets.test.ts"
+    "src/data/teamAssets.test.ts",
+    "src/audio/logicBoundary.test.ts"
   ]
 }

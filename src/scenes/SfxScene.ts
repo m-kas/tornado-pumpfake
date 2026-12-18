@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { unlockAudio } from '../audio/mute';
 import { playSfx } from '../audio/engine';
+import { setMusicBoardQuiet } from '../audio/music';
 import { SFX_IDS, type SfxIdName } from '../audio/sfx';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
@@ -19,6 +20,9 @@ export class SfxScene extends Phaser.Scene {
   }
 
   create(): void {
+    setMusicBoardQuiet(true);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => setMusicBoardQuiet(false));
+
     this.add.rectangle(
       GAME_WIDTH / 2,
       GAME_HEIGHT / 2,

@@ -5,11 +5,14 @@ import {
   getPlayerRecord,
   loadRecords,
   loadSelectedPlayerId,
+  loadMusicMuted,
   loadSoundMuted,
   resolveSelectedPlayerId,
+  saveMusicMuted,
   saveRecords,
   saveSelectedPlayerId,
   saveSoundMuted,
+  MUSIC_KEY,
   SOUND_KEY,
   updatePlayerRecord,
   wouldBeatHighScore,
@@ -108,5 +111,15 @@ describe('storage records', () => {
     saveSoundMuted(false);
     expect(mem.get(SOUND_KEY)).toBe('1');
     expect(loadSoundMuted()).toBe(false);
+  });
+
+  it('stores music mute under tpf.v1.muzyka (1=on, 0=muted)', () => {
+    expect(loadMusicMuted()).toBe(false);
+    expect(saveMusicMuted(true)).toBe(true);
+    expect(mem.get(MUSIC_KEY)).toBe('0');
+    expect(loadMusicMuted()).toBe(true);
+    saveMusicMuted(false);
+    expect(mem.get(MUSIC_KEY)).toBe('1');
+    expect(loadMusicMuted()).toBe(false);
   });
 });

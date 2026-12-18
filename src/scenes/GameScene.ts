@@ -49,6 +49,7 @@ import {
   setDribbleGate,
   setPitchScale,
 } from '../audio/engine';
+import { setMusicDucked } from '../audio/music';
 import { SfxId } from '../audio/sfx';
 import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
@@ -187,6 +188,7 @@ export class GameScene extends Phaser.Scene {
     });
     setDribbleGate(false);
     setPitchScale(1);
+    setMusicDucked(false);
     this.lastClockTickSec = -1;
 
     this.openMarker = new PixelPlate(this, GAME_WIDTH / 2, 148, LABEL_DEPTH, {
@@ -601,6 +603,7 @@ export class GameScene extends Phaser.Scene {
           this.bannerDismissHint = hint;
           this.bannerShownAt = performance.now();
           setDribbleGate(true);
+          setMusicDucked(true);
           this.game.events.emit(GameEvent.LevelUp, { level: ev.level, defenderLabel: ev.defenderLabel });
           break;
         }
@@ -733,6 +736,7 @@ export class GameScene extends Phaser.Scene {
     this.bannerRoot?.destroy(true);
     this.bannerRoot = undefined;
     this.bannerDismissHint = undefined;
+    setMusicDucked(false);
   }
 
   private revealBannerHint(realNow: number): void {
