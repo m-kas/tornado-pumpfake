@@ -1,37 +1,45 @@
 import { describe, expect, it } from 'vitest';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { ROSTER } from '../data/roster';
 import {
   FONT_CHAR_ORDER,
-  FONT_LINE_HEIGHT,
-  GLYPH_W,
   glyphAdvance,
   glyphDrawnWidth,
   glyphInkBounds,
   glyphRows,
   glyphXOffset,
+  GLYPH_W,
   measureTextWidth,
   SPACE_ADVANCE,
 } from '../gfx/fontGlyphs';
+import { selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
 import {
-  CARD_H,
-  CARD_META_BOTTOM,
-  CARD_META_SIZE,
-  CARD_META_Y,
-  CARD_NAME_MAX_W,
-  CARD_NAME_Y,
-  CARD_NATIVE_SIZE,
-  CARD_NUMBER_H,
-  CARD_NUMBER_SIZE,
-  CARD_NUMBER_Y,
-  CARD_W,
-  cardMetaLine,
-  cardMetaWidth,
-  cardNameBottom,
-  cardNameLines,
-  cardNameRect,
-  cardNumberRect,
-  cardTextFits,
-  rectsOverlap,
+  gapBetween,
+  grajButtonRect,
+  gridRect,
+  headerRect,
+  losujButtonRect,
+  moveTileCursor,
+  SELECT_ACTOR_FEET_Y,
+  SELECT_FOOTER_TOP,
+  SELECT_GRID_BOTTOM,
+  SELECT_GRID_TOP,
+  SELECT_META_Y,
+  SELECT_MIN_GAP,
+  SELECT_PLAQUE_SIZE,
+  SELECT_PLAQUE_TOP,
+  SELECT_STAGE_BOTTOM,
+  SELECT_STAGE_H,
+  SELECT_STAGE_TOP,
+  SELECT_STATS_MAX_W,
+  SELECT_TILE_COLS,
+  SELECT_TILE_H,
+  SELECT_TILE_W,
+  selectPlaqueSize,
+  stageRect,
+  stageTextFits,
+  statsLineFits,
+  tileRect,
 } from './selectLayout';
 
 const DISTINCT_PAIRS: Array<[string, string]> = [
@@ -107,51 +115,86 @@ describe('proportional pixel font', () => {
   });
 
   it('keeps “JAKUB K. 52” compact with proportional advances', () => {
-    expect(measureTextWidth('JAKUB K. 52')).toBeLessThanOrEqual(CARD_NAME_MAX_W + 8);
     expect(measureTextWidth('JAKUB K. 52')).toBeLessThan(measureTextWidth('JAKUB KX 52'));
   });
 });
 
-describe('select cards', () => {
-  it('fits every roster name on one line (card 55 / name ≤51)', () => {
-    expect(CARD_W).toBe(55);
-    expect(CARD_NAME_MAX_W).toBe(51);
-    expect(CARD_META_BOTTOM).toBeLessThanOrEqual(CARD_H);
-    expect(CARD_META_Y + FONT_LINE_HEIGHT).toBe(CARD_META_BOTTOM);
-    for (const player of ROSTER) {
-      const lines = cardNameLines(player.nazwa).split('\n');
-      expect(lines.length, player.nazwa).toBe(1);
-      expect(measureTextWidth(player.nazwa), player.nazwa).toBeLessThanOrEqual(CARD_NAME_MAX_W);
-      expect(cardNameBottom(player.nazwa), player.nazwa).toBeLessThanOrEqual(CARD_META_Y);
-      expect(cardTextFits(player.nazwa), player.nazwa).toBe(true);
-      expect(CARD_NAME_Y).toBeLessThan(CARD_META_Y);
+describe('select arcade layout', () => {
+  it('fits 180×320 with court y20–104, tiles y150 h=26, ≥2 px gaps', () => {
+    expect(GAME_WIDTH).toBe(180);
+    expect(GAME_HEIGHT).toBe(320);
+    expect(SELECT_STAGE_TOP).toBe(20);
+    expect(SELECT_STAGE_BOTTOM).toBe(104);
+    expect(SELECT_STAGE_H).toBe(84);
+    expect(SELECT_ACTOR_FEET_Y).toBe(96);
+    expect(SELECT_PLAQUE_TOP).toBe(108);
+    expect(SELECT_META_Y).toBe(134);
+    expect(SELECT_GRID_TOP).toBe(150);
+    expect(SELECT_TILE_W).toBeGreaterThanOrEqual(32);
+    expect(SELECT_TILE_H).toBe(26);
+    expect(SELECT_GRID_BOTTOM).toBeLessThanOrEqual(SELECT_FOOTER_TOP - SELECT_MIN_GAP);
+
+    const header = headerRect();
+    const stage = stageRect();
+    const grid = gridRect();
+    const footer = { x: 0, y: SELECT_FOOTER_TOP, w: GAME_WIDTH, h: GAME_HEIGHT - SELECT_FOOTER_TOP };
+    expect(gapBetween(header, stage)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+    expect(SELECT_STAGE_BOTTOM + SELECT_MIN_GAP).toBeLessThanOrEqual(SELECT_PLAQUE_TOP);
+    expect(SELECT_META_Y).toBeGreaterThanOrEqual(SELECT_PLAQUE_TOP + SELECT_MIN_GAP);
+    expect(SELECT_GRID_TOP).toBeGreaterThanOrEqual(SELECT_META_Y + SELECT_MIN_GAP);
+    expect(gapBetween(grid, footer)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+
+    // Name plate bottom → stats → tiles keep ≥2 px gaps for a long roster label.
+    const longest = ROSTER.map((p) => selectPlayerLabel(p)).sort(
+      (a, b) => measureTextWidth(b) - measureTextWidth(a),
+    )[0]!;
+    const plaque = selectPlaqueSize(longest, SELECT_PLAQUE_SIZE);
+    const plaqueBottom = SELECT_PLAQUE_TOP + plaque.h;
+    expect(SELECT_META_Y - plaqueBottom).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+    expect(SELECT_GRID_TOP - (SELECT_META_Y + 12)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+
+    expect(ROSTER.length).toBeLessThanOrEqual(SELECT_TILE_COLS * 3);
+    for (let i = 0; i < ROSTER.length; i += 1) {
+      const a = tileRect(i);
+      expect(a.x).toBeGreaterThanOrEqual(0);
+      expect(a.x + a.w).toBeLessThanOrEqual(GAME_WIDTH);
+      expect(a.y).toBeGreaterThanOrEqual(grid.y);
+      expect(a.y + a.h).toBeLessThanOrEqual(SELECT_GRID_BOTTOM);
+      for (let j = i + 1; j < ROSTER.length; j += 1) {
+        const b = tileRect(j);
+        expect(gapBetween(a, b), `${i}/${j}`).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+      }
     }
-    expect(measureTextWidth('NIKODEM Ł.')).toBeLessThanOrEqual(CARD_NAME_MAX_W);
+
+    const losuj = losujButtonRect();
+    const graj = grajButtonRect();
+    expect(gapBetween(losuj, graj)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+    expect(losuj.y).toBeGreaterThanOrEqual(SELECT_FOOTER_TOP);
+    expect(graj.y + graj.h).toBeLessThanOrEqual(GAME_HEIGHT);
   });
 
-  it('keeps the name band clear of the jersey number band', () => {
-    expect(CARD_NATIVE_SIZE).toBe(6);
-    expect(CARD_NUMBER_SIZE).toBe(CARD_NATIVE_SIZE * 2);
-    expect(CARD_NAME_Y).toBe(CARD_NUMBER_Y + CARD_NUMBER_H);
-    const number = cardNumberRect();
-    for (const player of ROSTER) {
-      expect(rectsOverlap(number, cardNameRect(player.nazwa)), player.nazwa).toBe(false);
-    }
+  it('moves the tile cursor with arrow keys and clamps to the roster', () => {
+    const n = ROSTER.length;
+    expect(moveTileCursor(0, -1, 0, n)).toBe(0);
+    expect(moveTileCursor(0, 1, 0, n)).toBe(1);
+    expect(moveTileCursor(0, 0, 1, n)).toBe(SELECT_TILE_COLS);
+    expect(moveTileCursor(n - 1, 1, 0, n)).toBe(n - 1);
+    expect(moveTileCursor(n - 1, 0, 1, n)).toBe(n - 1);
   });
 
-  it('draws meta at native ×1 and falls back to rek-only when full line is too wide', () => {
-    expect(CARD_META_SIZE).toBe(CARD_NATIVE_SIZE);
-    expect(CARD_META_SIZE % CARD_NATIVE_SIZE).toBe(0);
-    expect(CARD_NUMBER_SIZE % CARD_NATIVE_SIZE).toBe(0);
-    expect([CARD_NATIVE_SIZE, CARD_NATIVE_SIZE * 2]).toContain(CARD_META_SIZE);
-    expect([CARD_NATIVE_SIZE, CARD_NATIVE_SIZE * 2]).toContain(CARD_NUMBER_SIZE);
-    const line = cardMetaLine(52, 4);
-    expect(line === 'rek 52 · gry 4' || line === 'rek 52').toBe(true);
-    if (measureTextWidth('rek 52 · gry 4') > CARD_NAME_MAX_W) {
-      expect(line).toBe('rek 52');
+  it('fits double-size name plates and 172 px stats for max digits', () => {
+    for (const player of ROSTER) {
+      const label = selectPlayerLabel(player);
+      expect(stageTextFits(label, SELECT_PLAQUE_SIZE), label).toBe(true);
+      const plate = selectPlaqueSize(label, SELECT_PLAQUE_SIZE);
+      expect(plate.w).toBeLessThanOrEqual(GAME_WIDTH - 2 * SELECT_MIN_GAP);
     }
-    expect(cardMetaWidth(52, 4)).toBeLessThanOrEqual(CARD_NAME_MAX_W);
-    expect(cardMetaWidth(0, 0)).toBeLessThanOrEqual(CARD_NAME_MAX_W);
-    expect(CARD_W).toBeGreaterThan(40);
+    expect(statsLineFits(selectRecordLine({ highScore: 156, bestLevel: 10, gamesPlayed: 112 }))).toBe(
+      true,
+    );
+    expect(statsLineFits('JESZCZE NIE GRAŁ')).toBe(true);
+    const maxDigits = selectRecordLine({ highScore: 9999, bestLevel: 99, gamesPlayed: 9999 });
+    expect(measureTextWidth(maxDigits)).toBeLessThanOrEqual(SELECT_STATS_MAX_W);
+    expect(statsLineFits(maxDigits)).toBe(true);
   });
 });

@@ -9,6 +9,7 @@ import { MenuScene } from './scenes/MenuScene';
 import { PaletteScene } from './scenes/PaletteScene';
 import { SelectScene } from './scenes/SelectScene';
 import { SfxScene } from './scenes/SfxScene';
+import { VsScene } from './scenes/VsScene';
 
 const parent = document.getElementById('game-container');
 if (!parent) {
@@ -39,7 +40,16 @@ const game = new Phaser.Game({
   input: {
     activePointers: 4,
   },
-  scene: [BootScene, MenuScene, SelectScene, GameScene, GameOverScene, PaletteScene, SfxScene],
+  scene: [
+    BootScene,
+    MenuScene,
+    SelectScene,
+    VsScene,
+    GameScene,
+    GameOverScene,
+    PaletteScene,
+    SfxScene,
+  ],
 });
 
 installAudioBus(game);

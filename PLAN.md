@@ -402,6 +402,7 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - **Napisy nie zasłaniają gry.** Napisy na boisku trzymają co najmniej 2 px odstępu od zawodników, piłki, znacznika OPEN, paska rzutu i HUD-u. Miejsce wybiera jedna funkcja w `src/logic/labelLayout.ts` spośród trzech pasów: nad koszem, środek i dół. Napis ma najwyżej 2 linie, a wynik akcji jest widoczny 1,1–1,5 s.
 - **Postacie wracają na ziemię.** Po każdej akcji (rzut, lay-up, blok, faul) zawodnik ląduje w ciągu 150 ms i opuszcza ręce. Każdy skok idzie po łuku, nikt nie wisi w powietrzu na stałej wysokości, a cień zawsze leży na parkiecie pod postacią.
 - **Komunikat mówi, dlaczego.** Akcja, która kosztuje życie, ma napis z przyczyną (np. „BLOCKED! / rzut bez OPEN”, „FAUL W ATAKU / obrońca stał przed tobą”), a tracone serce miga. Dwa sprzeczne napisy naraz (np. „IDEALNIE” przy bloku) nie pojawiają się.
+- **Efekty mają być widoczne.** Element czekający na animację wejścia jest niewidoczny, dopóki ona się nie zacznie. Błysk i podświetlenie różnią się od podświetlanego elementu o co najmniej 50 na każdym kanale koloru. Nic, co gracz ma przeczytać, nie stoi za tablicą kosza. Litery małych czcionek sprawdza się w docelowej wielkości: N nie może wyglądać jak M, a znak # jak H.
 
 **Struktura repozytorium**
 
@@ -880,7 +881,7 @@ ETAP 8b: wybór zawodnika jak w grach arcade. Zastępuje dawny punkt „dopracuj
 2. Scena zawodnika: zaznaczony zawodnik w pełnej postaci w skali ×2, z cieniem, na kawałku parkietu w świetle reflektora (jaśniejszy owal). Kozłuje w pętli na istniejących klatkach kozłowania.
    - Tabliczka: numer i nazwa dużą czcionką („#7 LEON K.”), pod nią z zapisu „REKORD 87 PKT · POZ 6 · MECZE 12”, a bez gier „JESZCZE NIE GRAŁ”.
    - Zmiana zawodnika: stary wyjeżdża, nowy wjeżdża z boku, zgodnie z kierunkiem ruchu kursora, w ok. 160 ms (pozycje zaokrąglone do pikseli), z cichym klikiem.
-3. Kafelki: na kafelku numer (i mały portret, jeśli się zmieści). Zaznaczony kafelek ma ramkę, która zmienia kolor między czerwienią a bielą w rytm muzyki, jak GRAJ w menu. Ostatni wybór zostaje zapamiętany jak dziś. Klawiatura: strzałki przesuwają kursor, Enter to GRAJ.
+3. Kafelki: na kafelku numer (i mały portret, jeśli się zmieści). Zaznaczony kafelek ma ramkę, która zmienia kolor między czerwienią a bielą w rytm muzyki, jak GRAJ w menu (te same funkcje fazy z src/logic/pulsePhase.ts). Ostatni wybór zostaje zapamiętany jak dziś. Klawiatura: strzałki przesuwają kursor, Enter to GRAJ.
 4. LOSUJ jak jednoręki bandyta. Wynik losuje się od razu osobnym generatorem kosmetycznym (nie planRng ani actionRng). Podświetlenie skacze po kafelkach w przypadkowej kolejności, bez tego samego kafelka dwa razy pod rząd, coraz wolniej: od 50 ms do ok. 300 ms między skokami, razem ok. 1,8 s, każdy skok z cichym tyknięciem. Na końcu staje na wylosowanym, kafelek krótko błyska, a scena pokazuje zawodnika. Dotknięcie w trakcie kończy losowanie od razu.
 5. Potwierdzenie po GRAJ: zawodnik na scenie robi pump fake (unosi piłkę jak do rzutu i opuszcza, ok. 600 ms, na istniejących klatkach zwodu i rzutu). Scena błyska raz na biało (60 ms), tabliczka pokazuje „#7 LEON K.!” i słychać ciszej okrzyk trybun (ankleCrowd). Potem ekran VS.
 6. Ekran VS, ok. 2,2 s, dotknięcie po 0,5 s pomija resztę.
@@ -889,9 +890,10 @@ ETAP 8b: wybór zawodnika jak w grach arcade. Zastępuje dawny punkt „dopracuj
    - „VS” spada na środek z trzęsieniem ekranu (2 px, 150 ms), jednym błyskiem i dźwiękiem bloku.
    - Pod obrońcą mały podpis „PIERWSZY OBROŃCA”, a jeśli zapis rywalizacji ma dane, bilans: „TWOJE PKT NA NIM: 42 · BLOKI: 3”.
    - Etap 9 pokaże na tym ekranie trenera, więc zrób go tak, żeby rywalem mogła być dowolna postać.
-7. Pierwszy obrońca z ekranu VS to ten sam, który wychodzi na poziomie 2. Ziarno gry losuje się przed ekranem VS (albo pochodzi z ?seed= lub ?kod=) i przechodzi do sceny gry, a GameScene nie losuje go drugi raz.
+7. Pierwszy obrońca z ekranu VS to ten sam, który wychodzi na poziomie 2. Ziarno gry losuje się przed ekranem VS (albo pochodzi z ?seed= lub ?kod=) i przechodzi do sceny gry, a GameScene nie losuje go drugi raz (od etapu 8 GameScene przyjmuje seed w danych startu).
 8. Ograniczony ruch: przy prefers-reduced-motion zawodnicy stoją od razu, bez wjazdów, trzęsienia i błysków, LOSUJ wybiera od razu, a ramka nie zmienia koloru. Każdą animację na tym ekranie można przerwać dotknięciem.
 9. Testy: LOSUJ kończy na wylosowanym zawodniku i nie zużywa planRng; obrońca z ekranu VS jest obrońcą poziomu 2 w grze przy tym samym ziarnie, także dla ?seed=; układ ekranu mieści się w 180 × 320 px z odstępami co najmniej 2 px (test układu jak dla HUD).
+10. Tablica LED (poprawka z etapu 8): znak # ma 5 px szerokości (.#.#. / ##### / .#.#. / ##### / .#.#.), bo w 3 px wygląda jak H i „BRONI #28 JAKUB B.” czyta się jak „BRONI H28”. Test: # różni się od H, a hasła z LED_FLASH dalej mieszczą się po obu stronach kosza.
 ```
 
 Gotowe, gdy:
@@ -900,6 +902,7 @@ Gotowe, gdy:
 - [ ] LOSUJ zwalnia jak automat i staje na wylosowanym zawodniku.
 - [ ] Po GRAJ zawodnik robi pump fake, potem pojawia się ekran VS z tym obrońcą, który naprawdę wychodzi na poziomie 2.
 - [ ] Ekran VS da się pominąć dotknięciem, a cały ekran wyboru mieści się bez przewijania i bez nakładania się.
+- [ ] Na tablicy LED w grze „BRONI #28” czyta się ze znakiem #, a nie jak „H28”.
 
 ### Etap 8c · Samouczek, udostępnianie i pauza (ok. 30 min)
 
@@ -910,6 +913,7 @@ ETAP 8c: samouczek, udostępnianie i pauza.
 1. Samouczek „Jak grać”: 4 ikony akcji, każda z jednym zdaniem, oraz zasada „najpierw stwórz OPEN, potem rzucaj”. Pokazuje się przy pierwszym uruchomieniu, potem otwiera go przycisk JAK GRAĆ pod GRAJ w menu (miejsce zostawił etap 8). Plansze samouczka korzystają z fazy baneru: zegar stoi, a zamyka je tapnięcie, tak jak baner poziomu.
 2. Na ekranie GAME_OVER przycisk UDOSTĘPNIJ: Web Share API z tekstem „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: [adres strony]”. Adres zawiera ?seed= z tej gry, więc kolega gra z tym samym układem obrońców i MONEY BALLi. Bez Web Share tekst kopiuje się do schowka.
 3. Pauza, gdy karta przestaje być widoczna (visibilitychange), oraz przycisk pauzy w HUD. Pauza zatrzymuje grę tak jak baner (zegar akcji stoi, obrońca się nie rusza), a gra rusza dalej po tapnięciu.
+4. Na ekranie końca gry przycisk MENU obok ZMIEŃ i ZAGRAJ: wraca do ekranu tytułowego z pokazem gry, a napis TORNADO PUMPFAKE stoi od razu, bez wpadających liter. Dziś z gry nie da się wrócić do menu.
 ```
 
 Gotowe, gdy:
@@ -917,6 +921,7 @@ Gotowe, gdy:
 - [ ] Osoba, która nie słyszała o grze, po samouczku gra bez dopytywania.
 - [ ] UDOSTĘPNIJ otwiera systemowe menu na telefonie, a na komputerze kopiuje tekst.
 - [ ] Po schowaniu karty gra stoi i rusza dalej po tapnięciu.
+- [ ] Przycisk MENU na ekranie końca gry wraca do ekranu tytułowego z pokazem.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 
@@ -948,7 +953,7 @@ Cel: gra działa pod publicznym adresem na telefonach całej drużyny.
 ```text
 ETAP 10: przegląd przed publikacją.
 1. Przejrzyj cały kod pod kątem błędów, nasłuchiwaczy dodawanych wielokrotnie i niezgodności z PLAN.md. Popraw je.
-2. Sprawdź iOS Safari i Chrome na Androidzie: bezpieczne marginesy (env(safe-area-inset-*)), pasek adresu, obrót ekranu, bardzo szybkie klikanie.
+2. Sprawdź iOS Safari i Chrome na Androidzie: bezpieczne marginesy (env(safe-area-inset-*)), pasek adresu, obrót ekranu, bardzo szybkie klikanie, płynność menu z pokazem gry i tablicą LED na słabszym telefonie (jeśli przycina: tablica z gotowej tekstury napisu przesuwanej o 1 px zamiast rysowania kropka po kropce).
 3. Dodaj tytuł strony, opis, og:title, og:description i og:image (zrzut ekranu gry) do podglądu linku oraz manifest aplikacji, żeby grę dało się dodać do ekranu głównego telefonu i uruchamiać na pełnym ekranie.
 4. Nie zmieniaj balansu bez mojej zgody. Propozycje zmian w CONFIG wypisz jako listę.
 ```

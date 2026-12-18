@@ -98,6 +98,20 @@ describe('ledFont', () => {
     expect(n[6]).toBe('#..#');
   });
 
+  it('draws # at 5 px so it is distinct from H', () => {
+    expect(ledGlyphWidth('#')).toBe(5);
+    expect(ledGlyphWidth('H')).toBe(3);
+    expect(ledGlyphEquals(ledGlyph('#'), ledGlyph('H'))).toBe(false);
+    const hash = ledGlyph('#')!;
+    expect(hash[2]).toBe('.#.#.');
+    expect(hash[3]).toBe('#####');
+    expect(hash[4]).toBe('.#.#.');
+    expect(hash[5]).toBe('#####');
+    expect(hash[6]).toBe('.#.#.');
+    expect(ledFontCovers('BRONI #28 JAKUB B.')).toBe(true);
+    expect(ledTextWidth('BRONI #28')).toBeGreaterThan(ledTextWidth('BRONI H28'));
+  });
+
   it('leaves an empty row between Ó accent and letter body', () => {
     const o = ledGlyph('Ó')!;
     expect(o[0]).toMatch(/#/); // accent ink
