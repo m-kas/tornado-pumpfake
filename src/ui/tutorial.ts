@@ -75,13 +75,14 @@ export function createTutorialOverlay(scene: Phaser.Scene, host: TutorialHost): 
   });
   root.add(hint);
 
-  const skipLabel = pixelText(scene, GAME_WIDTH - TUTORIAL_PAD_X, 10, TUTORIAL_SKIP, {
-    origin: [1, 0],
+  // Top-left — mute/music icons stay top-right on menu / pause hosts.
+  const skipLabel = pixelText(scene, TUTORIAL_PAD_X, 10, TUTORIAL_SKIP, {
+    origin: [0, 0],
     tint: tintFor(TEXT_PAIRS.hudMuted.fg),
   });
   root.add(skipLabel);
   const skipHit = scene.add
-    .zone(GAME_WIDTH - 28, 14, 48, 20)
+    .zone(TUTORIAL_PAD_X + 24, 14, 48, 20)
     .setInteractive({ useHandCursor: true });
   root.add(skipHit);
 

@@ -287,6 +287,9 @@ export class GameScene extends Phaser.Scene {
     if (!player) throw new Error('Roster is empty');
     this.actors = new CourtActors(this, player, this.arena.root);
 
+    // Always clear — demo leaves sparks false; a stale destroyed emitter throws on explode.
+    this.sparks?.destroy();
+    this.sparks = undefined;
     if (this.pres.sparks) {
       this.sparks = this.add
         .particles(0, 0, TEX_SPARK, {
@@ -474,16 +477,29 @@ export class GameScene extends Phaser.Scene {
       this.input.off(Phaser.Input.Events.POINTER_UP_OUTSIDE, onPointerUp);
       this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
+      this.inputController = undefined;
       this.meter?.destroy();
+      this.meter = undefined;
+      this.hud = undefined;
       this.flight?.clear();
+      this.flight = undefined;
       this.clearSlowMo();
       this.sparks?.destroy();
+      this.sparks = undefined;
       this.arena?.led.destroy();
+      this.arena = undefined;
+      this.actors = undefined;
+      this.openMarker = undefined;
+      this.tipText = undefined;
+      this.qualityText = undefined;
+      this.resultText = undefined;
+      this.dimOverlay = undefined;
       this.demoDriver = undefined;
       this.demoDim?.destroy();
       this.demoDim = undefined;
       this.tutorial?.destroy();
       this.tutorial = undefined;
+      this.debugHud = undefined;
       if (this.scene.isActive('Pause') || this.scene.isPaused('Pause')) {
         this.scene.stop('Pause');
       }

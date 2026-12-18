@@ -17,8 +17,10 @@ import {
   GAME_OVER_STAT_LABELS,
   GAME_OVER_TITLE_GAME,
   GAME_OVER_TITLE_RECORD,
+  gameOverPlayerMenuRow,
   gameOverPrimaryButton,
-  gameOverSecondaryRow,
+  gameOverShareButton,
+  gameOverStatsTop,
   gameOverTitleCenterY,
 } from '../ui/gameOverLayout';
 import { attachMuteButton } from '../ui/muteButton';
@@ -145,7 +147,7 @@ export class GameOverScene extends Phaser.Scene {
       `${payload.deviceHighScore} PKT`,
     ];
 
-    let statY = 100;
+    let statY = gameOverStatsTop();
     for (let i = 0; i < GAME_OVER_STAT_LABELS.length; i += 1) {
       const label = GAME_OVER_STAT_LABELS[i]!;
       const value = values[i]!;
@@ -220,43 +222,51 @@ export class GameOverScene extends Phaser.Scene {
       });
     }
 
-    const row = gameOverSecondaryRow();
+    const shareBtn = gameOverShareButton();
     let shareText: Phaser.GameObjects.BitmapText | undefined;
+    const shareMade = addSecondaryButton(
+      this,
+      shareBtn.x,
+      shareBtn.y,
+      shareBtn.w,
+      shareBtn.h,
+      GAME_OVER_SHARE,
+      () => {
+        playSfx(SfxId.UiClick);
+        const text = buildShareText(
+          {
+            playerLabel: payload.playerLabel || 'GRACZ',
+            score: payload.score,
+            level: payload.level,
+            seed: payload.seed,
+          },
+          currentSharePageUrl(),
+        );
+        void shareOrCopy(text).then((result) => {
+          if (result === 'copied') shareText?.setText('SKOPIOWANO');
+          else if (result === 'shared') shareText?.setText('WYSŁANO');
+        });
+      },
+      { depth: 11, fontSize: 6 },
+    );
+    shareText = shareMade.text;
+
+    const row = gameOverPlayerMenuRow();
     for (const btn of row.buttons) {
-      let action: () => void;
-      if (btn.label === GAME_OVER_SHARE) {
-        action = () => {
-          playSfx(SfxId.UiClick);
-          const text = buildShareText(
-            {
-              playerLabel: payload.playerLabel || 'GRACZ',
-              score: payload.score,
-              level: payload.level,
-              seed: payload.seed,
-            },
-            currentSharePageUrl(),
-          );
-          void shareOrCopy(text).then((result) => {
-            if (result === 'copied') shareText?.setText('SKOPIOWANO');
-            else if (result === 'shared') shareText?.setText('WYSŁANO');
-          });
-        };
-      } else if (btn.label === GAME_OVER_PLAYER) {
-        action = () => {
-          playSfx(SfxId.UiClick);
-          changePlayer();
-        };
-      } else {
-        action = () => {
-          playSfx(SfxId.UiClick);
-          goMenu();
-        };
-      }
-      const made = addSecondaryButton(this, btn.x, row.y, btn.w, row.h, btn.label, action, {
+      const action =
+        btn.label === GAME_OVER_PLAYER
+          ? () => {
+              playSfx(SfxId.UiClick);
+              changePlayer();
+            }
+          : () => {
+              playSfx(SfxId.UiClick);
+              goMenu();
+            };
+      addSecondaryButton(this, btn.x, row.y, btn.w, row.h, btn.label, action, {
         depth: 11,
         fontSize: 6,
       });
-      if (btn.label === GAME_OVER_SHARE) shareText = made.text;
     }
 
     const primary = gameOverPrimaryButton();

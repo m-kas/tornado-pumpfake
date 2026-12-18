@@ -10,11 +10,16 @@ export const GAME_OVER_PAD_X = 8;
 /** Matches OVERLAY_TITLE_SIZE / mute chrome (keep pure — no Phaser imports). */
 export const GAME_OVER_TITLE_SIZE = 12;
 const MUTE_BTN_H = 14;
+/** Menu logo is 64×64 (TEAM.logo.menu). */
+export const GAME_OVER_LOGO_SIZE = 64;
+export const GAME_OVER_LOGO_CX = 40;
+export const GAME_OVER_LOGO_CY = 72;
+/** Label ink must keep ≥4 px inside each button on each side. */
+export const GAME_OVER_BTN_PAD = 4;
 
 function muteBottom(y = 8): number {
   return y - MUTE_BTN_H / 2 + MUTE_BTN_H;
 }
-
 
 export const GAME_OVER_TITLE_GAME = 'GAME OVER';
 export const GAME_OVER_TITLE_RECORD = 'NOWY REKORD';
@@ -70,6 +75,19 @@ export function gameOverTitleGap(title: string, muteY = 8): number {
   return titleTop - bottom;
 }
 
+export function gameOverLogoBottom(): number {
+  return GAME_OVER_LOGO_CY + GAME_OVER_LOGO_SIZE / 2;
+}
+
+/** Stats table top Y — ≥2 px below the logo. */
+export function gameOverStatsTop(): number {
+  return gameOverLogoBottom() + GAME_OVER_MIN_GAP;
+}
+
+export function gameOverLogoTableGap(): number {
+  return gameOverStatsTop() - gameOverLogoBottom();
+}
+
 export function gameOverPrimaryButton(): { x: number; y: number; w: number; h: number } {
   const w = GAME_WIDTH - GAME_OVER_PAD_X * 2;
   const h = GAME_OVER_PRIMARY_H;
@@ -77,7 +95,17 @@ export function gameOverPrimaryButton(): { x: number; y: number; w: number; h: n
   return { x: GAME_WIDTH / 2, y, w, h };
 }
 
-export function gameOverSecondaryRow(): {
+/** Full-width secondary UDOSTĘPNIJ above the ZAWODNIK · MENU row. */
+export function gameOverShareButton(): { x: number; y: number; w: number; h: number } {
+  const row = gameOverPlayerMenuRow();
+  const h = GAME_OVER_SECONDARY_H;
+  const y = row.y - row.h / 2 - GAME_OVER_BTN_GAP - h / 2;
+  const w = GAME_WIDTH - GAME_OVER_PAD_X * 2;
+  return { x: GAME_WIDTH / 2, y, w, h };
+}
+
+/** ZAWODNIK · MENU row above the primary CTA. */
+export function gameOverPlayerMenuRow(): {
   y: number;
   h: number;
   buttons: { label: string; x: number; w: number }[];
@@ -85,7 +113,7 @@ export function gameOverSecondaryRow(): {
   const primary = gameOverPrimaryButton();
   const h = GAME_OVER_SECONDARY_H;
   const y = primary.y - primary.h / 2 - GAME_OVER_BTN_GAP - h / 2;
-  const labels = [GAME_OVER_SHARE, GAME_OVER_PLAYER, GAME_OVER_MENU];
+  const labels = [GAME_OVER_PLAYER, GAME_OVER_MENU];
   const gap = 4;
   const totalGap = gap * (labels.length - 1);
   const w = Math.floor((GAME_WIDTH - GAME_OVER_PAD_X * 2 - totalGap) / labels.length);
@@ -101,10 +129,19 @@ export function gameOverSecondaryRow(): {
   };
 }
 
+/** @deprecated Prefer {@link gameOverPlayerMenuRow} + {@link gameOverShareButton}. */
+export function gameOverSecondaryRow(): {
+  y: number;
+  h: number;
+  buttons: { label: string; x: number; w: number }[];
+} {
+  return gameOverPlayerMenuRow();
+}
+
 /** Two-column stats row boxes for gap checks. */
 export function gameOverStatBoxes(
   values: readonly string[],
-  top = 110,
+  top = gameOverStatsTop(),
 ): { name: string; x: number; y: number; w: number; h: number }[] {
   const boxes: { name: string; x: number; y: number; w: number; h: number }[] = [];
   let y = top;
@@ -145,4 +182,19 @@ export function gameOverAllCopy(seedCode = 'B', date = new Date(2026, 11, 18)): 
     'SKOPIOWANO',
     'WYSŁANO',
   ];
+}
+
+/** True when every game-over button label has ≥4 px pad each side. */
+export function gameOverButtonsLabelFit(): boolean {
+  const share = gameOverShareButton();
+  const row = gameOverPlayerMenuRow();
+  const primary = gameOverPrimaryButton();
+  const checks: [string, number][] = [
+    [GAME_OVER_SHARE, share.w],
+    [GAME_OVER_PLAY_AGAIN, primary.w],
+    ...row.buttons.map((b) => [b.label, b.w] as [string, number]),
+  ];
+  return checks.every(
+    ([label, w]) => measureTextWidth(label) + GAME_OVER_BTN_PAD * 2 <= w,
+  );
 }

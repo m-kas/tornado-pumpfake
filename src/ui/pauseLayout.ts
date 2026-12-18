@@ -2,7 +2,7 @@
  * Pause overlay copy + geometry (Etap 8c polish) — pure.
  */
 
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { COURT_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
 
 export const PAUSE_TITLE = 'PAUZA';
@@ -13,6 +13,8 @@ export const PAUSE_END_CONFIRM = 'DOTKNIJ PONOWNIE, ABY ZAKOŃCZYĆ';
 export const PAUSE_CONFIRM_MS = 3000;
 /** Secondary end button sits ≥16 px below JAK GRAĆ. */
 export const PAUSE_END_GAP = 16;
+/** Label ink must keep ≥4 px inside the button on each side. */
+export const PAUSE_BTN_PAD = 4;
 /** Matches OVERLAY_TITLE_SIZE (pure module — no Phaser). */
 export const PAUSE_TITLE_SIZE = 12;
 
@@ -20,20 +22,35 @@ export function formatPauseStatus(level: number, score: number): string {
   return `POZIOM ${level} · ${score} PKT`;
 }
 
+function buttonWidthFor(...labels: string[]): number {
+  const ink = Math.max(...labels.map((l) => measureTextWidth(l)));
+  return Math.min(GAME_WIDTH - 2, ink + PAUSE_BTN_PAD * 2);
+}
+
 export function pausePrimaryButton(): { x: number; y: number; w: number; h: number } {
-  return { x: GAME_WIDTH / 2, y: 140, w: 140, h: 30 };
+  // Wide tap target; still ≥4 px pad past the label (point 6).
+  return { x: GAME_WIDTH / 2, y: 140, w: Math.max(140, buttonWidthFor(PAUSE_RESUME)), h: 30 };
 }
 
 export function pauseHowButton(primaryY = 140): { x: number; y: number; w: number; h: number } {
-  return { x: GAME_WIDTH / 2, y: primaryY + 34, w: 100, h: 22 };
+  return { x: GAME_WIDTH / 2, y: primaryY + 34, w: Math.max(100, buttonWidthFor(PAUSE_HOW)), h: 22 };
 }
 
+/**
+ * ZAKOŃCZ GRĘ sits below the court (action-button band) and ≥16 px under JAK GRAĆ.
+ * Width fits the longer of the idle / confirm labels with ≥4 px side pad.
+ */
 export function pauseEndButton(howY = 174): { x: number; y: number; w: number; h: number } {
+  const h = 20;
+  const how = pauseHowButton();
+  const howBottom = howY + how.h / 2;
+  const minCenterFromHow = howBottom + PAUSE_END_GAP + h / 2;
+  const minCenterBelowCourt = COURT_HEIGHT + h / 2;
   return {
     x: GAME_WIDTH / 2,
-    y: howY + 11 + PAUSE_END_GAP + 10,
-    w: 120,
-    h: 20,
+    y: Math.max(minCenterFromHow, minCenterBelowCourt),
+    w: buttonWidthFor(PAUSE_END, PAUSE_END_CONFIRM),
+    h,
   };
 }
 
@@ -50,7 +67,7 @@ export function pauseEndGapOk(): boolean {
   const end = pauseEndButton(how.y);
   const howBottom = how.y + how.h / 2;
   const endTop = end.y - end.h / 2;
-  return endTop - howBottom >= PAUSE_END_GAP;
+  return endTop - howBottom >= PAUSE_END_GAP && endTop >= COURT_HEIGHT;
 }
 
 export function pauseAllCopy(level = 3, score = 42): string[] {
@@ -71,4 +88,20 @@ export function pauseStatusFits(level: number, score: number): boolean {
 export function pauseFooterClearance(): number {
   const end = pauseEndButton();
   return GAME_HEIGHT - (end.y + end.h / 2);
+}
+
+/** True when every pause button label (incl. confirm) has ≥4 px pad each side. */
+export function pauseButtonsLabelFit(): boolean {
+  const primary = pausePrimaryButton();
+  const how = pauseHowButton(primary.y);
+  const end = pauseEndButton(how.y);
+  const checks: [string, number][] = [
+    [PAUSE_RESUME, primary.w],
+    [PAUSE_HOW, how.w],
+    [PAUSE_END, end.w],
+    [PAUSE_END_CONFIRM, end.w],
+  ];
+  return checks.every(
+    ([label, w]) => measureTextWidth(label) + PAUSE_BTN_PAD * 2 <= w,
+  );
 }

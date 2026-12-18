@@ -94,7 +94,7 @@ export const TUTORIAL_BOARD_WHEN: TutorialBoardWhen = {
     { id: 'open', text: 'Świeci OPEN? Obrońca nie zablokuje rzutu.' },
     { id: 'meter', text: 'Puść SHOOT, gdy pasek jest w zielonym polu.' },
     { id: 'money', text: 'Biało-czerwona piłka to MONEY BALL: punkty x2.' },
-    { id: 'slide', text: 'Wejdź, zanim obrońca dobiegnie, bo trafisz rzadziej.' },
+    { id: 'slide', text: 'Wejdź nim dobiegnie, bo trafisz rzadziej.' },
   ],
 };
 
@@ -106,32 +106,85 @@ export function sideTextMaxWidth(leftCol = TUTORIAL_LEFT_COL): number {
 }
 
 /**
- * Wrap at spaces into ≤2 lines; avoid a single-word last line when possible.
- * Second line keeps the same left indent as the first (caller positions both at same x).
+ * Glue tokens that must not break across lines (“Poziom 1”, trailing “x2”).
+ */
+export function wrapTokens(text: string): string[] {
+  const raw = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (const word of raw) {
+    const prev = out[out.length - 1];
+    if (prev && /^Poziom$/i.test(prev) && /^\d/.test(word)) {
+      out[out.length - 1] = `${prev} ${word}`;
+      continue;
+    }
+    if (prev && /^x\d/i.test(word)) {
+      out[out.length - 1] = `${prev} ${word}`;
+      continue;
+    }
+    out.push(word);
+  }
+  return out;
+}
+
+function isOneWordLine(line: string): boolean {
+  return line.split(/\s+/).filter(Boolean).length === 1;
+}
+
+/**
+ * Wrap into ≤2 lines with ≥2 px width margin.
+ * Two sentences → split at the sentence boundary when both fit;
+ * otherwise pick the most balanced split; never leave a one-word line when avoidable.
+ * Single-line text that fits stays one line.
  */
 export function wrapPointText(text: string, maxWidth: number): string[] {
-  if (measureTextWidth(text) <= maxWidth) return [text];
+  const limit = maxWidth - TUTORIAL_MIN_GAP;
+  if (measureTextWidth(text) <= limit) return [text];
 
-  const words = text.split(/\s+/).filter(Boolean);
+  const sentence = text.match(/^(.+?[.!?])\s+(.+)$/);
+  if (sentence) {
+    const a = sentence[1]!;
+    const b = sentence[2]!;
+    if (
+      measureTextWidth(a) <= limit &&
+      measureTextWidth(b) <= limit &&
+      !isOneWordLine(a) &&
+      !isOneWordLine(b)
+    ) {
+      return [a, b];
+    }
+  }
+
+  const words = wrapTokens(text);
   if (words.length <= 1) return [text];
 
-  let best: string[] | null = null;
+  let bestBalanced: string[] | null = null;
+  let bestBalancedScore = Infinity;
+  let bestOrphan: string[] | null = null;
+
   for (let split = 1; split < words.length; split += 1) {
     const a = words.slice(0, split).join(' ');
     const b = words.slice(split).join(' ');
-    if (measureTextWidth(a) > maxWidth || measureTextWidth(b) > maxWidth) continue;
+    if (measureTextWidth(a) > limit || measureTextWidth(b) > limit) continue;
     const lines = [a, b];
-    const orphan = b.split(/\s+/).length === 1;
-    if (!orphan) return lines;
-    if (!best) best = lines;
+    if (isOneWordLine(a) || isOneWordLine(b)) {
+      if (!bestOrphan) bestOrphan = lines;
+      continue;
+    }
+    const score = Math.abs(measureTextWidth(a) - measureTextWidth(b));
+    if (score < bestBalancedScore) {
+      bestBalancedScore = score;
+      bestBalanced = lines;
+    }
   }
 
-  if (best) return best;
+  if (bestBalanced) return bestBalanced;
+  if (bestOrphan) return bestOrphan;
 
-  // Fall back to greedy wrap, then clamp to 2 lines.
-  const wrapped = wrapOnSpaces(text, maxWidth).split('\n');
+  // Greedy wrap — never clamp overflowing lines (that cut words like “rzad…”).
+  const wrapped = wrapOnSpaces(text, limit).split('\n');
   if (wrapped.length <= 2) return wrapped;
-  return [wrapped[0]!, wrapped.slice(1).join(' ')];
+  // Prefer first two lines that each fit; drop overflow rather than merge past limit.
+  return [wrapped[0]!, wrapped[1]!];
 }
 
 export function pointLineHeight(lines: readonly string[]): number {
@@ -267,10 +320,11 @@ export function overlappingTutorialPairs(boxes: TutorialBox[]): [string, string]
   return hits;
 }
 
-/** True when every tutorial point wraps to ≤2 lines and fits width. */
+/** True when every tutorial point wraps to ≤2 lines and fits width with ≥2 px margin. */
 export function tutorialTextsFitWidth(): boolean {
-  const wordsOk = (text: string, limit: number) =>
-    text.split(/\s+/).every((word) => measureTextWidth(word) <= limit);
+  const limitOf = (maxWidth: number) => maxWidth - TUTORIAL_MIN_GAP;
+  const wordsOk = (text: string, maxWidth: number) =>
+    wrapTokens(text).every((word) => measureTextWidth(word) <= limitOf(maxWidth));
 
   if (measureTextWidth(TUTORIAL_BOARD_GOAL.title) * 2 > GAME_WIDTH) return false;
   for (const line of TUTORIAL_BOARD_GOAL.lines) {
@@ -292,7 +346,7 @@ export function tutorialTextsFitWidth(): boolean {
     if (!wordsOk(line.text, whenMax)) return false;
     if (wrapPointText(line.text, whenMax).length > 2) return false;
   }
-  return true;
+  return tutorialWrapMarginsOk();
 }
 
 /** All copy used by tutorial chrome + boards (for glyph coverage). */
@@ -323,4 +377,33 @@ export function tutorialMissingGlyphs(): string[] {
     }
   }
   return missing;
+}
+
+/** POMIŃ hit box — top-left, clear of top-right mute/music icons. */
+export function tutorialSkipHitBox(): { x: number; y: number; w: number; h: number } {
+  return { x: TUTORIAL_PAD_X, y: 4, w: 48, h: 20 };
+}
+
+export function tutorialSkipLabelPos(): { x: number; y: number } {
+  return { x: TUTORIAL_PAD_X, y: 10 };
+}
+
+/** True when every wrapped line keeps ≥2 px margin inside its max width. */
+export function tutorialWrapMarginsOk(): boolean {
+  const check = (text: string, maxWidth: number) => {
+    const lines = wrapPointText(text, maxWidth);
+    return lines.every((line) => maxWidth - measureTextWidth(line) >= TUTORIAL_MIN_GAP);
+  };
+  for (const line of TUTORIAL_BOARD_GOAL.lines) {
+    if (!check(line.text, TUTORIAL_MAX_W)) return false;
+  }
+  const btnMax = sideTextMaxWidth(TUTORIAL_ICON);
+  for (const action of TUTORIAL_BOARD_BUTTONS.actions) {
+    if (!check(action.text, btnMax)) return false;
+  }
+  const whenMax = sideTextMaxWidth(TUTORIAL_LEFT_COL);
+  for (const line of TUTORIAL_BOARD_WHEN.lines) {
+    if (!check(line.text, whenMax)) return false;
+  }
+  return true;
 }
