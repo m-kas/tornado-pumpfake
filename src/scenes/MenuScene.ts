@@ -143,7 +143,7 @@ export class MenuScene extends Phaser.Scene {
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
       void unlockAudio().then(() => resumeAudioIfNeeded());
       if (this.tutorial) {
-        this.tutorial.advance();
+        if (!this.tutorial.isSkipHit(pointer.x, pointer.y)) this.tutorial.advance();
         return;
       }
       if (isAudioControlHit(pointer.x, pointer.y)) return;
@@ -207,6 +207,7 @@ export class MenuScene extends Phaser.Scene {
     if (this.tutorial || this.starting) return;
     playSfx(SfxId.UiClick);
     this.tutorial = createTutorialOverlay(this, {
+      finishMode: 'close',
       onDone: () => {
         this.tutorial?.destroy();
         this.tutorial = undefined;

@@ -1,5 +1,5 @@
 /**
- * Pause overlay (Etap 8c): dimmed court, GRAJ DALEJ / ZAKOŃCZ, mute icons.
+ * Pause overlay (Etap 8c polish): ~75% dim, status line, GRAJ DALEJ / JAK GRAĆ / ZAKOŃCZ GRĘ.
  */
 
 import Phaser from 'phaser';
@@ -9,14 +9,43 @@ import { SfxId } from '../audio/sfx';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
-import { FONT_DARK } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { attachMuteButton } from '../ui/muteButton';
+import { OVERLAY_DIM_ALPHA, addPrimaryButton, addSecondaryButton } from '../ui/overlayStyle';
+import {
+  PAUSE_CONFIRM_MS,
+  PAUSE_END,
+  PAUSE_END_CONFIRM,
+  PAUSE_HOW,
+  PAUSE_RESUME,
+  PAUSE_TITLE,
+  PAUSE_TITLE_SIZE,
+  formatPauseStatus,
+  pauseEndButton,
+  pauseHowButton,
+  pausePrimaryButton,
+  pauseStatusY,
+  pauseTitleTop,
+} from '../ui/pauseLayout';
+import { createTutorialOverlay, type TutorialOverlay } from '../ui/tutorial';
 import type { GameScene } from './GameScene';
 
 export class PauseScene extends Phaser.Scene {
+  private tutorial?: TutorialOverlay;
+  private endArmedUntil = 0;
+  private endLabel?: Phaser.GameObjects.BitmapText;
+  private level = 1;
+  private score = 0;
+
   constructor() {
     super('Pause');
+  }
+
+  init(data?: { level?: number; score?: number }): void {
+    this.level = data?.level ?? 1;
+    this.score = data?.score ?? 0;
+    this.endArmedUntil = 0;
+    this.tutorial = undefined;
   }
 
   create(): void {
@@ -30,56 +59,115 @@ export class PauseScene extends Phaser.Scene {
         GAME_HEIGHT,
         hexToNumber(TEAM.kolory.ciemny),
       )
-      .setAlpha(0.72)
+      .setAlpha(OVERLAY_DIM_ALPHA)
       .setDepth(1);
 
-    pixelText(this, GAME_WIDTH / 2, 72, 'PAUZA', {
-      size: 18,
-      origin: [0.5, 0.5],
+    pixelText(this, GAME_WIDTH / 2, pauseTitleTop(), PAUSE_TITLE, {
+      size: PAUSE_TITLE_SIZE,
+      origin: [0.5, 0],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.hud.fg),
       depth: 2,
     });
 
+    pixelText(this, GAME_WIDTH / 2, pauseStatusY(), formatPauseStatus(this.level, this.score), {
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+      depth: 2,
+    });
+
     attachMuteButton(this, 8);
 
-    const btnW = 100;
-    const btnH = 28;
-    const cx = GAME_WIDTH / 2;
-
-    addPauseButton(
+    const primary = pausePrimaryButton();
+    addPrimaryButton(
       this,
-      cx,
-      140,
-      btnW,
-      btnH,
-      'GRAJ DALEJ',
-      TEXT_PAIRS.accentButton.bg,
-      TEXT_PAIRS.accentButton.fg,
+      primary.x,
+      primary.y,
+      primary.w,
+      primary.h,
+      PAUSE_RESUME,
       () => this.resumeGame(),
+      { depth: 2 },
     );
-    addPauseButton(
+
+    const how = pauseHowButton(primary.y);
+    addSecondaryButton(
       this,
-      cx,
-      178,
-      btnW,
-      btnH,
-      'ZAKOŃCZ',
-      TEXT_PAIRS.lightButton.bg,
-      TEXT_PAIRS.lightButton.fg,
-      () => this.endGame(),
+      how.x,
+      how.y,
+      how.w,
+      how.h,
+      PAUSE_HOW,
+      () => this.openTutorial(),
+      { depth: 2 },
     );
+
+    const end = pauseEndButton(how.y);
+    const endBtn = addSecondaryButton(
+      this,
+      end.x,
+      end.y,
+      end.w,
+      end.h,
+      PAUSE_END,
+      () => this.onEndTap(),
+      { depth: 2, fontSize: 6 },
+    );
+    this.endLabel = endBtn.text;
 
     const keyboard = this.input.keyboard;
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat) return;
+      if (event.repeat || this.tutorial) return;
       if (event.code === 'Escape' || event.code === 'KeyP' || event.code === 'Enter' || event.code === 'Space') {
         this.resumeGame();
       }
     };
     keyboard?.on('keydown', onKey);
+
+    const onPointer = (pointer: Phaser.Input.Pointer) => {
+      if (this.tutorial && !this.tutorial.isSkipHit(pointer.x, pointer.y)) {
+        this.tutorial.advance();
+      }
+    };
+    this.input.on(Phaser.Input.Events.POINTER_UP, onPointer);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       keyboard?.off('keydown', onKey);
+      this.input.off(Phaser.Input.Events.POINTER_UP, onPointer);
+      this.tutorial?.destroy();
+      this.tutorial = undefined;
+    });
+  }
+
+  private openTutorial(): void {
+    if (this.tutorial) return;
+    playSfx(SfxId.UiClick);
+    this.tutorial = createTutorialOverlay(this, {
+      finishMode: 'close',
+      onDone: () => {
+        this.tutorial?.destroy();
+        this.tutorial = undefined;
+        playSfx(SfxId.UiClick);
+      },
+    });
+  }
+
+  private onEndTap(): void {
+    const now = this.time.now;
+    if (now <= this.endArmedUntil && this.endLabel) {
+      playSfx(SfxId.UiClick);
+      this.endGame();
+      return;
+    }
+    playSfx(SfxId.UiClick);
+    this.endArmedUntil = now + PAUSE_CONFIRM_MS;
+    this.endLabel?.setText(PAUSE_END_CONFIRM);
+    this.time.delayedCall(PAUSE_CONFIRM_MS, () => {
+      if (this.time.now >= this.endArmedUntil - 16) {
+        this.endLabel?.setText(PAUSE_END);
+        this.endArmedUntil = 0;
+      }
     });
   }
 
@@ -88,6 +176,7 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private resumeGame(): void {
+    if (this.tutorial) return;
     playSfx(SfxId.UiClick);
     const game = this.gameScene();
     this.scene.stop();
@@ -95,35 +184,8 @@ export class PauseScene extends Phaser.Scene {
   }
 
   private endGame(): void {
-    playSfx(SfxId.UiClick);
     const game = this.gameScene();
     this.scene.stop();
     game.endFromPause?.();
   }
-}
-
-function addPauseButton(
-  scene: Phaser.Scene,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  label: string,
-  fill: string,
-  ink: string,
-  onUp: () => void,
-): void {
-  const rect = scene.add
-    .rectangle(x, y, width, height, hexToNumber(fill))
-    .setDepth(2)
-    .setInteractive({ useHandCursor: true });
-  const onLight = ink === TEXT_PAIRS.lightButton.fg;
-  pixelText(scene, x, y, label, {
-    origin: [0.5, 0.5],
-    align: 'center',
-    font: onLight ? FONT_DARK : undefined,
-    tint: onLight ? undefined : tintFor(ink),
-    depth: 3,
-  });
-  rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onUp);
 }

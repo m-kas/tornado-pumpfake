@@ -181,14 +181,26 @@ export class GameScene extends Phaser.Scene {
     this.goGameOver();
   }
 
+  /** Snapshot for pause status line. */
+  pauseStatus(): { level: number; score: number } {
+    const snap = this.run.snapshot();
+    return { level: snap.level, score: snap.score };
+  }
+
   /** Open the pause overlay (HUD / P / Esc / tab hidden). */
   requestPause(): void {
     if (!this.pres.interactive || this.ended || this.userPaused || this.tutorial) return;
     this.userPaused = true;
     this.gameClock.pause(this.time.now);
     setMusicDucked(true);
+    // Hide court captions so they don't poke through pause buttons.
+    this.tipText?.setVisible(false);
+    this.qualityText?.setVisible(false);
+    this.resultText?.setVisible(false);
+    this.openMarker?.setVisible(false);
+    const status = this.pauseStatus();
     this.scene.pause();
-    this.scene.launch('Pause');
+    this.scene.launch('Pause', status);
     this.scene.bringToTop('Pause');
   }
 
@@ -414,7 +426,7 @@ export class GameScene extends Phaser.Scene {
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
       if (!this.pres.interactive) return;
       if (this.tutorial) {
-        this.tutorial.advance();
+        if (!this.tutorial.isSkipHit(pointer.x, pointer.y)) this.tutorial.advance();
         return;
       }
       const upAt = pointer.upTime > 0 ? pointer.upTime : performance.now();
@@ -488,12 +500,8 @@ export class GameScene extends Phaser.Scene {
     if (this.pres.demo && this.run.snapshot().phase === 'banner') {
       this.applyEvents(this.run.dismissBanner(0));
     }
-    // First-run tutorial during the opening banner (clock already stopped).
-    if (
-      this.pres.interactive &&
-      !loadTutorialSeen() &&
-      this.run.snapshot().phase === 'banner'
-    ) {
+    // First-run tutorial: level 1 has no banner, so do not require banner phase.
+    if (this.pres.interactive && !loadTutorialSeen()) {
       this.beginFirstRunTutorial();
     }
     this.syncFromSnapshot(this.run.snapshot());
@@ -501,11 +509,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private beginFirstRunTutorial(): void {
-    // Hide the level-1 banner under the boards; dismiss into play when done.
+    // Hide any level banner under the boards; freeze clock until boards finish.
     this.clearLevelBanner();
+    this.gameClock.pause(this.time.now);
     setDribbleGate(true);
     setMusicDucked(true);
+    this.tipText?.setVisible(false);
     this.tutorial = createTutorialOverlay(this, {
+      finishMode: 'play',
       onDone: () => this.finishFirstRunTutorial(),
     });
   }
@@ -518,6 +529,7 @@ export class GameScene extends Phaser.Scene {
     if (this.run.snapshot().phase === 'banner') {
       this.dismissLevelBanner();
     } else {
+      this.gameClock.resume(this.time.now);
       setMusicDucked(false);
       setDribbleGate(false);
     }
@@ -532,6 +544,15 @@ export class GameScene extends Phaser.Scene {
 
     if (this.slowMoUntilReal > 0 && realNow >= this.slowMoUntilReal) {
       this.clearSlowMo();
+    }
+
+    if (this.tutorial) {
+      this.gameClock.hold(realNow);
+      const held = this.run.snapshot();
+      this.actors?.sync(held, this.gameClock.now(realNow));
+      this.debugHud?.update(this);
+      this.refreshHud(held);
+      return;
     }
 
     if (this.demoFrozen || this.frozenVisual) {
