@@ -250,7 +250,7 @@ Runda trwa, dopóki gracz ma życia (na start 4). Co 3 celne rzuty zaczyna się 
 **Bonusy**
 
 - **BUZZER BEATER:** rzut puszczony w ostatniej sekundzie zegara akcji, jeśli wpadnie, daje +1 pkt. Przez ostatnie 3 s zegar pulsuje na czerwono.
-- **MONEY BALL:** mniej więcej co piąte posiadanie (losowo, szansa w `CONFIG`) piłka ma inny kolor, docelowo barwy drużyny. Punkty za tę akcję liczą się podwójnie, jak kolorowe piłki w konkursie rzutów za 3.
+- **MONEY BALL:** mniej więcej co piąte posiadanie (losowo, szansa w `CONFIG`) piłka ma inny kolor, docelowo barwy drużyny. Punkty za tę akcję liczą się podwójnie, jak kolorowe piłki w konkursie rzutów za 3. Na starcie takiego posiadania dzwoni dzwonek kasy, przy pierwszym w grze pojawia się też napis „MONEY BALL · punkty x2”, a trafienie brzmi „cha-ching”.
 - Kolejność liczenia: (punkty za rzut + bonusy) × mnożnik serii × 2 za MONEY BALL.
 
 **Poziomy: wartości startowe do strojenia**
@@ -701,7 +701,7 @@ ETAP 7: dźwięk i reakcje. Bez plików audio: efekty generuje ZzFX (dodaj paczk
    - faul w ataku → gwizdek sędziego (ten sam dźwięk dostanie trener w etapie 9) → turnover
    - ANKLE BREAKER → „uuu” trybun → ankleBreaker
    - ostatnie 3 s zegara → tyknięcie co pełną sekundę; zegar dobiega zera → buzzer; trafienie z BUZZER! → buzzer i okrzyk trybun
-   - trafienie za MONEY BALL → „ka-ching”
+   - pojawienie się MONEY BALL → „ching” dzwonka starej kasy; trafienie za MONEY BALL → „cha-ching” (szczegóły w etapie 7d)
    - utrata życia → niskie „bum”; +1 ŻYCIE → krótkie arpeggio w górę
    - rekord pobity → krótka fanfara
    - nowy poziom → fanfara, gdy pojawia się baner; zamknięcie baneru → cichy klik. Dopóki baner wisi, zegar stoi, więc nie ma tykania ani buzzera.
@@ -777,7 +777,7 @@ ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb 
    - 4: reactionMs 550, biteChance 0.68, blockChance 0.48, greenWidth 0.18, zegar 6500 ms
    - 5: reactionMs 500, biteChance 0.64, blockChance 0.52, greenWidth 0.17, zegar 6500 ms, wychylanie włączone
    - levelScale od poziomu 6: reactionMsDelta −40 (min. 220), biteChanceDelta −0.03 (min. 0.35), blockChanceDelta +0.06 (maks. 0.88), greenWidthDelta −0.013 (min. 0.08), actionClockMs 5500
-2. Banery: poziom 3 „Obrońca pamięta: nie powtarzaj w kółko tego samego”, poziom 6 „Obrońca jest szybszy”. Poziomy od 7 zostają bez napisu.
+2. Banery: poziom 3 „Obrońca pamięta: nie powtarzaj w kółko tego samego”, poziom 6 „Obrońca jest szybszy”. Banery poziomów 2, 4 i 5 zostają bez zmian, a od poziomu 7 nie ma napisu.
 3. Życia: CONFIG.lives 3 → 4. Seria 6 trafień oddaje życie najwyżej do 4. HUD: 4 serca, a „POZ” przesuń w prawo tak, żeby od ostatniego serca dzielił go co najmniej 2 px. Dodaj test układu HUD: żaden napis ani serce nie nachodzi na inny element.
 4. Tryb debug: adres z ?debug=1&poziom=N zaczyna grę od poziomu N, z pełnymi życiami i banerem poziomu N. Bez debug=1 parametr nic nie robi, a gra zaczęta od poziomu N nie zapisuje rekordów.
 5. Symulacja balansu (balanceSim): dodaj bota średniego obok przeciętnego i dobrego. Decyzje podejmuje jak dobry bot, ale reaguje po 400–650 ms i puszcza rzut z rozrzutem ok. 35 ms wokół środka zielonej strefy, więc szansa na zieloną zależy od jej szerokości na danym poziomie. W 15% posiadań na starcie, zanim pomyśli, rzuca pod kryjącego obrońcę albo w niego wbiega. Raport pokazuje dla każdego bota medianę poziomu i odsetek gier, które dochodzą do poziomu 6.
@@ -793,6 +793,41 @@ Gotowe, gdy:
 - [ ] Raport balansu pokazuje trzy boty i spełnia cele z punktu 6.
 - [ ] Pudło lay-upu przy dosuwającym się obrońcy pokazuje „PUDŁO / obrońca już dobiegał”, a trafienie „LAYUP MIMO OBROŃCY / +2”.
 - [ ] Po kilku grach Marcin dochodzi zwykle do poziomu 6.
+
+### Etap 7d · Money Ball widoczny i słyszalny (ok. 30 min)
+
+Cel: gracz wie, że trwa Money Ball, zanim odda rzut, a trafienie brzmi jak stara kasa. Zrobić razem z poprawkami etapu 7, przed scaleniem. Powód: plakietka w HUD jest mała, a Money Ball pojawiał się bez dźwięku, więc łatwo go przeoczyć.
+
+```text
+ETAP 7d: Money Ball widoczny i słyszalny. Zasady i szansa Money Ballu (20% na posiadanie, losowane na starcie posiadania) zostają bez zmian.
+1. Napis przy pierwszym Money Ballu w każdej grze: „MONEY BALL · punkty x2” (litera x, bo czcionka nie ma znaku ×) przez ok. 1,3 s od chwili, gdy piłka Money Ball pojawia się u gracza. Pozycję wybiera labelLayout według zasad z etapu 6 (co najmniej 2 px od postaci, piłki, OPEN, paska i HUD). Kolejne Money Balle w tej samej grze nie mają napisu, tylko plakietkę i dźwięk.
+2. Dźwięk „ching” przy każdym pojawieniu się Money Ballu: sam dzwonek starej kasy. Gra, gdy piłka pojawia się u gracza (po przyciemnieniu przy zmianie pozycji). Jeśli posiadanie zaczyna się banerem poziomu, „ching” gra po jego zamknięciu.
+3. Dźwięk „cha-ching” przy trafieniu Money Ballem zamiast obecnego MoneyBall: mechanizm kasy („cha”), a po 85 ms ten sam dzwonek, dłużej wybrzmiewający. Pudło Money Ballem nie ma osobnego dźwięku.
+4. Silnik: dźwięk może się składać z kilku warstw ZzFX z przesunięciem w czasie. Warstwy miksują się raz, po odblokowaniu dźwięku, do jednego bufora (jak reszta dźwięków), więc taki dźwięk zajmuje jeden z 6 głosów. Parametry (losowość 0):
+   ching, wszystkie warstwy od 0 ms:
+   - klik [0.22,0,6000,0,0,0.012,4,1,0,0,0,0,0,0,0,0,0,1,0,0,3000]
+   - ton 1 [0.41,0,2200,0.001,0,0.55,0,1,0,0,0,0,0,0,0,0,0,0.45,0.07,0,0]
+   - ton 2 [0.34,0,2206,0.001,0,0.6,0,1,0,0,0,0,0,0,0,0,0,0.45,0.07,0,0]
+   - alikwot [0.22,0,6072,0.001,0,0.25,0,1,0,0,0,0,0,0,0,0,0,0.4,0.04,0,0]
+   - połysk [0.09,0,11880,0.001,0,0.08,0,1,0,0,0,0,0,0,0,0,0,0.4,0.02,0,0]
+   cha-ching:
+   - 0 ms grzechotka [0.55,0,900,0.002,0.03,0.05,4,1,0,0,0,0,0.011,0,0,0,0,1,0,0.85,1400]
+   - 0 ms stuk [0.6,0,130,0.001,0.01,0.07,0,1,-2,0,0,0,0,0,0,0,0,1,0,0,0]
+   - 85 ms klik [0.3,0,6000,0,0,0.012,4,1,0,0,0,0,0,0,0,0,0,1,0,0,3000]
+   - 85 ms ton 1 [0.6,0,2200,0.001,0,0.7,0,1,0,0,0,0,0,0,0,0,0,0.45,0.08,0,0]
+   - 85 ms ton 2 [0.5,0,2206,0.001,0,0.75,0,1,0,0,0,0,0,0,0,0,0,0.45,0.08,0,0]
+   - 85 ms alikwot [0.32,0,6072,0.001,0,0.3,0,1,0,0,0,0,0,0,0,0,0,0.4,0.04,0,0]
+   - 85 ms połysk [0.12,0,11880,0.001,0,0.1,0,1,0,0,0,0,0,0,0,0,0,0.4,0.02,0,0]
+5. Napis wyniku w górnym pasie ma co najmniej 2 px odstępu od plakietki MONEY BALL. Dziś dwulinijkowy wynik (np. „ANKLE BREAKER! SWISH”) zaczyna się tuż pod plakietką, bez odstępu. labelLayout traktuje widoczną plakietkę jak przeszkodę.
+6. Tablica ?sfx: dodaj „ching” i „cha-ching”. Testy: napis tylko przy pierwszym Money Ballu w grze; „ching” przy każdym Money Ballu, „cha-ching” tylko przy trafieniu; bufor z warstw ma długość najdłuższej warstwy razem z jej przesunięciem.
+```
+
+Gotowe, gdy:
+
+- [ ] Przy pierwszym Money Ballu w grze widać napis „MONEY BALL · punkty x2” i słychać „ching”, a przy kolejnych tylko plakietkę i „ching”.
+- [ ] Trafienie Money Ballem brzmi „cha-ching”, a pudło nie ma osobnego dźwięku.
+- [ ] Napis Money Ball i napisy wyników nie dotykają plakietki ani innych napisów (co najmniej 2 px).
+- [ ] Oba dźwięki są na tablicy ?sfx.
 
 ### Etap 8 · Menu, samouczek i udostępnianie (ok. 30 min)
 

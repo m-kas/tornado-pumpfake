@@ -14,6 +14,9 @@ import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
   LABEL_MIN_TOP,
+  MONEY_BALL_CAPTION,
+  MONEY_BALL_CAPTION_MS,
+  moneyBadgeObstacleRect,
   openCenterY,
   pickLabelCenterY,
   plateSize,
@@ -368,7 +371,8 @@ export class GameScene extends Phaser.Scene {
           this.game.events.emit(GameEvent.PossessionStart, ev);
           break;
         case 'money_ball':
-          this.game.events.emit(GameEvent.MoneyBall, {});
+          this.game.events.emit(GameEvent.MoneyBall, { first: ev.first });
+          if (ev.first) this.showMoneyBallCaption();
           break;
         case 'shot_start': {
           const snap = this.run.snapshot();
@@ -928,6 +932,21 @@ export class GameScene extends Phaser.Scene {
     this.flashLabel(this.qualityText, message, 140, 130, undefined, undefined, resultHoldMs(message));
   }
 
+  /** First Money Ball in a game — caption via labelLayout (Etap 7d §1). */
+  private showMoneyBallCaption(): void {
+    const size = plateSize(MONEY_BALL_CAPTION);
+    const cy = pickLabelCenterY(size, this.courtObstacles({ moneyBadge: true }));
+    this.flashLabel(
+      this.resultText,
+      MONEY_BALL_CAPTION,
+      cy,
+      cy - 8,
+      undefined,
+      tintFor(TEXT_PAIRS.hud.fg),
+      MONEY_BALL_CAPTION_MS,
+    );
+  }
+
   private showResult(message: string): void {
     this.tipText?.setVisible(false);
     // Result score plate replaces the release-quality flash (e.g. IDEALNIE).
@@ -962,11 +981,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * HUD / attacker / defender / ball / OPEN / meter AABBs for court-label
-   * band picking (Etap 6d §6 / 6e clearance: ≥2 px).
+   * HUD / attacker / defender / ball / OPEN / meter / MONEY BALL badge AABBs
+   * for court-label band picking (Etap 6d §6 / 6e / 7d: ≥2 px).
    */
-  private courtObstacles(): Rect[] {
+  private courtObstacles(opts?: { moneyBadge?: boolean }): Rect[] {
     const out: Rect[] = [hudObstacleRect(GAME_WIDTH, HUD_BAND_H)];
+    if (opts?.moneyBadge || this.moneyBadgeActive()) {
+      out.push(moneyBadgeObstacleRect());
+    }
     if (!this.actors) return out;
     const p = this.actors.player;
     out.push({
@@ -998,6 +1020,12 @@ export class GameScene extends Phaser.Scene {
     if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
     if (this.meter?.isVisible()) out.push(this.meter.getBounds());
     return out;
+  }
+
+  /** Same visibility rule as Hud: badge during live Money Ball possessions. */
+  private moneyBadgeActive(): boolean {
+    const snap = this.run.snapshot();
+    return snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner';
   }
 
   /** Hide a lingering result the moment it sits within <2 px of OPEN. */

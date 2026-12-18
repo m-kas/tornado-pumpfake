@@ -124,7 +124,7 @@ export type RunEvent =
   | { type: 'life_restored'; lives: number }
   | { type: 'life_lost'; lives: number; cause: 'block' | 'miss' | 'turnover' | 'clock' }
   | { type: 'record_broken'; score: number }
-  | { type: 'money_ball' }
+  | { type: 'money_ball'; first: boolean }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
   | { type: 'drive_start'; kind: 'layup' | 'turnover'; contested: boolean; durationMs: number }
   | { type: 'method_read'; text: 'PRZEJRZAŁ CIĘ!' };
@@ -217,6 +217,8 @@ export function createRun(opts: CreateRunOptions): Run {
   let makes = 0;
   let clockMs = mode.levelTuning(level).actionClockMs;
   let moneyBall = false;
+  /** First Money Ball caption in this run (Etap 7d). */
+  let moneyBallAnnounced = false;
   let firstMakeDone = false;
   let recordFlashShown = false;
   let playerSide: Side = 'left';
@@ -334,8 +336,13 @@ export function createRun(opts: CreateRunOptions): Run {
     playerSide = planRng.chance(0.5) ? 'left' : 'right';
     moneyBall = planRng.chance(mode.moneyBallChance);
     defender = createDefender(profile, playerSide, now, log, actionRng);
-    if (moneyBall) push({ type: 'money_ball' });
+    // Ball appears on possession_start; ching / caption follow so the dim has finished.
     push({ type: 'possession_start', side: playerSide, level, moneyBall, defenderId: rivalId() });
+    if (moneyBall) {
+      const first = !moneyBallAnnounced;
+      moneyBallAnnounced = true;
+      push({ type: 'money_ball', first });
+    }
   };
 
   const applyLifeLoss = (cause: 'block' | 'miss' | 'turnover' | 'clock') => {

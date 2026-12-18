@@ -14,6 +14,9 @@ import {
   LABEL_MIN_TOP,
   meterCenterY,
   meterRect,
+  MONEY_BALL_CAPTION,
+  MONEY_BALL_CAPTION_MS,
+  moneyBadgeObstacleRect,
   openCenterY,
   openClearsFakeBalls,
   pickLabelCenterY,
@@ -179,6 +182,31 @@ describe('labelLayout', () => {
       RESULT_LINE1_MAX_PX,
     );
     expect(ankleBuzz).toBe('ANKLE BREAKER! SWISH · BUZZER!\n+21');
+  });
+
+  it('keeps Money Ball caption and result plates ≥2 px off the MONEY BALL badge (Etap 7d)', () => {
+    expect(MONEY_BALL_CAPTION).toBe('MONEY BALL · punkty x2');
+    expect(MONEY_BALL_CAPTION_MS).toBe(1300);
+    const badge = moneyBadgeObstacleRect();
+    const caption = plateSize(MONEY_BALL_CAPTION);
+    const cy = pickLabelCenterY(caption, [hudObstacleRect(), badge]);
+    const placed: Rect = {
+      x: GAME_WIDTH / 2 - caption.w / 2,
+      y: cy - caption.h / 2,
+      w: caption.w,
+      h: caption.h,
+    };
+    expect(rectsTooClose(placed, badge, LABEL_CLEARANCE_PX)).toBe(false);
+
+    const result = plateSize('ANKLE BREAKER! SWISH\n+21');
+    const resultY = pickLabelCenterY(result, [hudObstacleRect(), badge]);
+    const resultRect: Rect = {
+      x: GAME_WIDTH / 2 - result.w / 2,
+      y: resultY - result.h / 2,
+      w: result.w,
+      h: result.h,
+    };
+    expect(rectsTooClose(resultRect, badge, LABEL_CLEARANCE_PX)).toBe(false);
   });
 
   it('keeps contested lay-up captions ≤2 lines with line 1 under RESULT_LINE1_MAX_PX (Etap 7c §7)', () => {

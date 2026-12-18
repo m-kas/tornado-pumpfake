@@ -2,7 +2,14 @@
  * ZzFX playback with pre-built buffers, mix limits, mute and document-hidden gating.
  */
 
-import { SFX, SFX_IDS, type SfxIdName, SfxId } from './sfx';
+import {
+  SFX,
+  SFX_IDS,
+  SFX_LAYERS,
+  mixLayeredSamples,
+  type SfxIdName,
+  SfxId,
+} from './sfx';
 
 type ZzfxApi = {
   ZZFX: {
@@ -90,18 +97,37 @@ async function loadApi(): Promise<ZzfxApi | null> {
   return api;
 }
 
+function buildSimple(mod: ZzfxApi, params: (number | undefined)[]): Float32Array {
+  // Freeze randomness so buffers are stable after unlock.
+  const frozen = [...params];
+  if (frozen.length > 1) frozen[1] = 0;
+  return mod.ZZFX.buildSamples(...frozen);
+}
+
 function pregenerate(mod: ZzfxApi): void {
+  const sampleRate = mod.ZZFX.sampleRate;
   for (const id of SFX_IDS) {
     if (buffers.has(id)) continue;
     try {
-      // Freeze randomness so buffers are stable after unlock.
-      const params = [...SFX[id]];
-      if (params.length > 1) params[1] = 0;
-      buffers.set(id, mod.ZZFX.buildSamples(...params));
+      const layers = SFX_LAYERS[id];
+      if (layers && layers.length > 0) {
+        const built = layers.map((layer) => ({
+          offsetMs: layer.offsetMs,
+          samples: buildSimple(mod, [...layer.params]),
+        }));
+        buffers.set(id, mixLayeredSamples(built, sampleRate));
+      } else {
+        buffers.set(id, buildSimple(mod, SFX[id]));
+      }
     } catch {
       // Leave missing — playSfx will no-op for that id.
     }
   }
+}
+
+/** Test hook: length of a pre-built buffer, or 0 if missing. */
+export function sfxBufferLength(id: SfxIdName): number {
+  return buffers.get(id)?.length ?? 0;
 }
 
 /** Resume / create AudioContext after a user gesture; build all buffers once. */

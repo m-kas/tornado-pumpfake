@@ -556,4 +556,38 @@ describe('possession run', () => {
       expect(fill).toBeLessThanOrEqual(CONFIG.shotZones.greenStart + greenWidth + 0.001);
     }
   });
+
+  it('flags only the first Money Ball in a game for the caption (Etap 7d)', () => {
+    const dual = createDualRng(7);
+    const alwaysMoney: GameMode = { ...DEFAULT_MODE, moneyBallChance: 1 };
+    const run = createRun({
+      mode: alwaysMoney,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed: 7,
+    });
+    const seen: boolean[] = [];
+    const opening = run.advance(0);
+    const startIdx = opening.findIndex((e) => e.type === 'possession_start');
+    const moneyIdx = opening.findIndex((e) => e.type === 'money_ball');
+    expect(startIdx).toBeGreaterThanOrEqual(0);
+    expect(moneyIdx).toBeGreaterThan(startIdx);
+    for (const ev of opening) {
+      if (ev.type === 'money_ball') seen.push(ev.first);
+    }
+    expect(seen).toEqual([true]);
+    expect(run.snapshot().moneyBall).toBe(true);
+
+    let t = 0;
+    for (let i = 0; i < 800 && seen.length < 3 && !run.snapshot().gameOver; i += 1) {
+      t += 50;
+      for (const ev of run.advance(t)) {
+        if (ev.type === 'money_ball') seen.push(ev.first);
+      }
+      if (run.snapshot().phase === 'banner') run.dismissBanner(t);
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(seen[0]).toBe(true);
+    expect(seen.slice(1).every((first) => first === false)).toBe(true);
+  });
 });

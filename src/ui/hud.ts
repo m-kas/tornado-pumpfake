@@ -5,6 +5,7 @@ import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
 import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
+import { MONEY_BADGE_LAYOUT } from '../logic/labelLayout';
 import { shouldPulseStreak } from '../logic/streakPulse';
 import { HUD_HEART, pozX } from './hudLayout';
 import { createScoreCountdown, updateScoreCountdown, type ScoreCountdown } from './scoreCountdown';
@@ -24,8 +25,13 @@ export type HudState = {
 /** Height of the dark band covering both HUD rows. */
 export const HUD_BAND_H = 20;
 
-/** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6). */
-export const MONEY_BADGE = { w: 59, h: 9, x: 90, top: 11 } as const;
+/** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6 / 7d). */
+export const MONEY_BADGE = {
+  w: MONEY_BADGE_LAYOUT.w,
+  h: MONEY_BADGE_LAYOUT.h,
+  x: MONEY_BADGE_LAYOUT.cx,
+  top: MONEY_BADGE_LAYOUT.top,
+} as const;
 
 /** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {

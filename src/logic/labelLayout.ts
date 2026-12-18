@@ -157,6 +157,27 @@ export function hudObstacleRect(width = GAME_WIDTH, height = 20): Rect {
 }
 
 /**
+ * MONEY BALL HUD badge AABB (matches Hud.MONEY_BADGE: 59×9, centre x 90, top 11).
+ * Result / caption plates must clear this by ≥ LABEL_CLEARANCE_PX (Etap 7d §5).
+ */
+export const MONEY_BADGE_LAYOUT = { w: 59, h: 9, cx: 90, top: 11 } as const;
+
+export function moneyBadgeObstacleRect(): Rect {
+  return {
+    x: MONEY_BADGE_LAYOUT.cx - MONEY_BADGE_LAYOUT.w / 2,
+    y: MONEY_BADGE_LAYOUT.top,
+    w: MONEY_BADGE_LAYOUT.w,
+    h: MONEY_BADGE_LAYOUT.h,
+  };
+}
+
+/** First Money Ball caption in a game (Etap 7d §1). Letter x — font has no ×. */
+export const MONEY_BALL_CAPTION = 'MONEY BALL · punkty x2';
+
+/** Hold time for the first Money Ball caption (~1.3 s). */
+export const MONEY_BALL_CAPTION_MS = 1300;
+
+/**
  * First band whose centred plate clears every obstacle by ≥ `gap` px and
  * stays at y ≥ LABEL_MIN_TOP; falls back to mid.
  */

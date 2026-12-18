@@ -56,9 +56,19 @@ describe('reactionFor', () => {
         moneyBall: true,
         buzzerBeater: true,
       }).sfx,
-    ).toEqual([SfxId.Buzzer, SfxId.CrowdOoo, SfxId.MoneyBall]);
+    ).toEqual([SfxId.Buzzer, SfxId.CrowdOoo, SfxId.ChaChing]);
     expect(reactionFor(GameEvent.ShotResolved, { kind: 'rim_out', made: false }).sfx).toEqual([]);
+    expect(
+      reactionFor(GameEvent.ShotResolved, { kind: 'rim_out', made: false, moneyBall: true }).sfx,
+    ).toEqual([]);
     expect(reactionFor(GameEvent.ShotResolved, { kind: 'block', blocked: true }).sfx).toEqual([]);
+  });
+
+  it('plays ching on every Money Ball appear; cha-ching only on Money Ball make', () => {
+    expect(reactionFor(GameEvent.MoneyBall).sfx).toEqual([SfxId.Ching]);
+    expect(reactionFor(GameEvent.ShotResolved, { kind: 'swish', made: true, moneyBall: true }).sfx).toEqual(
+      [SfxId.ChaChing],
+    );
   });
 
   it('keeps possession start / shot start silent (no charge sound)', () => {

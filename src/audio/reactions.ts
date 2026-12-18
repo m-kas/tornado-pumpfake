@@ -87,7 +87,7 @@ export function reactionFor(
       return { sfx: [SfxId.GameOver] };
 
     case GameEvent.MoneyBall:
-      return { sfx: [] }; // ka-ching on make, not on flag
+      return { sfx: [SfxId.Ching] };
 
     case GameEvent.RecordBroken:
       return { sfx: [SfxId.RecordFanfare] };
@@ -119,9 +119,10 @@ export function reactionFor(
         if (shot.buzzerBeater) {
           sfx.push(SfxId.Buzzer, SfxId.CrowdOoo);
         }
-        if (shot.moneyBall) sfx.push(SfxId.MoneyBall);
+        if (shot.moneyBall) sfx.push(SfxId.ChaChing);
         return { sfx, vibrateMs: 15 };
       }
+      // Money Ball miss has no special cue (rim/net/floor from contact frames).
       return { sfx: [] };
     }
 
