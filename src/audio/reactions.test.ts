@@ -25,7 +25,15 @@ describe('reactionFor', () => {
     expect(reactionFor(GameEvent.Turnover).sfx).toEqual([SfxId.Whistle]);
     expect(reactionFor(GameEvent.LevelUp).sfx).toEqual([SfxId.LevelFanfare]);
     expect(reactionFor(GameEvent.GameOver).sfx).toEqual([SfxId.GameOver]);
-    expect(reactionFor(GameEvent.LifeLost)).toEqual({ sfx: [SfxId.LifeLost], delayMs: 300 });
+    expect(reactionFor(GameEvent.LifeLost, { cause: 'miss' })).toEqual({
+      sfx: [SfxId.LifeLost],
+      vibrateMs: 30,
+      delayMs: 300,
+    });
+    expect(reactionFor(GameEvent.LifeLost, { cause: 'block' })).toEqual({
+      sfx: [SfxId.LifeLost],
+      delayMs: 300,
+    });
     expect(reactionFor(GameEvent.LifeRestored).sfx).toEqual([SfxId.LifeGain]);
     expect(reactionFor(GameEvent.RecordBroken).sfx).toEqual([SfxId.RecordFanfare]);
   });
@@ -76,14 +84,19 @@ describe('applyReaction', () => {
     expect(vibrate).toHaveBeenCalledWith(30);
   });
 
-  it('delays life-loss SFX ~300 ms and does not double-vibrate on block', () => {
+  it('delays life-loss SFX ~300 ms and vibrates except on block', () => {
     const play = vi.fn();
     const vibrate = vi.fn();
-    applyReaction(GameEvent.LifeLost, {}, { play, vibrate });
+    applyReaction(GameEvent.LifeLost, { cause: 'miss' }, { play, vibrate });
     expect(play).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(299);
-    expect(play).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
+    vi.advanceTimersByTime(300);
+    expect(play).toHaveBeenCalledWith(SfxId.LifeLost);
+    expect(vibrate).toHaveBeenCalledWith(30);
+
+    play.mockClear();
+    vibrate.mockClear();
+    applyReaction(GameEvent.LifeLost, { cause: 'block' }, { play, vibrate });
+    vi.advanceTimersByTime(300);
     expect(play).toHaveBeenCalledWith(SfxId.LifeLost);
     expect(vibrate).not.toHaveBeenCalled();
   });

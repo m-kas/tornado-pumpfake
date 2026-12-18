@@ -122,7 +122,7 @@ export type RunEvent =
       defenderLabel: string;
     }
   | { type: 'life_restored'; lives: number }
-  | { type: 'life_lost'; lives: number }
+  | { type: 'life_lost'; lives: number; cause: 'block' | 'miss' | 'turnover' | 'clock' }
   | { type: 'record_broken'; score: number }
   | { type: 'money_ball' }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
@@ -334,11 +334,11 @@ export function createRun(opts: CreateRunOptions): Run {
     push({ type: 'possession_start', side: playerSide, level, moneyBall, defenderId: rivalId() });
   };
 
-  const applyLifeLoss = () => {
+  const applyLifeLoss = (cause: 'block' | 'miss' | 'turnover' | 'clock') => {
     if (level === 1 && mode.hasTutorLevel) return;
     const before = lives;
     lives = Math.max(0, lives - 1);
-    if (lives < before) push({ type: 'life_lost', lives });
+    if (lives < before) push({ type: 'life_lost', lives, cause });
   };
 
   /** After a level-up make, show the result during restart, then the banner. */
@@ -482,7 +482,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: 'BLOCKED!\nrzut bez OPEN' });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
-      applyLifeLoss();
+      applyLifeLoss('block');
       armRestart(now, 'block');
       return;
     }
@@ -558,7 +558,7 @@ export function createRun(opts: CreateRunOptions): Run {
       defenderId: rivalId(),
     });
     push({ type: 'result', text: KIND_LABEL[result.kind] });
-    applyLifeLoss();
+    applyLifeLoss('miss');
     armRestart(now, 'miss');
   };
 
@@ -574,7 +574,7 @@ export function createRun(opts: CreateRunOptions): Run {
       push({ type: 'result', text: 'FAUL W ATAKU\nobrońca stał przed tobą' });
       streak = 0;
       recordTurnover(stats);
-      applyLifeLoss();
+      applyLifeLoss('turnover');
       armRestart(now, 'turnover');
       return;
     }
@@ -636,7 +636,7 @@ export function createRun(opts: CreateRunOptions): Run {
       defenderId: rivalId(),
     });
     push({ type: 'result', text: pending.contested ? 'KONTEST' : 'PUDŁO' });
-    applyLifeLoss();
+    applyLifeLoss('miss');
     armRestart(now, 'miss');
   };
 
@@ -905,7 +905,7 @@ export function createRun(opts: CreateRunOptions): Run {
             push({ type: 'result', text: 'CZAS!' });
             streak = 0;
             recordClockExpiry(stats);
-            applyLifeLoss();
+            applyLifeLoss('clock');
             armRestart(now, 'clock');
           }
         }

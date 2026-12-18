@@ -44,7 +44,10 @@ export function installAudioBus(game: Phaser.Game): void {
   const bindCanvasResume = (): boolean => {
     const canvas = game.canvas;
     if (!canvas) return false;
+    // pointerdown + pointerup/touchend: iPhone often unlocks AudioContext on finger release.
     canvas.addEventListener('pointerdown', onPointerGesture, { passive: true });
+    canvas.addEventListener('pointerup', onPointerGesture, { passive: true });
+    canvas.addEventListener('touchend', onPointerGesture, { passive: true });
     return true;
   };
 

@@ -911,6 +911,8 @@ export class GameScene extends Phaser.Scene {
 
   private showResult(message: string): void {
     this.tipText?.setVisible(false);
+    // Result score plate replaces the release-quality flash (e.g. IDEALNIE).
+    this.hideCourtLabel(this.qualityText);
     const pudlo = /PUD/i.test(message);
     const size = plateSize(message);
     const cy = pickLabelCenterY(size, this.courtObstacles());

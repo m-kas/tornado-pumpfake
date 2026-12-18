@@ -24,6 +24,10 @@ export type ShotReleasedPayload = {
   quality?: string;
 };
 
+export type LifeLostPayload = {
+  cause?: string;
+};
+
 export type Reaction = {
   /** One or more cues; empty = explicit silence for this event. */
   sfx: SfxIdName[];
@@ -35,7 +39,12 @@ export type Reaction = {
 /** Which cue(s) (and optional vibrate) a game event should trigger. */
 export function reactionFor(
   event: GameEventName,
-  payload?: ShotResolvedPayload | PossessionEndPayload | ShotReleasedPayload | Record<string, unknown>,
+  payload?:
+    | ShotResolvedPayload
+    | PossessionEndPayload
+    | ShotReleasedPayload
+    | LifeLostPayload
+    | Record<string, unknown>,
 ): Reaction {
   switch (event) {
     case GameEvent.PossessionStart:
@@ -86,9 +95,12 @@ export function reactionFor(
     case GameEvent.LifeRestored:
       return { sfx: [SfxId.LifeGain] };
 
-    case GameEvent.LifeLost:
-      // Thud after the cause (block slap / whistle / buzzer). Block vibrates once via Blocked.
-      return { sfx: [SfxId.LifeLost], delayMs: 300 };
+    case GameEvent.LifeLost: {
+      // Thud (+ vibe) after the cause. Block already vibrates once via Blocked — skip vibe there.
+      const cause = (payload as LifeLostPayload | undefined)?.cause;
+      if (cause === 'block') return { sfx: [SfxId.LifeLost], delayMs: 300 };
+      return { sfx: [SfxId.LifeLost], vibrateMs: 30, delayMs: 300 };
+    }
 
     case GameEvent.PossessionEnd: {
       const reason = (payload as PossessionEndPayload | undefined)?.reason;
