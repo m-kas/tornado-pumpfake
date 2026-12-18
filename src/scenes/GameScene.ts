@@ -11,10 +11,14 @@ import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
 import { isOpen, type Side } from '../logic/defender';
 import {
+  hudObstacleRect,
+  LABEL_CLEARANCE_PX,
+  LABEL_MIN_TOP,
   openCenterY,
   pickLabelCenterY,
   plateSize,
   rectsOverlap,
+  rectsTooClose,
   resultHoldMs,
   type Rect,
 } from '../logic/labelLayout';
@@ -782,7 +786,6 @@ export class GameScene extends Phaser.Scene {
   private syncOpenMarker(snap: RunSnapshot): void {
     if (!this.openMarker) return;
     // Meter replaces OPEN while charging (Etap 6c §1).
-    const wasVisible = this.openMarker.isVisible();
     const show =
       snap.defender.active &&
       (snap.phase === 'idle' || snap.phase === 'busy') &&
@@ -791,8 +794,8 @@ export class GameScene extends Phaser.Scene {
     const px = this.actors?.player.x ?? this.sideX(snap.playerSide);
     const py = this.actors?.player.y ?? COURT.playerFeetY;
     this.openMarker.root.setPosition(px, openCenterY(py));
-    // OPEN just appeared — clear a lingering result that covers it (Etap 6e §2).
-    if (show && !wasVisible) this.reflowOrHideResultLabel();
+    // Lingering result within <2 px of OPEN → hide immediately.
+    if (show) this.hideResultIfTooCloseToOpen();
   }
 
   private onBallAtRim(kind: 'swish' | 'rim_in' | 'rim_out' | 'airball' | 'bounce_out'): void {
@@ -853,11 +856,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Attacker / defender / ball / OPEN / meter AABBs for court-label band
-   * picking (Etap 6d §6 / 6e §2).
+   * HUD / attacker / defender / ball / OPEN / meter AABBs for court-label
+   * band picking (Etap 6d §6 / 6e clearance: ≥2 px).
    */
   private courtObstacles(): Rect[] {
-    const out: Rect[] = [];
+    const out: Rect[] = [hudObstacleRect(GAME_WIDTH, HUD_BAND_H)];
     if (!this.actors) return out;
     const p = this.actors.player;
     out.push({
@@ -891,25 +894,29 @@ export class GameScene extends Phaser.Scene {
     return out;
   }
 
-  /** OPEN / meter rects only — used when a lingering result must yield. */
-  private openMeterObstacles(): Rect[] {
-    const out: Rect[] = [];
-    if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
-    if (this.meter?.isVisible()) out.push(this.meter.getBounds());
-    return out;
+  /** Hide a lingering result the moment it sits within <2 px of OPEN. */
+  private hideResultIfTooCloseToOpen(): void {
+    const plate = this.resultText;
+    if (!plate?.isVisible() || !this.openMarker?.isVisible()) return;
+    if (rectsTooClose(plate.getBounds(), this.openMarker.getBounds(), LABEL_CLEARANCE_PX)) {
+      this.hideCourtLabel(plate);
+    }
   }
 
   /**
-   * If a result plate is still up and now hits OPEN or the shot meter, move it
-   * to a free band or hide it (Etap 6e §2).
+   * If a result plate is still up and now crowds the shot meter, move it to a
+   * free band or hide it. OPEN proximity always hides (see hideResultIfTooCloseToOpen).
    */
   private reflowOrHideResultLabel(): void {
     const plate = this.resultText;
     if (!plate?.isVisible()) return;
-    const blockers = this.openMeterObstacles();
-    if (blockers.length === 0) return;
+    this.hideResultIfTooCloseToOpen();
+    if (!plate.isVisible()) return;
+
+    if (!this.meter?.isVisible()) return;
     const bounds = plate.getBounds();
-    if (!blockers.some((b) => rectsOverlap(bounds, b))) return;
+    const meter = this.meter.getBounds();
+    if (!rectsTooClose(bounds, meter, LABEL_CLEARANCE_PX)) return;
 
     const size = { w: bounds.w, h: bounds.h };
     const cy = pickLabelCenterY(size, this.courtObstacles());
@@ -919,7 +926,7 @@ export class GameScene extends Phaser.Scene {
       w: size.w,
       h: size.h,
     };
-    if (blockers.some((b) => rectsOverlap(next, b))) {
+    if (rectsTooClose(next, meter, LABEL_CLEARANCE_PX) || next.y < LABEL_MIN_TOP) {
       this.hideCourtLabel(plate);
       return;
     }

@@ -22,11 +22,34 @@ export const METER_H = 6;
 /** Max ink width for result line 1 before extras move to line 2 (Etap 6e §4). */
 export const RESULT_LINE1_MAX_PX = 168;
 
+/** Minimum gap between court labels and players / ball / OPEN / meter / HUD. */
+export const LABEL_CLEARANCE_PX = 2;
+
+/**
+ * Top edge of a court label must stay at or below this Y so it clears the
+ * 20 px HUD band with ≥2 px gap.
+ */
+export const LABEL_MIN_TOP = 22;
+
 /** Cell width of the 5×11 bitmap font at 1:1. */
 const CELL = GLYPH_W + 1;
 
 export function rectsOverlap(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Grow a rect outward by `pad` on every side. */
+export function inflateRect(r: Rect, pad: number): Rect {
+  return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+}
+
+/**
+ * True if rects overlap or their edges sit closer than `gap` px
+ * (axis-aligned clearance via inflation).
+ */
+export function rectsTooClose(a: Rect, b: Rect, gap = LABEL_CLEARANCE_PX): boolean {
+  if (gap <= 0) return rectsOverlap(a, b);
+  return rectsOverlap(a, inflateRect(b, gap));
 }
 
 /**
@@ -123,17 +146,26 @@ export function openClearsFakeBalls(playerY: number, gap = 2): boolean {
 export const RESULT_LAYUP_Y = 140;
 
 /**
- * Court-label centre Y candidates (Etap 6d §6): mid court, low wing, above rim.
- * Pick the first band whose plate does not hit attacker / defender / ball.
+ * Court-label centre Y candidates (Etap 6d §6 / clearance follow-up):
+ * mid court, low wing, above rim (top band keeps plate top ≥ LABEL_MIN_TOP).
  */
-export const LABEL_BANDS_Y = [96, 140, 34] as const;
+export const LABEL_BANDS_Y = [96, 140, 36] as const;
 
-/** First band whose centred plate misses every obstacle; falls back to mid. */
+/** HUD strip used as a label obstacle (matches Hud.HUD_BAND_H). */
+export function hudObstacleRect(width = GAME_WIDTH, height = 20): Rect {
+  return { x: 0, y: 0, w: width, h: height };
+}
+
+/**
+ * First band whose centred plate clears every obstacle by ≥ `gap` px and
+ * stays at y ≥ LABEL_MIN_TOP; falls back to mid.
+ */
 export function pickLabelCenterY(
   plate: { w: number; h: number },
   obstacles: readonly Rect[],
   centerX = GAME_WIDTH / 2,
   bands: readonly number[] = LABEL_BANDS_Y,
+  gap = LABEL_CLEARANCE_PX,
 ): number {
   for (const cy of bands) {
     const rect: Rect = {
@@ -142,7 +174,9 @@ export function pickLabelCenterY(
       w: plate.w,
       h: plate.h,
     };
-    if (!obstacles.some((o) => rectsOverlap(rect, o))) return cy;
+    if (rect.y < LABEL_MIN_TOP) continue;
+    if (obstacles.some((o) => rectsTooClose(rect, o, gap))) continue;
+    return cy;
   }
   return bands[0] ?? 96;
 }

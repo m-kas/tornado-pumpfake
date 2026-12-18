@@ -8,7 +8,10 @@ import {
   ballRect,
   formatScoreResult,
   highestBallTop,
+  hudObstacleRect,
   LABEL_BANDS_Y,
+  LABEL_CLEARANCE_PX,
+  LABEL_MIN_TOP,
   meterCenterY,
   meterRect,
   openCenterY,
@@ -16,6 +19,7 @@ import {
   pickLabelCenterY,
   plateSize,
   rectsOverlap,
+  rectsTooClose,
   RESULT_LINE1_MAX_PX,
   resultHoldMs,
   type Rect,
@@ -69,7 +73,9 @@ describe('labelLayout', () => {
   });
 
   it('picks the first court-label band that clears actors and the ball', () => {
-    expect(LABEL_BANDS_Y).toEqual([96, 140, 34]);
+    expect(LABEL_BANDS_Y).toEqual([96, 140, 36]);
+    expect(LABEL_MIN_TOP).toBe(22);
+    expect(LABEL_CLEARANCE_PX).toBe(2);
     const plate = plateSize('FAUL W ATAKU\nobrońca stał przed tobą');
     // Empty court → mid band.
     expect(pickLabelCenterY(plate, [])).toBe(96);
@@ -81,7 +87,9 @@ describe('labelLayout', () => {
       { x: 60, y: 80, w: 60, h: 40 },
       { x: 50, y: 120, w: 80, h: 50 },
     ];
-    expect(pickLabelCenterY(plate, midAndLow)).toBe(34);
+    expect(pickLabelCenterY(plate, midAndLow)).toBe(36);
+    // Top band keeps the plate under the HUD with ≥2 px gap.
+    expect(36 - plate.h / 2).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
 
     // All bands blocked → fall back to the first (mid).
     const allBlocked: Rect[] = [
@@ -91,7 +99,25 @@ describe('labelLayout', () => {
     expect(pickLabelCenterY(plate, allBlocked)).toBe(96);
   });
 
-  it('keeps PRZEJRZAŁ CIĘ! off OPEN when both are visible', () => {
+  it('keeps ≥2 px clearance from HUD and rejects bands that clip it', () => {
+    const plate = plateSize('CZAS!');
+    const hud = hudObstacleRect();
+    // A centre that would put the plate top at y 20 (inside HUD+gap).
+    const tooHigh = pickLabelCenterY(plate, [hud], GAME_WIDTH / 2, [20 + plate.h / 2, 96]);
+    expect(tooHigh).toBe(96);
+
+    const cy = pickLabelCenterY(plate, [hud]);
+    const placed: Rect = {
+      x: GAME_WIDTH / 2 - plate.w / 2,
+      y: cy - plate.h / 2,
+      w: plate.w,
+      h: plate.h,
+    };
+    expect(placed.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    expect(rectsTooClose(placed, hud, LABEL_CLEARANCE_PX)).toBe(false);
+  });
+
+  it('keeps PRZEJRZAŁ CIĘ! ≥2 px off OPEN when both are visible', () => {
     const plate = plateSize('PRZEJRZAŁ CIĘ!');
     const open = plateSize('OPEN');
     const openY = openCenterY(feetY);
@@ -108,7 +134,7 @@ describe('labelLayout', () => {
       w: plate.w,
       h: plate.h,
     };
-    expect(rectsOverlap(atLow, openRect)).toBe(true);
+    expect(rectsTooClose(atLow, openRect, LABEL_CLEARANCE_PX)).toBe(true);
 
     const cy = pickLabelCenterY(plate, [openRect]);
     expect(cy).not.toBe(140);
@@ -118,7 +144,18 @@ describe('labelLayout', () => {
       w: plate.w,
       h: plate.h,
     };
-    expect(rectsOverlap(placed, openRect)).toBe(false);
+    expect(rectsTooClose(placed, openRect, LABEL_CLEARANCE_PX)).toBe(false);
+  });
+
+  it('flags labels within <2 px of OPEN as too close', () => {
+    const open: Rect = { x: 40, y: 130, w: 28, h: 14 };
+    // 1 px gap below OPEN — must hide.
+    const near: Rect = { x: 30, y: open.y + open.h + 1, w: 88, h: 14 };
+    expect(rectsTooClose(near, open, LABEL_CLEARANCE_PX)).toBe(true);
+    // Exactly 2 px gap — allowed.
+    const clear: Rect = { x: 30, y: open.y + open.h + 2, w: 88, h: 14 };
+    expect(rectsTooClose(clear, open, LABEL_CLEARANCE_PX)).toBe(false);
+    expect(rectsOverlap(near, open)).toBe(false);
   });
 
   it('formats score results as at most two lines with a 168 px line-1 cap', () => {
