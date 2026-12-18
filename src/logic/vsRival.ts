@@ -48,7 +48,7 @@ export function selectRecordLine(record: {
   gamesPlayed: number;
 }): string {
   if (record.gamesPlayed <= 0) return 'JESZCZE NIE GRAŁ';
-  return `REKORD ${record.highScore} PKT · POZ ${record.bestLevel} · MECZE ${record.gamesPlayed}`;
+  return `REKORD ${record.highScore} · POZ ${record.bestLevel} · MECZE ${record.gamesPlayed}`;
 }
 
 /** Optional rivalry caption under the first defender. */

@@ -30,26 +30,29 @@ import {
   SELECT_BTN_H,
   SELECT_BTN_W,
   SELECT_BTN_Y,
+  SELECT_CONFIRM_FLASH_MS,
+  SELECT_CONFIRM_HOLD_MS,
   SELECT_FOOTER_TOP,
   SELECT_GRID_BOTTOM,
   SELECT_HEADER_H,
   SELECT_META_Y,
   SELECT_NATIVE_SIZE,
   SELECT_PLAQUE_SIZE,
-  SELECT_PLAQUE_Y,
+  SELECT_PLAQUE_TOP,
   SELECT_STAGE_BOTTOM,
   SELECT_STAGE_TOP,
   SELECT_TILE_H,
   SELECT_TILE_NUMBER_SIZE,
   SELECT_TILE_W,
   SELECT_TITLE_Y,
+  selectPlaqueCenterY,
+  selectPlaqueSize,
   tileRect,
 } from '../ui/selectLayout';
 
 const PULSE_MS = 120;
 const SLIDE_MS = 160;
 const PUMP_FAKE_MS = 600;
-const WHITE_FLASH_MS = 60;
 
 type TileView = {
   id: string;
@@ -73,6 +76,7 @@ export class SelectScene extends Phaser.Scene {
   private stageRoot?: Phaser.GameObjects.Container;
   private actor?: Phaser.GameObjects.Sprite;
   private ball?: Phaser.GameObjects.Image;
+  private plaqueBg?: Phaser.GameObjects.Rectangle;
   private plaque?: Phaser.GameObjects.BitmapText;
   private meta?: Phaser.GameObjects.BitmapText;
   private slideTween?: Phaser.Tweens.Tween;
@@ -170,9 +174,10 @@ export class SelectScene extends Phaser.Scene {
 
   private buildStage(): void {
     const floorY = SELECT_ACTOR_FEET_Y;
+    const courtH = SELECT_STAGE_BOTTOM - SELECT_STAGE_TOP;
     const g = this.add.graphics().setDepth(1);
     g.fillStyle(hexToNumber(TEAM.paleta.parkiet.baza), 1);
-    g.fillRect(0, SELECT_STAGE_TOP + 40, GAME_WIDTH, SELECT_STAGE_BOTTOM - (SELECT_STAGE_TOP + 40));
+    g.fillRect(0, SELECT_STAGE_TOP, GAME_WIDTH, courtH);
     g.fillStyle(hexToNumber(TEAM.paleta.parkiet.swiatlo), 0.85);
     g.fillEllipse(SELECT_ACTOR_CX, floorY - 2, 70, 18);
 
@@ -191,13 +196,18 @@ export class SelectScene extends Phaser.Scene {
       .setScale(SELECT_ACTOR_SCALE);
     this.stageRoot.add([actorShadow, this.actor, this.ball]);
 
-    this.plaque = pixelText(this, SELECT_ACTOR_CX, SELECT_PLAQUE_Y, '', {
+    // Dark plate under the court (top at y108); height matches ink so stats at y134 keep 2 px.
+    this.plaqueBg = this.add
+      .rectangle(SELECT_ACTOR_CX, selectPlaqueCenterY('#7 LEON K.'), 4, 4, hexToNumber(TEAM.kolory.ciemny))
+      .setDepth(4);
+    this.plaque = pixelText(this, SELECT_ACTOR_CX, SELECT_PLAQUE_TOP, '', {
       size: SELECT_PLAQUE_SIZE,
       origin: [0.5, 0],
       align: 'center',
       tint: tintFor(TEXT_PAIRS.hud.fg),
       depth: 5,
     });
+
     this.meta = pixelText(this, SELECT_ACTOR_CX, SELECT_META_Y, '', {
       size: SELECT_NATIVE_SIZE,
       origin: [0.5, 0],
@@ -362,7 +372,8 @@ export class SelectScene extends Phaser.Scene {
   private showPlayer(id: string, dir: number, instant: boolean): void {
     const player = playerById(id) ?? ROSTER[0]!;
     const record = getPlayerRecord(DEFAULT_MODE.id, player.id);
-    this.plaque?.setText(selectPlayerLabel(player));
+    const label = selectPlayerLabel(player);
+    this.setPlaqueText(label);
     this.meta?.setText(selectRecordLine(record));
 
     const key = attackerKey(player.id);
@@ -414,6 +425,14 @@ export class SelectScene extends Phaser.Scene {
       Math.round(this.actor.x + 6 * SELECT_ACTOR_SCALE),
       Math.round(this.actor.y - 8 * SELECT_ACTOR_SCALE),
     );
+  }
+
+  private setPlaqueText(text: string): void {
+    this.plaque?.setText(text);
+    const size = selectPlaqueSize(text);
+    this.plaqueBg?.setPosition(SELECT_ACTOR_CX, selectPlaqueCenterY(text));
+    this.plaqueBg?.setSize(size.w, size.h);
+    this.plaqueBg?.setOrigin(0.5, 0.5);
   }
 
   private startSpin(): void {
@@ -523,25 +542,29 @@ export class SelectScene extends Phaser.Scene {
 
     this.confirmTimers.push(
       this.time.delayedCall(PUMP_FAKE_MS, () => {
-        this.plaque?.setText(`${selectPlayerLabel(player)}!`);
+        const bang = `${selectPlayerLabel(player)}!`;
+        this.setPlaqueText(bang);
         playSfx(SfxId.AnkleCrowd, { volumeScale: 0.45 });
+        // Flash only the player court band — not the full screen.
+        const stageH = SELECT_STAGE_BOTTOM - SELECT_STAGE_TOP;
         this.flashRect = this.add
           .rectangle(
             GAME_WIDTH / 2,
-            GAME_HEIGHT / 2,
+            SELECT_STAGE_TOP + stageH / 2,
             GAME_WIDTH,
-            GAME_HEIGHT,
+            stageH,
             hexToNumber(TEAM.paleta.bialy.swiatlo),
             0.85,
           )
           .setDepth(50);
         this.confirmTimers.push(
-          this.time.delayedCall(WHITE_FLASH_MS, () => {
+          this.time.delayedCall(SELECT_CONFIRM_FLASH_MS, () => {
             this.flashRect?.destroy();
             this.flashRect = undefined;
-            goVs();
           }),
         );
+        // Plate “#7 LEON K.!” holds 400 ms, then VS.
+        this.confirmTimers.push(this.time.delayedCall(SELECT_CONFIRM_HOLD_MS, () => goVs()));
       }),
     );
   }

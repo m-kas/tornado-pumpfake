@@ -12,7 +12,7 @@ import {
   measureTextWidth,
   SPACE_ADVANCE,
 } from '../gfx/fontGlyphs';
-import { selectRecordLine } from '../logic/vsRival';
+import { selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
 import {
   gapBetween,
   grajButtonRect,
@@ -20,16 +20,25 @@ import {
   headerRect,
   losujButtonRect,
   moveTileCursor,
+  SELECT_ACTOR_FEET_Y,
   SELECT_FOOTER_TOP,
   SELECT_GRID_BOTTOM,
+  SELECT_GRID_TOP,
+  SELECT_META_Y,
   SELECT_MIN_GAP,
+  SELECT_PLAQUE_SIZE,
+  SELECT_PLAQUE_TOP,
   SELECT_STAGE_BOTTOM,
   SELECT_STAGE_H,
+  SELECT_STAGE_TOP,
+  SELECT_STATS_MAX_W,
   SELECT_TILE_COLS,
   SELECT_TILE_H,
   SELECT_TILE_W,
+  selectPlaqueSize,
   stageRect,
   stageTextFits,
+  statsLineFits,
   tileRect,
 } from './selectLayout';
 
@@ -110,26 +119,39 @@ describe('proportional pixel font', () => {
   });
 });
 
-
 describe('select arcade layout', () => {
-  it('fits 180×320 with ≥2 px gaps and tiles ≥32×22', () => {
+  it('fits 180×320 with court y20–104, tiles y150 h=26, ≥2 px gaps', () => {
     expect(GAME_WIDTH).toBe(180);
     expect(GAME_HEIGHT).toBe(320);
-    expect(SELECT_STAGE_H).toBe(110);
+    expect(SELECT_STAGE_TOP).toBe(20);
+    expect(SELECT_STAGE_BOTTOM).toBe(104);
+    expect(SELECT_STAGE_H).toBe(84);
+    expect(SELECT_ACTOR_FEET_Y).toBe(96);
+    expect(SELECT_PLAQUE_TOP).toBe(108);
+    expect(SELECT_META_Y).toBe(134);
+    expect(SELECT_GRID_TOP).toBe(150);
     expect(SELECT_TILE_W).toBeGreaterThanOrEqual(32);
-    expect(SELECT_TILE_H).toBeGreaterThanOrEqual(22);
+    expect(SELECT_TILE_H).toBe(26);
     expect(SELECT_GRID_BOTTOM).toBeLessThanOrEqual(SELECT_FOOTER_TOP - SELECT_MIN_GAP);
-    expect(SELECT_STAGE_BOTTOM + SELECT_MIN_GAP).toBeLessThanOrEqual(
-      gridRect().y,
-    );
 
     const header = headerRect();
     const stage = stageRect();
     const grid = gridRect();
     const footer = { x: 0, y: SELECT_FOOTER_TOP, w: GAME_WIDTH, h: GAME_HEIGHT - SELECT_FOOTER_TOP };
     expect(gapBetween(header, stage)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
-    expect(gapBetween(stage, grid)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+    expect(SELECT_STAGE_BOTTOM + SELECT_MIN_GAP).toBeLessThanOrEqual(SELECT_PLAQUE_TOP);
+    expect(SELECT_META_Y).toBeGreaterThanOrEqual(SELECT_PLAQUE_TOP + SELECT_MIN_GAP);
+    expect(SELECT_GRID_TOP).toBeGreaterThanOrEqual(SELECT_META_Y + SELECT_MIN_GAP);
     expect(gapBetween(grid, footer)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+
+    // Name plate bottom → stats → tiles keep ≥2 px gaps for a long roster label.
+    const longest = ROSTER.map((p) => selectPlayerLabel(p)).sort(
+      (a, b) => measureTextWidth(b) - measureTextWidth(a),
+    )[0]!;
+    const plaque = selectPlaqueSize(longest, SELECT_PLAQUE_SIZE);
+    const plaqueBottom = SELECT_PLAQUE_TOP + plaque.h;
+    expect(SELECT_META_Y - plaqueBottom).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
+    expect(SELECT_GRID_TOP - (SELECT_META_Y + 12)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
 
     expect(ROSTER.length).toBeLessThanOrEqual(SELECT_TILE_COLS * 3);
     for (let i = 0; i < ROSTER.length; i += 1) {
@@ -160,13 +182,19 @@ describe('select arcade layout', () => {
     expect(moveTileCursor(n - 1, 0, 1, n)).toBe(n - 1);
   });
 
-  it('fits stage plaque strings at native width', () => {
+  it('fits double-size name plates and 172 px stats for max digits', () => {
     for (const player of ROSTER) {
-      expect(stageTextFits(`#${player.nr} ${player.nazwa}`, 12), player.nazwa).toBe(true);
+      const label = selectPlayerLabel(player);
+      expect(stageTextFits(label, SELECT_PLAQUE_SIZE), label).toBe(true);
+      const plate = selectPlaqueSize(label, SELECT_PLAQUE_SIZE);
+      expect(plate.w).toBeLessThanOrEqual(GAME_WIDTH - 2 * SELECT_MIN_GAP);
     }
-    expect(stageTextFits(selectRecordLine({ highScore: 87, bestLevel: 6, gamesPlayed: 12 }))).toBe(
+    expect(statsLineFits(selectRecordLine({ highScore: 156, bestLevel: 10, gamesPlayed: 112 }))).toBe(
       true,
     );
-    expect(stageTextFits('JESZCZE NIE GRAŁ')).toBe(true);
+    expect(statsLineFits('JESZCZE NIE GRAŁ')).toBe(true);
+    const maxDigits = selectRecordLine({ highScore: 9999, bestLevel: 99, gamesPlayed: 9999 });
+    expect(measureTextWidth(maxDigits)).toBeLessThanOrEqual(SELECT_STATS_MAX_W);
+    expect(statsLineFits(maxDigits)).toBe(true);
   });
 });

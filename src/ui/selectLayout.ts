@@ -1,6 +1,8 @@
 /**
  * Arcade player-select layout (Etap 8b) — pure geometry for tests.
  * 180×320, no scroll, ≥2 px gaps, integer positions.
+ *
+ * Court y20–104 · feet y96 · name plate from y108 · stats y134 · tiles y150.
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
@@ -12,17 +14,17 @@ export const SELECT_MIN_GAP = 2;
 export const SELECT_HEADER_H = 18;
 export const SELECT_TITLE_Y = Math.floor(SELECT_HEADER_H / 2);
 
-/** Stage band under the title (~110 px). */
-export const SELECT_STAGE_TOP = SELECT_HEADER_H + SELECT_MIN_GAP;
-export const SELECT_STAGE_H = 110;
-export const SELECT_STAGE_BOTTOM = SELECT_STAGE_TOP + SELECT_STAGE_H;
+/** Court band under the title (y20–104). */
+export const SELECT_STAGE_TOP = 20;
+export const SELECT_STAGE_BOTTOM = 104;
+export const SELECT_STAGE_H = SELECT_STAGE_BOTTOM - SELECT_STAGE_TOP;
 
 /** Tile grid: 14 players, 5×3, tiles ≥ 32×22. */
 export const SELECT_TILE_COLS = 5;
 export const SELECT_TILE_ROWS = 3;
 export const SELECT_TILE_GAP = SELECT_MIN_GAP;
 export const SELECT_TILE_W = 32;
-export const SELECT_TILE_H = 28;
+export const SELECT_TILE_H = 26;
 export const SELECT_TILE_PAD_X = Math.floor(
   (GAME_WIDTH -
     SELECT_TILE_COLS * SELECT_TILE_W -
@@ -30,7 +32,7 @@ export const SELECT_TILE_PAD_X = Math.floor(
     2,
 );
 
-export const SELECT_GRID_TOP = SELECT_STAGE_BOTTOM + SELECT_MIN_GAP * 2;
+export const SELECT_GRID_TOP = 150;
 export const SELECT_GRID_H =
   SELECT_TILE_ROWS * SELECT_TILE_H + SELECT_TILE_GAP * (SELECT_TILE_ROWS - 1);
 export const SELECT_GRID_BOTTOM = SELECT_GRID_TOP + SELECT_GRID_H;
@@ -46,10 +48,16 @@ export const SELECT_BTN_PAD = 8;
 /** Stage actor: full body ×2. */
 export const SELECT_ACTOR_SCALE = 2;
 export const SELECT_ACTOR_CX = Math.floor(GAME_WIDTH / 2);
-/** Feet on the stage floor band. */
-export const SELECT_ACTOR_FEET_Y = SELECT_STAGE_TOP + 78;
-export const SELECT_PLAQUE_Y = SELECT_STAGE_TOP + 88;
-export const SELECT_META_Y = SELECT_PLAQUE_Y + FONT_LINE_HEIGHT + 2;
+/** Feet on the court floor. */
+export const SELECT_ACTOR_FEET_Y = 96;
+
+/** Name plate top (double-size text on dark plate under court). */
+export const SELECT_PLAQUE_TOP = 108;
+/** Stats line top. */
+export const SELECT_META_Y = 134;
+
+/** Max ink width for the one-line stats row. */
+export const SELECT_STATS_MAX_W = 172;
 
 /** Native BitmapText size (matches install PIXEL). */
 export const SELECT_NATIVE_SIZE = 6;
@@ -57,7 +65,28 @@ export const SELECT_TITLE_SIZE = SELECT_NATIVE_SIZE;
 export const SELECT_PLAQUE_SIZE = SELECT_NATIVE_SIZE * 2;
 export const SELECT_TILE_NUMBER_SIZE = SELECT_NATIVE_SIZE * 2;
 
+/** Pump-fake confirm: name! plate hold before VS. */
+export const SELECT_CONFIRM_HOLD_MS = 400;
+export const SELECT_CONFIRM_FLASH_MS = 60;
+
 export type Rect = { x: number; y: number; w: number; h: number };
+
+/**
+ * Name plate under the court: double-size ink + 4 px horizontal pad.
+ * Vertical size matches the glyph line (no extra pad) so y108→y134 keeps a 2 px gap.
+ */
+export function selectPlaqueSize(text: string, size = SELECT_PLAQUE_SIZE): { w: number; h: number } {
+  const scale = size / SELECT_NATIVE_SIZE;
+  const labelW = measureTextWidth(text) * scale;
+  const labelH = FONT_LINE_HEIGHT * scale;
+  return { w: Math.max(4, Math.ceil(labelW) + 4), h: Math.max(4, Math.ceil(labelH)) };
+}
+
+/** Centre Y so the plate’s top sits at SELECT_PLAQUE_TOP. */
+export function selectPlaqueCenterY(text: string): number {
+  const { h } = selectPlaqueSize(text);
+  return SELECT_PLAQUE_TOP + Math.floor(h / 2);
+}
 
 export function tileRect(index: number): Rect {
   const col = index % SELECT_TILE_COLS;
@@ -151,4 +180,9 @@ export function grajButtonRect(): Rect {
 export function stageTextFits(text: string, size = SELECT_NATIVE_SIZE): boolean {
   const scale = size / SELECT_NATIVE_SIZE;
   return measureTextWidth(text) * scale <= GAME_WIDTH - 8;
+}
+
+/** Stats line must fit SELECT_STATS_MAX_W (172 px). */
+export function statsLineFits(text: string): boolean {
+  return measureTextWidth(text) <= SELECT_STATS_MAX_W;
 }

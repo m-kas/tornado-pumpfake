@@ -12,7 +12,7 @@ import { playerById, ROSTER, type RosterPlayer } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import { ATK, attackerKey, defenderKey } from '../gfx/actors';
 import { TEX_SHADOW } from '../gfx/install';
-import { pixelText, tintFor } from '../gfx/pixelText';
+import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { seedFromUrl } from '../logic/rng';
 import {
@@ -40,6 +40,7 @@ import {
   VS_SLIDE_MS,
   VS_SUB_Y,
   VS_TITLE,
+  vsPlateCenterX,
 } from '../ui/vsLayout';
 
 export type VsSceneData = {
@@ -58,6 +59,7 @@ export class VsScene extends Phaser.Scene {
   private reduced = false;
   private root?: Phaser.GameObjects.Container;
   private timers: Phaser.Time.TimerEvent[] = [];
+  private shakeTween?: Phaser.Tweens.Tween;
 
   constructor() {
     super('Vs');
@@ -66,6 +68,7 @@ export class VsScene extends Phaser.Scene {
   create(data?: VsSceneData): void {
     this.finished = false;
     this.timers = [];
+    this.shakeTween = undefined;
     this.reduced = prefersReducedMotion();
     this.startedAt = this.time.now;
 
@@ -107,37 +110,51 @@ export class VsScene extends Phaser.Scene {
       .setOrigin(0.5, 0.5)
       .setScale(VS_ACTOR_SCALE * 0.9, VS_ACTOR_SCALE * 0.55);
 
-    const playerLabel = pixelText(
+    const playerName = selectPlayerLabel(player);
+    const rivalName = selectPlayerLabel(rival);
+    const playerLabel = new PixelPlate(
       this,
-      VS_PLAYER_X,
+      vsPlateCenterX(VS_PLAYER_X, playerName),
       VS_LABEL_Y,
-      selectPlayerLabel(player),
-      {
-        origin: [0.5, 0],
-        align: 'center',
-        tint: tintFor(TEXT_PAIRS.hud.fg),
-      },
+      12,
+      { tint: tintFor(TEXT_PAIRS.hud.fg) },
     );
-    const rivalLabel = pixelText(this, VS_RIVAL_X, VS_LABEL_Y, selectPlayerLabel(rival), {
-      origin: [0.5, 0],
-      align: 'center',
-      tint: tintFor(TEXT_PAIRS.hud.fg),
-    });
-    const sub = pixelText(this, VS_RIVAL_X, VS_SUB_Y, VS_FIRST_LABEL, {
-      origin: [0.5, 0],
-      align: 'center',
-      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
-    });
+    playerLabel.setText(playerName);
+    playerLabel.setVisible(true);
+
+    const rivalLabel = new PixelPlate(
+      this,
+      vsPlateCenterX(VS_RIVAL_X, rivalName),
+      VS_LABEL_Y,
+      12,
+      { tint: tintFor(TEXT_PAIRS.hud.fg) },
+    );
+    rivalLabel.setText(rivalName);
+    rivalLabel.setVisible(true);
+
+    const sub = new PixelPlate(
+      this,
+      vsPlateCenterX(VS_RIVAL_X, VS_FIRST_LABEL),
+      VS_SUB_Y,
+      12,
+      { tint: tintFor(TEXT_PAIRS.hudMuted.fg) },
+    );
+    sub.setText(VS_FIRST_LABEL);
+    sub.setVisible(true);
 
     const record = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
     const rivalry = vsRivalryLine(record.vs[this.rivalId]);
-    let rivalryText: Phaser.GameObjects.BitmapText | undefined;
+    let rivalryPlate: PixelPlate | undefined;
     if (rivalry) {
-      rivalryText = pixelText(this, VS_RIVAL_X, VS_SUB_Y + 12, rivalry, {
-        origin: [0.5, 0],
-        align: 'center',
-        tint: tintFor(TEXT_PAIRS.hudMuted.fg),
-      });
+      rivalryPlate = new PixelPlate(
+        this,
+        vsPlateCenterX(VS_RIVAL_X, rivalry),
+        VS_SUB_Y + 16,
+        12,
+        { tint: tintFor(TEXT_PAIRS.hudMuted.fg) },
+      );
+      rivalryPlate.setText(rivalry);
+      rivalryPlate.setVisible(true);
     }
 
     const vsLabel = pixelText(this, VS_CENTER_X, this.reduced ? VS_CENTER_Y : -20, VS_TITLE, {
@@ -148,10 +165,10 @@ export class VsScene extends Phaser.Scene {
     });
     if (!this.reduced) {
       vsLabel.setVisible(false);
-      playerLabel.setAlpha(0);
-      rivalLabel.setAlpha(0);
-      sub.setAlpha(0);
-      rivalryText?.setAlpha(0);
+      playerLabel.root.setAlpha(0);
+      rivalLabel.root.setAlpha(0);
+      sub.root.setAlpha(0);
+      rivalryPlate?.root.setAlpha(0);
     }
 
     this.root.add([
@@ -159,22 +176,24 @@ export class VsScene extends Phaser.Scene {
       rivalShadow,
       playerSprite,
       rivalSprite,
-      playerLabel,
-      rivalLabel,
-      sub,
+      playerLabel.root,
+      rivalLabel.root,
+      sub.root,
       vsLabel,
     ]);
-    if (rivalryText) this.root.add(rivalryText);
+    if (rivalryPlate) this.root.add(rivalryPlate.root);
+
+    const labelRoots = [
+      playerLabel.root,
+      rivalLabel.root,
+      sub.root,
+      rivalryPlate?.root,
+    ];
 
     if (this.reduced) {
       this.timers.push(this.time.delayedCall(VS_SKIP_AFTER_MS, () => this.finish()));
     } else {
-      this.playIntro(playerSprite, playerShadow, rivalSprite, rivalShadow, vsLabel, [
-        playerLabel,
-        rivalLabel,
-        sub,
-        rivalryText,
-      ]);
+      this.playIntro(playerSprite, playerShadow, rivalSprite, rivalShadow, vsLabel, labelRoots);
     }
 
     this.input.on(Phaser.Input.Events.POINTER_UP, this.onTap, this);
@@ -187,7 +206,7 @@ export class VsScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.input.off(Phaser.Input.Events.POINTER_UP, this.onTap, this);
       for (const t of this.timers) t.remove(false);
-      this.cameras.main.setScroll(0, 0);
+      this.timers = [];
     });
 
     this.timers.push(this.time.delayedCall(VS_DURATION_MS, () => this.finish()));
@@ -216,7 +235,7 @@ export class VsScene extends Phaser.Scene {
     rival: Phaser.GameObjects.Sprite,
     rivalShadow: Phaser.GameObjects.Image,
     vsLabel: Phaser.GameObjects.BitmapText,
-    labels: Array<Phaser.GameObjects.BitmapText | undefined>,
+    labels: Array<Phaser.GameObjects.Container | undefined>,
   ): void {
     const snap = (obj: Phaser.GameObjects.Components.Transform) => {
       obj.x = Math.round(obj.x);
@@ -265,7 +284,7 @@ export class VsScene extends Phaser.Scene {
 
   private onVsLand(): void {
     playSfx(SfxId.Block);
-    if (this.reduced) return;
+    if (this.reduced || this.finished) return;
     const cam = this.cameras.main;
     const flash = this.add
       .rectangle(
@@ -283,7 +302,7 @@ export class VsScene extends Phaser.Scene {
       duration: VS_FLASH_MS,
       onComplete: () => flash.destroy(),
     });
-    this.tweens.add({
+    this.shakeTween = this.tweens.add({
       targets: cam,
       scrollX: VS_SHAKE_PX,
       duration: VS_SHAKE_MS / 3,
@@ -293,7 +312,7 @@ export class VsScene extends Phaser.Scene {
         cam.scrollX = Math.round(cam.scrollX);
       },
       onComplete: () => {
-        cam.setScroll(0, 0);
+        if (!this.finished) cam.setScroll(0, 0);
       },
     });
   }
@@ -306,6 +325,11 @@ export class VsScene extends Phaser.Scene {
   private finish(): void {
     if (this.finished) return;
     this.finished = true;
+    // Stop shake and zero scroll before scene.start — never touch cameras in SHUTDOWN.
+    this.shakeTween?.stop();
+    this.shakeTween = undefined;
+    this.tweens.killTweensOf(this.cameras.main);
+    this.cameras.main.setScroll(0, 0);
     this.scene.start('Game', { playerId: this.playerId, seed: this.seed });
   }
 }

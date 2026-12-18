@@ -53,7 +53,7 @@ describe('vsRival', () => {
     );
     expect(
       selectRecordLine({ highScore: 87, bestLevel: 6, gamesPlayed: 12 }),
-    ).toBe('REKORD 87 PKT · POZ 6 · MECZE 12');
+    ).toBe('REKORD 87 · POZ 6 · MECZE 12');
     expect(vsRivalryLine(null)).toBeNull();
     expect(vsRivalryLine({ points: 0, blocks: 0, turnovers: 1 })).toBeNull();
     expect(vsRivalryLine({ points: 42, blocks: 3, turnovers: 0 })).toBe(
