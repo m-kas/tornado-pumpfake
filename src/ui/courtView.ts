@@ -10,6 +10,7 @@ import {
   TEX_RIM_SHADOW,
 } from '../gfx/install';
 import { HUD_BAND_H } from './hud';
+import { createLedBoard, type LedBoard } from './ledBoard';
 
 export type Arena = {
   root: Phaser.GameObjects.Container;
@@ -17,6 +18,8 @@ export type Arena = {
   net: Phaser.GameObjects.Sprite;
   /** Front net lip above the flying ball when it drops through the rim. */
   netFront: Phaser.GameObjects.Sprite;
+  /** Sideline LED marquee (behind the backboard). */
+  led: LedBoard;
 };
 
 /**
@@ -32,6 +35,10 @@ export function drawArena(scene: Phaser.Scene): Arena {
   if (scene.anims.exists('crowd-bob')) crowd.play('crowd-bob');
 
   const kids: Phaser.GameObjects.GameObject[] = [floor, crowd];
+
+  // LED between floor/crowd and backboard so the hoop board sits in front.
+  const led = createLedBoard(scene);
+  kids.push(led.root);
 
   if (scene.textures.exists(TEX_MARK)) {
     kids.push(scene.add.image(COURT.hoopX, COURT.markY, TEX_MARK).setAlpha(0.4));
@@ -53,6 +60,7 @@ export function drawArena(scene: Phaser.Scene): Arena {
   // Depth inside the container still orders draw calls among court props.
   floor.setDepth(0);
   crowd.setDepth(1);
+  led.root.setDepth(2);
   net.setDepth(8);
 
   // Front net strand above scene-level flight ball (depth 60) when it goes through.
@@ -64,5 +72,5 @@ export function drawArena(scene: Phaser.Scene): Arena {
     // Keep in sync visually when the back net shakes — play the same key.
   }
 
-  return { root, crowd, net, netFront };
+  return { root, crowd, net, netFront, led };
 }

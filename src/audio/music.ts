@@ -2,7 +2,7 @@
  * Etap 7b — background music loop from one-shot ZzFX (same pattern as tools/muzyka-prototyp.mjs).
  */
 
-import { isMuted, isAudioUnlocked } from './engine';
+import { audioContextNeedsResume, isMuted, isAudioUnlocked } from './engine';
 import { loadMusicMuted, saveMusicMuted } from '../storage';
 
 export const MUSIC_BPM = 90;
@@ -496,6 +496,28 @@ function barDurationSec(buf: AudioBuffer): number {
 function positionInLoop(ctx: AudioContext, buf: AudioBuffer): number {
   const elapsed = Math.max(0, ctx.currentTime - sourceStartedAt);
   return (sourceOffsetSec + elapsed) % buf.duration;
+}
+
+/**
+ * Current offset (seconds) into the looping bed, or null when not playing.
+ * Used by GRAJ pulse sync (Etap 8).
+ */
+export function musicLoopPositionSec(): number | null {
+  if (!started || musicMuted || !api || !source) return null;
+  const buf = activeBuffer();
+  if (!buf) return null;
+  try {
+    const ctx = api.ZZFX.audioContext;
+    if (!ctx || audioContextNeedsResume(ctx.state)) return null;
+    return positionInLoop(ctx, buf);
+  } catch {
+    return null;
+  }
+}
+
+/** True when a looping music source is active. */
+export function isMusicSourcePlaying(): boolean {
+  return started && !!source && !musicMuted;
 }
 
 function clearPendingSwitch(): void {

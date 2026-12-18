@@ -11,6 +11,17 @@ import { resumeAudioIfNeeded } from './engine';
 import { onMusicDocumentHidden, onMusicDocumentVisible } from './music';
 
 let installed = false;
+/** When false, GameEvent / contact SFX+vibrate are skipped (title demo). Music stays. */
+let sfxEffectsEnabled = true;
+
+/** Gate effect SFX/vibrate without touching user mute or music. */
+export function setSfxEffectsEnabled(enabled: boolean): void {
+  sfxEffectsEnabled = enabled;
+}
+
+export function areSfxEffectsEnabled(): boolean {
+  return sfxEffectsEnabled;
+}
 
 /** Attach GameEvent + contact listeners and canvas / visibility audio resume. */
 export function installAudioBus(game: Phaser.Game): void {
@@ -20,11 +31,13 @@ export function installAudioBus(game: Phaser.Game): void {
 
   for (const name of GAME_EVENT_NAMES) {
     game.events.on(name, (payload: Record<string, unknown>) => {
+      if (!sfxEffectsEnabled) return;
       applyReaction(name as GameEventName, payload);
     });
   }
 
   game.events.on(AUDIO_CONTACT_EVENT, (payload: AudioContactPayload) => {
+    if (!sfxEffectsEnabled) return;
     playContact(payload);
   });
 

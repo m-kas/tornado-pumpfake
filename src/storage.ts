@@ -160,12 +160,32 @@ export function updatePlayerRecord(
 
 /** Highest stored score in this mode, including players no longer on the roster. */
 export function getDeviceHighScore(modeId: GameModeId | string): number {
+  return summarizeDeviceMode(modeId).highScore;
+}
+
+export type DeviceModeSummary = {
+  highScore: number;
+  holderId: string | null;
+  bestLevel: number;
+  gamesPlayed: number;
+};
+
+/** Aggregate device records for LED / menu copy. */
+export function summarizeDeviceMode(modeId: GameModeId | string): DeviceModeSummary {
   const players = loadRecords()[modeId] ?? {};
-  let best = 0;
-  for (const rec of Object.values(players)) {
-    best = Math.max(best, rec.highScore);
+  let highScore = 0;
+  let holderId: string | null = null;
+  let bestLevel = 0;
+  let gamesPlayed = 0;
+  for (const [id, rec] of Object.entries(players)) {
+    gamesPlayed += rec.gamesPlayed;
+    if (rec.bestLevel > bestLevel) bestLevel = rec.bestLevel;
+    if (rec.highScore > highScore) {
+      highScore = rec.highScore;
+      holderId = id;
+    }
   }
-  return best;
+  return { highScore, holderId, bestLevel, gamesPlayed };
 }
 
 /** Remembered id, or the first roster id when the saved player was removed. */
