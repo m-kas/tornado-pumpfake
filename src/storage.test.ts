@@ -14,8 +14,10 @@ import {
   saveSelectedPlayerId,
   saveSoundMuted,
   saveTutorialSeen,
+  migrateSpeakerMuteToMusic,
   MUSIC_KEY,
   SOUND_KEY,
+  SOUND_SPLIT_MIGRATION_KEY,
   TUTORIAL_KEY,
   updatePlayerRecord,
   wouldBeatHighScore,
@@ -124,6 +126,16 @@ describe('storage records', () => {
     saveMusicMuted(false);
     expect(mem.get(MUSIC_KEY)).toBe('1');
     expect(loadMusicMuted()).toBe(false);
+  });
+
+  it('migrates a muted speaker to muted music once', () => {
+    mem.set(SOUND_KEY, '0');
+    migrateSpeakerMuteToMusic();
+    expect(mem.get(MUSIC_KEY)).toBe('0');
+    expect(mem.get(SOUND_SPLIT_MIGRATION_KEY)).toBe('1');
+    mem.set(MUSIC_KEY, '1');
+    migrateSpeakerMuteToMusic();
+    expect(mem.get(MUSIC_KEY)).toBe('1');
   });
 
   it('stores tutorial seen under tpf.v1.samouczek', () => {

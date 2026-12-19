@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { missingGlyphs, measureTextWidth } from '../gfx/fontGlyphs';
 import {
+  formatPauseDefender,
   formatPauseStatus,
   pauseAllCopy,
+  PAUSE_NO_DEFENDER,
   pauseButtonsLabelFit,
   pauseEndGapOk,
   pauseEndScreenMarginsOk,
@@ -23,6 +25,8 @@ describe('pause layout', () => {
   it('formats status under PAUZA', () => {
     expect(formatPauseStatus(3, 42)).toBe('POZIOM 3 · 42 PKT');
     expect(pauseStatusFits(3, 42)).toBe(true);
+    expect(formatPauseDefender(3, '#28 JAKUB B.')).toBe('OBROŃCA: #28 JAKUB B.');
+    expect(formatPauseDefender(1, '#28 JAKUB B.')).toBe(PAUSE_NO_DEFENDER);
   });
 
   it('uses the short double-tap confirm copy', () => {

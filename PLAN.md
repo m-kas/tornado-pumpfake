@@ -131,7 +131,7 @@ const ROSTER = [
 - Gracz gra w koszulce drużyny, obrońca w drugim komplecie, np. jasnym jak na treningu. Obaj mają swoje numery na koszulkach.
 - Gdy na liście jest mniej niż 2 zawodników, broni ogólny „RYWAL”.
 
-**Gdzie widać zawodników:** w HUD (numery gracza i obrońcy), na ekranie końca gry (rekord zawodnika i rekord urządzenia) oraz w udostępnianym wyniku: „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: \[adres\]”.
+**Gdzie widać zawodników:** na karcie VS przy każdym nowym obrońcy, na planszy pauzy (obecny obrońca), na ekranie końca gry (rekord zawodnika i rekord urządzenia) oraz w udostępnianym wyniku: „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: \[adres\]”.
 
 **Rywalizacja w drużynie.** Gra liczy, ile punktów zdobyłeś przeciw każdemu koledze oraz kto cię najczęściej blokował i odbierał piłkę. Karta wyniku pokazuje jedną taką ciekawostkę, np. „Najczęściej blokował cię #12 MAREK” albo „Najwięcej punktów na #7 KUBA”. To gotowy temat do rozmowy w szatni. Na karcie zawodnika w wyborze widać też liczbę rozegranych gier.
 
@@ -957,6 +957,53 @@ Gotowe, gdy:
 - [ ] Po wyborze zawodnika gra startuje od razu na poziomie 1, bez ekranu VS.
 - [ ] Każdy awans od poziomu 2 pokazuje kartę VS z obrońcą, który naprawdę wychodzi na boisko, z podpisem PIERWSZY albo NOWY OBROŃCA.
 - [ ] Karta pokazuje nowość poziomu i zamyka się tapnięciem jak dawny baner. Przy ograniczonym ruchu stoi bez animacji, aż gracz dotknie ekranu.
+
+### Etap 8e · Górny pasek: czytelny i efektowny (ok. 45 min)
+
+Cel: górny pasek wygląda jak tablica wyników. Liczby od razu rzucają się w oczy, serca stoją na środku i reagują na utratę i odzyskanie życia, a ikony dźwięku są czytelne i każda steruje jedną rzeczą. Powód: wszystkie napisy miały tę samą grubość i kolor, serca były małe i przyklejone do POZ, a ikona głośnika z okręgów wyglądała jak tarcza.
+
+```text
+ETAP 8e: górny pasek w grze i w menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej. Współrzędne w pikselach gry.
+1. Pogrubiona czcionka: druga wersja czcionki generowana z tych samych glifów (każdy piksel glifu plus piksel na prawo, więc glif jest szerszy o 1 px), np. pixelText(..., { bold: true }). Używają jej liczby w HUD i w pasku menu.
+2. Hierarchia: etykiety PKT, SERIA, POZ i REKORD w kolorze przygaszonym (TEXT_PAIRS.hudMuted), wartości białe i pogrubione, 2 px za etykietą. Zegar akcji pogrubiony, przez ostatnie 3 s czerwony jak dziś.
+3. Układ HUD (pas y 0–19):
+   - wiersz 1 (glify y 3–9): PKT i punkty od x 2, serca na środku (x 90), ikona pauzy (ok. x 141), zegar dosunięty do x 178;
+   - wiersz 2 (glify y 12–18): SERIA i liczba od x 2; gdy działa mnożnik, 2 px za liczbą złote „x2” albo „x3” zwykłej grubości (TEAM.gra.strefaZolta); plakietka MONEY BALL na środku jak dziś; POZ i poziom dosunięte do x 178;
+   - pod paskiem linia 1 px w czerwieni drużyny (y 20, cała szerokość);
+   - numery „#7 · #28” znikają z HUD. Na planszy pauzy pod linią stanu dochodzi „OBROŃCA: #28 JAKUB B.”, a na poziomie 1 „BEZ OBROŃCY”;
+   - pole dotyku pauzy zostaje co najmniej 24 × 20 px.
+4. Serca:
+   - rysunek 7 × 6 px: piksel błysku (biały, lewa góra), ciemniejsza czerwień (TEAM.paleta.czerwony.cien) na dole po prawej, cień 1 px w kolorze obrysu przesunięty o 1 px w prawo i w dół;
+   - krok 9 px, więc 4 serca zajmują 34 px wyśrodkowane na x 90, na y 1–6;
+   - stoją w ciemnej kapsule (TEAM.kolory.glowny, ścięte rogi, 3 px marginesu z boków, y 0–8), więc nad plakietką MONEY BALL zostają 2 px odstępu;
+   - stracone serce zostaje jako ciemne gniazdo w kształcie serca (TEAM.paleta.czarny.swiatlo) zamiast obrysu.
+5. Animacje. Przy ograniczonym ruchu wszystkie są wyłączone, a zmiana jest natychmiastowa:
+   - utrata życia: serce miga jak dziś, potem pęka na dwie połówki, które w ok. 300 ms rozsuwają się o 2 px, opadają o 3 px i znikają; zostaje gniazdo;
+   - odzyskane życie (+1 ŻYCIE): serce wskakuje do gniazda ze skalą 1,3 → 1 w ok. 200 ms i białym błyskiem;
+   - przy 1 życiu ostatnie serce bije: co ok. 0,9 s dwa krótkie uderzenia (skala 1 → 1,2 → 1);
+   - punkty przy wzroście świecą na złoto przez ok. 150 ms, potem wracają do bieli; licznik nabija jak dziś.
+   Żadna animacja nie wychodzi poza pas y 0–19 ani nie przesuwa innych elementów HUD.
+6. Ikony dźwięku (menu, wybór zawodnika, koniec gry, plansza pauzy):
+   - rysowane piksel po pikselu jak serca, z arkusza pikseli zamiast kształtów Graphics: głośnik 11 × 9 z dwiema falami, nuta 8 × 10 w obecnym kształcie (laska, chorągiewka, główka);
+   - wyłączona ikona jest szara, a w miejscu fal (przy nucie w prawym dolnym rogu) stoi czerwone „x” 3 × 3 (TEAM.paleta.czerwony.swiatlo);
+   - przełączniki są niezależne: głośnik wycisza efekty i wibracje, nuta tylko muzykę. To zastępuje zasadę z etapów 7 i 7b, w których głośnik wyciszał wszystko. Klawisze M (efekty) i N (muzyka) bez zmian, stany dalej w tpf.v1.dzwiek i tpf.v1.muzyka;
+   - jednorazowa migracja: kto miał wyłączony głośnik, ma po aktualizacji wyłączoną także muzykę;
+   - na planszy pauzy pod ikonami podpisy EFEKTY i MUZYKA.
+7. Pasek menu: po lewej „REKORD” i najlepszy wynik na tym urządzeniu (pogrubiony), tylko gdy jakikolwiek wynik jest zapisany. Ikony po prawej jak dziś.
+8. Testy:
+   - układ HUD: żadne dwa elementy nie mają mniej niż 2 px odstępu przy 1–4 sercach, z MONEY BALL i bez, z najdłuższymi wartościami (PKT 9999, SERIA 99 x3, POZ 99, zegar 8.0);
+   - serca wyśrodkowane na x 90 (±1 px), a w szczycie każdej animacji wszystko zostaje w pasie y 0–19;
+   - pogrubiony glif jest o 1 px szerszy i zawiera wszystkie piksele zwykłego;
+   - głośnik nie wycisza muzyki, nuta nie wycisza efektów, a migracja wyłącza muzykę, gdy głośnik był wyłączony;
+   - przy ograniczonym ruchu serca zmieniają się bez animacji.
+```
+
+Gotowe, gdy:
+
+- [ ] Liczby w HUD są pogrubione i odcinają się od szarych etykiet, a serca stoją na środku w kapsule.
+- [ ] Utrata i odzyskanie życia są animowane, a ostatnie serce bije.
+- [ ] Ikony efektów i muzyki są czytelne, działają niezależnie i zapamiętują stan po odświeżeniu.
+- [ ] W HUD nie ma numerów zawodników, a plansza pauzy pokazuje obrońcę.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { TEAM, hexToNumber } from '../data/team';
 import { FONT_LINE_GAP } from './fontGlyphs';
-import { FONT_DARK, FONT_LIGHT, PIXEL } from './install';
+import { FONT_DARK, FONT_LIGHT, FONT_LIGHT_BOLD, PIXEL } from './install';
 
 export type PixelTextOptions = {
   /** 6 is 1:1 for the 5×11 cell width. Use 12 or 18 for a crisp integer scale. */
@@ -14,6 +14,8 @@ export type PixelTextOptions = {
   depth?: number;
   /** Extra pixels between wrapped lines. Default FONT_LINE_GAP when the text has a newline or maxWidth. */
   lineSpacing?: number;
+  /** Second stroke: each glyph pixel plus the pixel to its right (Etap 8e). */
+  bold?: boolean;
 };
 
 const ALIGN = { left: 0, center: 1, right: 2 } as const;
@@ -26,7 +28,7 @@ export function pixelText(
   text: string,
   options: PixelTextOptions = {},
 ): Phaser.GameObjects.BitmapText {
-  const font = options.font ?? FONT_LIGHT;
+  const font = options.font ?? (options.bold ? FONT_LIGHT_BOLD : FONT_LIGHT);
   const label = scene.add.bitmapText(
     x,
     y,
@@ -41,7 +43,7 @@ export function pixelText(
     options.lineSpacing !== undefined || text.includes('\n') || options.maxWidth !== undefined;
   if (needsGap) label.setLineSpacing(options.lineSpacing ?? FONT_LINE_GAP);
   if (options.maxWidth) label.setMaxWidth(options.maxWidth);
-  if (font === FONT_LIGHT) {
+  if (font === FONT_LIGHT || font === FONT_LIGHT_BOLD) {
     label.setTint(options.tint ?? hexToNumber(TEAM.kolory.jasny));
   }
   if (options.depth !== undefined) label.setDepth(options.depth);
@@ -117,4 +119,4 @@ export class PixelPlate {
   }
 }
 
-export { FONT_DARK, FONT_LIGHT, PIXEL };
+export { FONT_DARK, FONT_LIGHT, FONT_LIGHT_BOLD, PIXEL };

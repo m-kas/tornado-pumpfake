@@ -26,6 +26,21 @@ export function formatPauseStatus(level: number, score: number): string {
   return `POZIOM ${level} · ${score} PKT`;
 }
 
+export const PAUSE_NO_DEFENDER = 'BEZ OBROŃCY';
+
+/** Pause board line under the status (Etap 8e). */
+export function formatPauseDefender(
+  level: number,
+  defenderTag: string | null | undefined,
+): string {
+  if (level <= 1 || !defenderTag) return PAUSE_NO_DEFENDER;
+  return `OBROŃCA: ${defenderTag}`;
+}
+
+export function pauseDefenderY(): number {
+  return pauseStatusY() + FONT_LINE_HEIGHT + 2;
+}
+
 function buttonWidthFor(...labels: string[]): number {
   const ink = Math.max(...labels.map((l) => measureTextWidth(l)));
   return Math.min(GAME_WIDTH - 2, ink + PAUSE_BTN_PAD * 2);
@@ -87,6 +102,10 @@ export function pauseAllCopy(level = 3, score = 42): string[] {
   return [
     PAUSE_TITLE,
     formatPauseStatus(level, score),
+    formatPauseDefender(level, '#28 JAKUB B.'),
+    PAUSE_NO_DEFENDER,
+    'EFEKTY',
+    'MUZYKA',
     PAUSE_RESUME,
     PAUSE_HOW,
     PAUSE_END,

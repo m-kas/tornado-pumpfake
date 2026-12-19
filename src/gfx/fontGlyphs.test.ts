@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   BELOW_BASELINE,
   FONT_CHAR_ORDER,
+  GLYPH_W,
+  boldenGlyphRows,
   glyphBodyBottom,
   glyphBodyTop,
+  glyphDrawnWidth,
   glyphRows,
 } from './fontGlyphs';
 
@@ -116,6 +119,25 @@ describe('font glyph cell layout (5×11)', () => {
     expect(FONT_CHAR_ORDER.length).toBeGreaterThan(60);
     for (const ch of FONT_CHAR_ORDER) {
       expect(glyphRows(ch), ch).toBeDefined();
+    }
+  });
+
+  it('makes a bold glyph 1 px wider and keeps every regular pixel', () => {
+    for (const ch of FONT_CHAR_ORDER) {
+      const regular = glyphRows(ch);
+      if (!regular) continue;
+      const bold = boldenGlyphRows(regular);
+      expect(bold[0]?.length, ch).toBe(GLYPH_W + 1);
+      for (let y = 0; y < regular.length; y += 1) {
+        const src = regular[y] ?? '';
+        const dst = bold[y] ?? '';
+        for (let x = 0; x < src.length; x += 1) {
+          if (src[x] !== '#') continue;
+          expect(dst[x], `${ch} @${x},${y}`).toBe('#');
+        }
+      }
+      if (ch === ' ' || glyphDrawnWidth(ch) === 0) continue;
+      expect(glyphDrawnWidth(ch, true), ch).toBe(glyphDrawnWidth(ch) + 1);
     }
   });
 });

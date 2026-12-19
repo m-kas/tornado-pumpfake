@@ -19,7 +19,7 @@ import {
 } from '../logic/ledBoardText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { pulseActive, pulsePhaseFromClock, pulsePhaseFromMusic } from '../logic/pulsePhase';
-import { loadRecords } from '../storage';
+import { loadRecords, summarizeDeviceMode } from '../storage';
 import { attachMuteButton, isAudioControlHit } from '../ui/muteButton';
 import {
   TITLE_COLOR,
@@ -122,6 +122,7 @@ export class MenuScene extends Phaser.Scene {
       .setAlpha(0)
       .setDepth(100);
 
+    this.buildMenuRecordBar();
     attachMuteButton(this);
 
     const records = loadRecords();
@@ -405,6 +406,21 @@ export class MenuScene extends Phaser.Scene {
       origin: [0.5, 0.5],
       tint: tintFor(TEXT_PAIRS.accentButton.fg),
     }).setDepth(101);
+  }
+
+  /** Top-left device record on the menu bar (Etap 8e). Hidden until a game is saved. */
+  private buildMenuRecordBar(): void {
+    const summary = summarizeDeviceMode(DEFAULT_MODE.id);
+    if (summary.gamesPlayed <= 0 || summary.highScore <= 0) return;
+    const label = pixelText(this, 2, 1, 'REKORD', {
+      tint: tintFor(TEXT_PAIRS.hudMuted.fg),
+      depth: 200,
+    });
+    pixelText(this, 2 + label.width + 2, 1, String(summary.highScore), {
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 200,
+      bold: true,
+    });
   }
 
   private buildRecordLine(): void {

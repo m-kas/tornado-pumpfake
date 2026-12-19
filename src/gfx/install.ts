@@ -21,6 +21,7 @@ import {
   FONT_LINE_HEIGHT,
   GLYPH_H,
   GLYPH_W,
+  boldenGlyphRows,
   glyphAdvance,
   glyphRows,
   glyphXOffset,
@@ -33,6 +34,13 @@ import {
   BALL_MONEY,
   HEART,
   HEART_EMPTY,
+  HEART_HALF_L,
+  HEART_HALF_R,
+  HEART_SHADOW,
+  ICON_NOTE,
+  ICON_NOTE_OFF,
+  ICON_SPEAKER,
+  ICON_SPEAKER_OFF,
   ICON_CROSS,
   ICON_DRIVE,
   ICON_FAKE,
@@ -49,6 +57,7 @@ import {
 
 export const FONT_LIGHT = 'tpf-5x9';
 export const FONT_DARK = 'tpf-5x9-dark';
+export const FONT_LIGHT_BOLD = 'tpf-5x9-bold';
 /** BitmapText size that draws the 5×11 glyphs at 1:1 width (cell is 6 px). Multiples stay crisp. */
 export const PIXEL = 6;
 
@@ -65,6 +74,13 @@ export const TEX_RIM_SHADOW = 'px-rim-shadow';
 export const TEX_SPARK = 'px-spark';
 export const TEX_HEART = 'px-heart';
 export const TEX_HEART_EMPTY = 'px-heart-empty';
+export const TEX_HEART_HALF_L = 'px-heart-half-l';
+export const TEX_HEART_HALF_R = 'px-heart-half-r';
+export const TEX_HEART_SHADOW = 'px-heart-shadow';
+export const TEX_SPEAKER = 'px-icon-speaker';
+export const TEX_SPEAKER_OFF = 'px-icon-speaker-off';
+export const TEX_NOTE = 'px-icon-note';
+export const TEX_NOTE_OFF = 'px-icon-note-off';
 
 const ICON_KEYS = {
   fake: 'px-icon-fake',
@@ -78,23 +94,29 @@ export function iconKey(action: keyof typeof ICON_KEYS): string {
 }
 
 const CELL_W = GLYPH_W + 1;
+const BOLD_GLYPH_W = GLYPH_W + 1;
+const BOLD_CELL_W = BOLD_GLYPH_W + 1;
 const CELL_H = FONT_LINE_HEIGHT;
 const FONT_COLS = 16;
 
-function installFont(scene: Phaser.Scene, key: string, color: string): void {
+function installFont(scene: Phaser.Scene, key: string, color: string, bold = false): void {
   if (scene.textures.exists(key)) return;
   const chars = FONT_CHAR_ORDER;
   const rows = Math.ceil(chars.length / FONT_COLS);
-  const image = new ImageData(FONT_COLS * CELL_W, rows * CELL_H);
+  const cellW = bold ? BOLD_CELL_W : CELL_W;
+  const glyphW = bold ? BOLD_GLYPH_W : GLYPH_W;
+  const image = new ImageData(FONT_COLS * cellW, rows * CELL_H);
   const palette = { '#': color, '.': null };
   for (let i = 0; i < chars.length; i += 1) {
     const glyph = glyphRows(chars[i] ?? '');
     if (!glyph) continue;
-    const full = glyph.map((line) => line.padEnd(GLYPH_W, '.').slice(0, GLYPH_W));
-    while (full.length < GLYPH_H) full.push('.'.repeat(GLYPH_W));
+    const base = glyph.map((line) => line.padEnd(GLYPH_W, '.').slice(0, GLYPH_W));
+    const stroked = bold ? boldenGlyphRows(base) : base;
+    const full = stroked.map((line) => line.padEnd(glyphW, '.').slice(0, glyphW));
+    while (full.length < GLYPH_H) full.push('.'.repeat(glyphW));
     const col = i % FONT_COLS;
     const row = Math.floor(i / FONT_COLS);
-    paintGrid(image, full, col * CELL_W, row * CELL_H, palette);
+    paintGrid(image, full, col * cellW, row * CELL_H, palette);
   }
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
@@ -105,7 +127,7 @@ function installFont(scene: Phaser.Scene, key: string, color: string): void {
   // Runtime returns { data, frame, texture }; Phaser's .d.ts types it as BitmapFontData alone.
   const parsed = Phaser.GameObjects.RetroFont.Parse(scene, {
     image: key,
-    width: CELL_W,
+    width: cellW,
     height: CELL_H,
     chars,
     charsPerRow: FONT_COLS,
@@ -119,8 +141,8 @@ function installFont(scene: Phaser.Scene, key: string, color: string): void {
   for (const ch of chars) {
     const entry = parsed.data.chars[ch.charCodeAt(0)];
     if (!entry) continue;
-    entry.xOffset = glyphXOffset(ch);
-    entry.xAdvance = glyphAdvance(ch);
+    entry.xOffset = glyphXOffset(ch, bold);
+    entry.xAdvance = glyphAdvance(ch, bold);
   }
   scene.cache.bitmapFont.add(key, parsed);
 }
@@ -319,8 +341,25 @@ function installProps(scene: Phaser.Scene): void {
   installSheet(scene, TEX_RIM, [RIM], ink);
   installSheet(scene, 'px-rim-handle', [RIM_HANDLE], ink);
   installSheet(scene, TEX_NET, [NET_A, NET_B], { '.': null, w: p.bialy.baza, c: p.bialy.cien });
-  installSheet(scene, TEX_HEART, [HEART], { '.': null, o: p.czarny.obrys, k: p.czerwony.baza });
-  installSheet(scene, TEX_HEART_EMPTY, [HEART_EMPTY], { '.': null, o: TEAM.kolory.przygaszony });
+  const heartInk = {
+    '.': null,
+    o: p.czarny.obrys,
+    k: p.czerwony.baza,
+    w: p.bialy.swiatlo,
+    d: p.czerwony.cien,
+    s: p.czarny.swiatlo,
+  };
+  installSheet(scene, TEX_HEART, [HEART], heartInk);
+  installSheet(scene, TEX_HEART_EMPTY, [HEART_EMPTY], heartInk);
+  installSheet(scene, TEX_HEART_HALF_L, [HEART_HALF_L], heartInk);
+  installSheet(scene, TEX_HEART_HALF_R, [HEART_HALF_R], heartInk);
+  installSheet(scene, TEX_HEART_SHADOW, [HEART_SHADOW], heartInk);
+  const soundOn = { '.': null, '#': TEAM.kolory.jasny, x: p.czerwony.swiatlo };
+  const soundOff = { '.': null, '#': TEAM.kolory.przygaszony, x: p.czerwony.swiatlo };
+  installSheet(scene, TEX_SPEAKER, [ICON_SPEAKER], soundOn);
+  installSheet(scene, TEX_SPEAKER_OFF, [ICON_SPEAKER_OFF], soundOff);
+  installSheet(scene, TEX_NOTE, [ICON_NOTE], soundOn);
+  installSheet(scene, TEX_NOTE_OFF, [ICON_NOTE_OFF], soundOff);
   installSheet(scene, ICON_KEYS.fake, [ICON_FAKE], icon);
   installSheet(scene, ICON_KEYS.crossover, [ICON_CROSS], icon);
   installSheet(scene, ICON_KEYS.drive, [ICON_DRIVE], icon);
@@ -338,6 +377,7 @@ function installProps(scene: Phaser.Scene): void {
 /** Character grids become textures once, before the first scene that draws them. */
 export function installPixelArt(scene: Phaser.Scene): void {
   installFont(scene, FONT_LIGHT, TEAM.paleta.bialy.swiatlo);
+  installFont(scene, FONT_LIGHT_BOLD, TEAM.paleta.bialy.swiatlo, true);
   installFont(scene, FONT_DARK, TEAM.kolory.ciemny);
   installCourt(scene);
   installCrowd(scene);

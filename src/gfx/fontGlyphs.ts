@@ -295,11 +295,29 @@ export function glyphBodyBottom(ch: string): number {
   return -1;
 }
 
-/** Inclusive ink column bounds in the 5-wide grid. Empty glyphs return null. */
-export function glyphInkBounds(ch: string): { minX: number; maxX: number } | null {
-  const grid = glyphRows(ch);
-  if (!grid) return null;
-  let minX = GLYPH_W;
+/**
+ * Bold stroke: every ink pixel plus the pixel immediately to its right.
+ * Result is 1 px wider than the 5-wide source (Etap 8e).
+ */
+export function boldenGlyphRows(grid: readonly string[]): string[] {
+  return grid.map((row) => {
+    const src = row.padEnd(GLYPH_W, '.').slice(0, GLYPH_W);
+    const out = Array.from({ length: GLYPH_W + 1 }, () => '.');
+    for (let x = 0; x < GLYPH_W; x += 1) {
+      if (src[x] !== '#') continue;
+      out[x] = '#';
+      out[x + 1] = '#';
+    }
+    return out.join('');
+  });
+}
+
+/** Inclusive ink column bounds. Empty glyphs return null. Bold uses the 6-wide stroke. */
+export function glyphInkBounds(ch: string, bold = false): { minX: number; maxX: number } | null {
+  const raw = glyphRows(ch);
+  if (!raw) return null;
+  const grid = bold ? boldenGlyphRows(raw) : raw;
+  let minX = bold ? GLYPH_W + 1 : GLYPH_W;
   let maxX = -1;
   for (const row of grid) {
     for (let x = 0; x < row.length; x += 1) {
@@ -314,17 +332,17 @@ export function glyphInkBounds(ch: string): { minX: number; maxX: number } | nul
 
 /**
  * Ink span width (maxX − minX + 1). Used with xOffset so leading empties
- * do not consume cursor space.
+ * do not consume cursor space. Bold glyphs are 1 px wider.
  */
-export function glyphDrawnWidth(ch: string): number {
-  const bounds = glyphInkBounds(ch);
+export function glyphDrawnWidth(ch: string, bold = false): number {
+  const bounds = glyphInkBounds(ch, bold);
   if (!bounds) return 0;
   return bounds.maxX - bounds.minX + 1;
 }
 
 /** BitmapText xOffset: shift left by the first ink column. */
-export function glyphXOffset(ch: string): number {
-  const bounds = glyphInkBounds(ch);
+export function glyphXOffset(ch: string, bold = false): number {
+  const bounds = glyphInkBounds(ch, bold);
   if (!bounds || bounds.minX === 0) return 0;
   return -bounds.minX;
 }
@@ -333,15 +351,15 @@ export function glyphXOffset(ch: string): number {
  * Cursor advance for BitmapText: ink width + 1 px gap, space = 3 px.
  * Atlas cells stay full 5×11 — xOffset skips empty leading columns.
  */
-export function glyphAdvance(ch: string): number {
+export function glyphAdvance(ch: string, bold = false): number {
   if (ch === ' ' || ch === '\u00A0') return SPACE_ADVANCE;
-  const width = glyphDrawnWidth(ch);
+  const width = glyphDrawnWidth(ch, bold);
   if (width <= 0) return SPACE_ADVANCE;
   return width + GLYPH_GAP;
 }
 
 /** Ink width of a string with gaps between glyphs, but no gap after the last letter. */
-export function measureTextWidth(text: string): number {
+export function measureTextWidth(text: string, bold = false): number {
   const chars: string[] = [];
   for (const ch of text) {
     if (ch === '\n' || ch === '\r') continue;
@@ -354,7 +372,7 @@ export function measureTextWidth(text: string): number {
       width += SPACE_ADVANCE;
       continue;
     }
-    const drawn = glyphDrawnWidth(ch);
+    const drawn = glyphDrawnWidth(ch, bold);
     if (drawn <= 0) {
       width += SPACE_ADVANCE;
       continue;

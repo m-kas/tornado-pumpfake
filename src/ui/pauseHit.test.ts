@@ -1,23 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_WIDTH } from '../config';
-import { pozX, HUD_CHAR_W } from './hudLayout';
+import { HUD_PAUSE_ICON_X } from './pauseHit';
 import { isPauseHit, PAUSE_HIT, pauseHitBox, pauseIconCenter } from './pauseHit';
+import { hudClockBox, HUD_LONGEST } from './hudLayout';
 
 describe('pause HUD hit', () => {
-  it('is at least 24×20 between POZ and the clock', () => {
+  it('is at least 24×20 around the pause icon at x ≈ 141', () => {
     const hit = pauseHitBox();
     expect(hit.w).toBeGreaterThanOrEqual(24);
     expect(hit.h).toBeGreaterThanOrEqual(20);
     expect(hit.w).toBe(PAUSE_HIT.w);
     expect(hit.h).toBe(PAUSE_HIT.h);
 
-    const afterPoz = pozX() + 6 * HUD_CHAR_W;
-    const clockLeft = GAME_WIDTH - 2 - 4 * HUD_CHAR_W;
-    expect(hit.x).toBeGreaterThanOrEqual(afterPoz);
-    expect(hit.x + hit.w).toBeLessThanOrEqual(clockLeft);
-
     const center = pauseIconCenter();
+    expect(center.x).toBe(HUD_PAUSE_ICON_X);
     expect(isPauseHit(center.x, center.y)).toBe(true);
     expect(isPauseHit(0, 0)).toBe(false);
+
+    const clock = hudClockBox(HUD_LONGEST.clock);
+    expect(hit.x + hit.w + 2).toBeLessThanOrEqual(clock.x);
   });
 });

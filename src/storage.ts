@@ -23,6 +23,8 @@ const SELECTED_KEY = `${STORAGE_PREFIX}zawodnik`;
 export const SOUND_KEY = `${STORAGE_PREFIX}dzwiek`;
 /** Music on/off — Etap 7b (`tpf.v1.muzyka`). Default on. */
 export const MUSIC_KEY = `${STORAGE_PREFIX}muzyka`;
+/** One-shot 8e migration: speaker-off also muted music. */
+export const SOUND_SPLIT_MIGRATION_KEY = `${STORAGE_PREFIX}dzwiekSplit8e`;
 /** Tutorial “Jak grać” seen — Etap 8c (`tpf.v1.samouczek`). Default unseen. */
 export const TUTORIAL_KEY = `${STORAGE_PREFIX}samouczek`;
 
@@ -226,6 +228,16 @@ export function loadMusicMuted(): boolean {
 /** Persist music mute: `1` = music on, `0` = muted. */
 export function saveMusicMuted(muted: boolean): boolean {
   return writeRaw(MUSIC_KEY, muted ? '0' : '1');
+}
+
+/**
+ * Etap 8e: if the speaker was muted before independent toggles, mute music too.
+ * Runs once; later speaker toggles leave music alone.
+ */
+export function migrateSpeakerMuteToMusic(): void {
+  if (readRaw(SOUND_SPLIT_MIGRATION_KEY) === '1') return;
+  if (loadSoundMuted()) saveMusicMuted(true);
+  writeRaw(SOUND_SPLIT_MIGRATION_KEY, '1');
 }
 
 /** Mid-run check: would this score beat the stored high score? */

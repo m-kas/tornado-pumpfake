@@ -181,9 +181,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Snapshot for pause status line. */
-  pauseStatus(): { level: number; score: number } {
+  pauseStatus(): { level: number; score: number; defenderTag: string | null } {
     const snap = this.run.snapshot();
-    return { level: snap.level, score: snap.score };
+    const tag = snap.opponent ? playerTag(snap.opponent) : null;
+    return { level: snap.level, score: snap.score, defenderTag: tag };
   }
 
   /** Open the pause overlay (HUD / P / Esc / tab hidden). */
@@ -949,7 +950,6 @@ export class GameScene extends Phaser.Scene {
       streak: snap.streak,
       clockLow: snap.clockMs <= CONFIG.clockLowMs,
       moneyBall: snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
-      matchup: matchupLabel(snap.player, snap.opponent),
     });
   }
 
@@ -1497,13 +1497,3 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-function matchupLabel(
-  player: { nr: number } | null,
-  opponent: { id: string; nr: number } | null,
-): string {
-  const you = player && player.nr > 0 ? `#${player.nr}` : '';
-  const them =
-    opponent && opponent.nr > 0 ? `#${opponent.nr}` : opponent?.id === 'rywal' ? 'RYW' : '';
-  if (you && them) return `${you} · ${them}`;
-  return you;
-}
