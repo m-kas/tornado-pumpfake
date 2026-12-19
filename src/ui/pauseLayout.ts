@@ -5,6 +5,15 @@
 import { COURT_HEIGHT, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
 
+/** Top-right sound buttons (Menu / Select / GameOver / Pause). */
+export const SOUND_BTN_W = 16;
+export const SOUND_BTN_H = 14;
+export const SOUND_BTN_MARGIN = 4;
+export const SOUND_BTN_GAP = 2;
+/** Captions stay ≥ this many px inside the screen and from each other. */
+export const PAUSE_CAPTION_GAP = 2;
+const PAUSE_CAPTION_EDGE = 2;
+
 export const PAUSE_TITLE = 'PAUZA';
 export const PAUSE_RESUME = 'GRAJ DALEJ';
 export const PAUSE_HOW = 'JAK GRAĆ';
@@ -35,6 +44,87 @@ export function formatPauseDefender(
 ): string {
   if (level <= 1 || !defenderTag) return PAUSE_NO_DEFENDER;
   return `OBROŃCA: ${defenderTag}`;
+}
+
+/** Speaker control — rightmost top button. */
+export function soundSpeakerHit(y = 8): { x: number; y: number; w: number; h: number } {
+  return {
+    x: GAME_WIDTH - SOUND_BTN_W - SOUND_BTN_MARGIN,
+    y: y - SOUND_BTN_H / 2,
+    w: SOUND_BTN_W,
+    h: SOUND_BTN_H,
+  };
+}
+
+/** Note control — left of the speaker. */
+export function soundNoteHit(y = 8): { x: number; y: number; w: number; h: number } {
+  return {
+    x: GAME_WIDTH - SOUND_BTN_W * 2 - SOUND_BTN_MARGIN - SOUND_BTN_GAP,
+    y: y - SOUND_BTN_H / 2,
+    w: SOUND_BTN_W,
+    h: SOUND_BTN_H,
+  };
+}
+
+export type PauseCaptionBox = { x: number; y: number; w: number; h: number };
+
+function clampCaptionX(center: number, w: number): number {
+  const raw = Math.round(center - w / 2);
+  return Math.max(PAUSE_CAPTION_EDGE, Math.min(raw, GAME_WIDTH - PAUSE_CAPTION_EDGE - w));
+}
+
+/**
+ * Pause captions sit under their own icons.
+ * MUZYKA and EFEKTY are each wider than a 16 px button, so they stack:
+ * MUZYKA on the row under the note, EFEKTY on the next row under the speaker.
+ */
+export function pauseSoundCaptions(
+  buttonY = 8,
+  widths: { efekty: number; muzyka: number } = {
+    efekty: measureTextWidth('EFEKTY'),
+    muzyka: measureTextWidth('MUZYKA'),
+  },
+): { muzyka: PauseCaptionBox; efekty: PauseCaptionBox } {
+  const note = soundNoteHit(buttonY);
+  const speaker = soundSpeakerHit(buttonY);
+  const row1 = buttonY + SOUND_BTN_H / 2 + PAUSE_CAPTION_GAP;
+  // BitmapText cell is FONT_LINE_HEIGHT tall; keep ≥2 px between the two rows.
+  const row2 = row1 + FONT_LINE_HEIGHT + PAUSE_CAPTION_GAP;
+  return {
+    muzyka: {
+      x: clampCaptionX(note.x + note.w / 2, widths.muzyka),
+      y: row1,
+      w: widths.muzyka,
+      h: FONT_LINE_HEIGHT,
+    },
+    efekty: {
+      x: clampCaptionX(speaker.x + speaker.w / 2, widths.efekty),
+      y: row2,
+      w: widths.efekty,
+      h: FONT_LINE_HEIGHT,
+    },
+  };
+}
+
+/** Caption boxes stay on screen, ≥2 px apart, and each nearer its own icon. */
+export function pauseSoundCaptionsOk(buttonY = 8): boolean {
+  const { muzyka, efekty } = pauseSoundCaptions(buttonY);
+  const note = soundNoteHit(buttonY);
+  const speaker = soundSpeakerHit(buttonY);
+  const onScreen = (box: PauseCaptionBox) =>
+    box.x >= PAUSE_CAPTION_EDGE && box.x + box.w <= GAME_WIDTH - PAUSE_CAPTION_EDGE;
+  const verticalGap = efekty.y - (muzyka.y + muzyka.h);
+  const muzykaMid = muzyka.x + muzyka.w / 2;
+  const efektyMid = efekty.x + efekty.w / 2;
+  const noteMid = note.x + note.w / 2;
+  const speakerMid = speaker.x + speaker.w / 2;
+  return (
+    onScreen(muzyka) &&
+    onScreen(efekty) &&
+    verticalGap >= PAUSE_CAPTION_GAP &&
+    Math.abs(muzykaMid - noteMid) < Math.abs(muzykaMid - speakerMid) &&
+    Math.abs(efektyMid - speakerMid) < Math.abs(efektyMid - noteMid)
+  );
 }
 
 export function pauseDefenderY(): number {

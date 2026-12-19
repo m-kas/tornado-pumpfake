@@ -9,6 +9,8 @@ import {
   pauseButtonsLabelFit,
   pauseEndGapOk,
   pauseEndScreenMarginsOk,
+  pauseSoundCaptions,
+  pauseSoundCaptionsOk,
   PAUSE_BTN_PAD,
   PAUSE_END,
   PAUSE_END_CONFIRM,
@@ -61,6 +63,13 @@ describe('pause layout', () => {
     const how = pauseHowButton(primary.y);
     expect(primary.w).toBeGreaterThanOrEqual(measureTextWidth('GRAJ DALEJ') + PAUSE_BTN_PAD * 2);
     expect(how.w).toBeGreaterThanOrEqual(measureTextWidth('JAK GRAĆ') + PAUSE_BTN_PAD * 2);
+  });
+
+  it('puts MUZYKA under the note and EFEKTY under the speaker with ≥2 px gap', () => {
+    const caps = pauseSoundCaptions();
+    expect(caps.muzyka.y).toBeLessThan(caps.efekty.y);
+    expect(caps.efekty.y - (caps.muzyka.y + caps.muzyka.h)).toBeGreaterThanOrEqual(2);
+    expect(pauseSoundCaptionsOk()).toBe(true);
   });
 
   it('uses only font glyphs on the pause overlay', () => {

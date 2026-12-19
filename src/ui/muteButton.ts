@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config';
 import { isMuted, toggleMute, unlockAudio } from '../audio/mute';
 import { isMusicMuted, toggleMusicMute } from '../audio/music';
 import { TEXT_PAIRS } from '../data/contrast';
@@ -11,34 +10,27 @@ import {
   TEX_SPEAKER,
   TEX_SPEAKER_OFF,
 } from '../gfx/install';
+import {
+  SOUND_BTN_H,
+  SOUND_BTN_W,
+  pauseSoundCaptions,
+  soundNoteHit,
+  soundSpeakerHit,
+} from './pauseLayout';
 
-const BTN_W = 16;
-const BTN_H = 14;
 const DEPTH = 200;
-const MARGIN = 4;
-const GAP = 2;
 
 export const PAUSE_SFX_CAPTION = 'EFEKTY';
 export const PAUSE_MUSIC_CAPTION = 'MUZYKA';
 
 /** World-space AABB of the mute (speaker) control. */
 export function muteButtonHit(y = 8): { x: number; y: number; w: number; h: number } {
-  return {
-    x: GAME_WIDTH - BTN_W - MARGIN,
-    y: y - BTN_H / 2,
-    w: BTN_W,
-    h: BTN_H,
-  };
+  return soundSpeakerHit(y);
 }
 
 /** World-space AABB of the music (note) control — left of the speaker. */
 export function musicButtonHit(y = 8): { x: number; y: number; w: number; h: number } {
-  return {
-    x: GAME_WIDTH - BTN_W * 2 - MARGIN - GAP,
-    y: y - BTN_H / 2,
-    w: BTN_W,
-    h: BTN_H,
-  };
+  return soundNoteHit(y);
 }
 
 export function isMuteButtonHit(x: number, y: number, buttonY = 8): boolean {
@@ -70,7 +62,7 @@ export function attachMuteButton(
 
   const makeBtn = (cx: number) => {
     const bg = scene.add
-      .rectangle(0, 0, BTN_W, BTN_H, hexToNumber(TEAM.kolory.ciemny))
+      .rectangle(0, 0, SOUND_BTN_W, SOUND_BTN_H, hexToNumber(TEAM.kolory.ciemny))
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
     const icon = scene.add.image(0, 0, TEX_SPEAKER).setOrigin(0.5, 0.5);
@@ -78,8 +70,8 @@ export function attachMuteButton(
     return { bg, icon, root };
   };
 
-  const speaker = makeBtn(muteHit.x + BTN_W / 2);
-  const note = makeBtn(musicHit.x + BTN_W / 2);
+  const speaker = makeBtn(muteHit.x + SOUND_BTN_W / 2);
+  const note = makeBtn(musicHit.x + SOUND_BTN_W / 2);
   note.icon.setTexture(TEX_NOTE);
 
   const paint = () => {
@@ -103,18 +95,18 @@ export function attachMuteButton(
   note.bg.on(Phaser.Input.Events.POINTER_UP, onNote);
 
   if (options.captions) {
-    const capY = y + BTN_H / 2 + 2;
-    // Captions are wider than the 16 px buttons — dock them to the right edge with a 2 px gap.
-    const efekty = pixelText(scene, 0, capY, PAUSE_SFX_CAPTION, {
+    const efekty = pixelText(scene, 0, 0, PAUSE_SFX_CAPTION, {
       tint: tintFor(TEXT_PAIRS.hudMuted.fg),
       depth: DEPTH,
     });
-    efekty.x = GAME_WIDTH - 2 - efekty.width;
-    const muzyka = pixelText(scene, 0, capY, PAUSE_MUSIC_CAPTION, {
+    const muzyka = pixelText(scene, 0, 0, PAUSE_MUSIC_CAPTION, {
       tint: tintFor(TEXT_PAIRS.hudMuted.fg),
       depth: DEPTH,
     });
-    muzyka.x = efekty.x - 2 - muzyka.width;
+    // Place from the drawn width so each caption stays under its own icon.
+    const layout = pauseSoundCaptions(y, { efekty: efekty.width, muzyka: muzyka.width });
+    efekty.setPosition(layout.efekty.x, layout.efekty.y);
+    muzyka.setPosition(layout.muzyka.x, layout.muzyka.y);
   }
 
   const keyboard = scene.input.keyboard;
