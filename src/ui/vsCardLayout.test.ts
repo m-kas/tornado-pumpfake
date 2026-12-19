@@ -64,6 +64,16 @@ describe('vsCardLayout', () => {
       'Zwód albo crossover,',
       'potem rzut',
     ]);
+    expect(levelConfig(3).bannerTip).toBe('Obrońca pamięta. Zmieniaj zagrania.');
+    expect(vsCardTipLines(levelConfig(3).bannerTip)).toEqual([
+      'Obrońca pamięta.',
+      'Zmieniaj zagrania.',
+    ]);
+    expect(levelConfig(5).bannerTip).toBe('Obrońca się wychyla? Wchodź pod kosz.');
+    expect(vsCardTipLines(levelConfig(5).bannerTip)).toEqual([
+      'Obrońca się wychyla?',
+      'Wchodź pod kosz.',
+    ]);
     for (let level = 2; level <= 12; level += 1) {
       const tipSource = levelConfig(level).bannerTip.trim();
       const tipLines = vsCardTipLines(tipSource);

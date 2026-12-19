@@ -241,16 +241,8 @@ export class VsCard {
       },
     );
     this.hintPlate.setText(VS_CARD_HINT);
-    this.hintPlate.setVisible(false);
     this.dismissHint = this.hintPlate.getLabel();
-    this.dismissHint.setVisible(false);
-    const setHintVisible = this.dismissHint.setVisible.bind(this.dismissHint);
-    this.dismissHint.setVisible = ((value?: boolean) => {
-      const on = value !== false;
-      setHintVisible(on);
-      this.hintPlate.setVisible(on);
-      return this.dismissHint;
-    }) as typeof this.dismissHint.setVisible;
+    this.hideHint();
 
     const children: Phaser.GameObjects.GameObject[] = [
       bg,
@@ -281,6 +273,18 @@ export class VsCard {
 
   isAnimating(): boolean {
     return this.animating;
+  }
+
+  /** Show the dismiss plate and label together. Pulse stays on the label only. */
+  showHint(): void {
+    this.hintPlate.setVisible(true);
+    this.dismissHint.setVisible(true).setAlpha(1);
+  }
+
+  /** Hide the dismiss plate and label together. */
+  hideHint(): void {
+    this.dismissHint.setVisible(false);
+    this.hintPlate.setVisible(false);
   }
 
   /** Snap to the final pose; next tap may dismiss the card. */

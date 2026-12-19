@@ -234,7 +234,7 @@ export const CONFIG = {
         leanEnabled: false,
         methodMemoryEnabled: true,
       }),
-      bannerTip: 'Obrońca pamięta: nie powtarzaj w kółko tego samego',
+      bannerTip: 'Obrońca pamięta. Zmieniaj zagrania.',
     },
     4: {
       greenWidth: 0.18,
@@ -260,7 +260,7 @@ export const CONFIG = {
         leanEnabled: true,
         methodMemoryEnabled: true,
       }),
-      bannerTip: 'Obrońca zgaduje: gdy się wychyla, wchodź pod kosz',
+      bannerTip: 'Obrońca się wychyla? Wchodź pod kosz.',
     },
   } satisfies Record<number, LevelTuning>,
   /** Scaling applied from level 6 onward (base = level 5). */

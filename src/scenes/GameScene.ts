@@ -1047,7 +1047,7 @@ export class GameScene extends Phaser.Scene {
     const hint = this.bannerDismissHint;
     if (!hint || hint.visible || this.bannerShownAt <= 0) return;
     if (realNow < this.bannerShownAt + BANNER_DISMISS_ARM_MS) return;
-    hint.setAlpha(1).setVisible(true);
+    this.vsCard?.showHint();
     this.tweens.add({
       targets: hint,
       alpha: 0.35,
