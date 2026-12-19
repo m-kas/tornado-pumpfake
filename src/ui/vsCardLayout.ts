@@ -8,8 +8,8 @@ import {
   FONT_LINE_GAP,
   FONT_LINE_HEIGHT,
   measureTextWidth,
-  wrapOnSpaces,
 } from '../gfx/fontGlyphs';
+import { wrapPointText } from './tutorialLayout';
 
 /** Court band the card covers (HUD above stays visible). */
 export const VS_CARD_TOP = 20;
@@ -43,8 +43,8 @@ export const VS_CARD_TIP_INK_MAX = VS_CARD_TIP_MAX_W - 4;
 export const VS_CARD_LEVEL_Y = 29;
 export const VS_CARD_CENTER_X = Math.floor(GAME_WIDTH / 2);
 export const VS_CARD_CENTER_Y = 86;
-/** VS drop starts here so its top edge stays ≥ VS_CARD_TOP. */
-export const VS_CARD_VS_START_Y = 40;
+/** VS drop starts here so its top edge stays ≥2 px below the POZIOM plate. */
+export const VS_CARD_VS_START_Y = 56;
 export const VS_CARD_VS_SIZE = 18;
 
 /** Button-strip dim + dismiss hint (below the court band). */
@@ -107,12 +107,11 @@ export function vsCardLevelTitle(level: number): string {
   return `POZIOM ${level}`;
 }
 
-/** Wrap a banner tip to ≤2 lines that fit the tip plate ink width. */
+/** Wrap a banner tip with the same splitter as the tutorial boards. */
 export function vsCardTipLines(tip: string): string[] {
   const trimmed = tip.trim();
   if (!trimmed) return [];
-  const wrapped = wrapOnSpaces(trimmed, VS_CARD_TIP_INK_MAX);
-  return wrapped.split('\n').filter((line) => line.length > 0);
+  return wrapPointText(trimmed, VS_CARD_TIP_INK_MAX).filter((line) => line.length > 0);
 }
 
 /** Approximate PixelPlate size at native font size (optional multi-line). */
@@ -258,6 +257,8 @@ export function vsCardFitsCourt(): boolean {
     VS_CARD_TIP_TOP >= VS_CARD_TOP + VS_CARD_EDGE &&
     VS_CARD_TIP_BOTTOM_MAX <= VS_CARD_BOTTOM - VS_CARD_EDGE &&
     VS_CARD_LEVEL_Y >= VS_CARD_TOP + VS_CARD_EDGE &&
-    vsStart.y >= VS_CARD_TOP
+    vsStart.y >= VS_CARD_TOP &&
+    vsCardRectGap(vsCardPlateRect(VS_CARD_CENTER_X, VS_CARD_LEVEL_Y, 'POZIOM 12'), vsStart) >=
+      VS_CARD_EDGE
   );
 }

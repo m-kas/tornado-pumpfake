@@ -110,6 +110,11 @@ export class PixelPlate {
       h: this.bg.height,
     };
   }
+
+  /** Inner glyphs — pulse these without moving the plate. */
+  getLabel(): Phaser.GameObjects.BitmapText {
+    return this.label;
+  }
 }
 
 export { FONT_DARK, FONT_LIGHT, PIXEL };

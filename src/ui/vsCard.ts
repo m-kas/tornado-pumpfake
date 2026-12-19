@@ -71,6 +71,7 @@ export class VsCard {
   private rivalShadow: Phaser.GameObjects.Image;
   private vsLabel: Phaser.GameObjects.BitmapText;
   private tipPlate?: PixelPlate;
+  private hintPlate: PixelPlate;
   private labelRoots: Phaser.GameObjects.Container[] = [];
 
   constructor(scene: Phaser.Scene, opts: VsCardOptions) {
@@ -229,11 +230,27 @@ export class VsCard {
       for (const root of this.labelRoots) root.setAlpha(0);
     }
 
-    this.dismissHint = pixelText(scene, Math.floor(GAME_WIDTH / 2), L.hintY, VS_CARD_HINT, {
-      tint: tintFor(TEXT_PAIRS.bannerHint.fg),
-      origin: [0.5, 0.5],
-      align: 'center',
-    }).setVisible(false);
+    this.hintPlate = new PixelPlate(
+      scene,
+      Math.floor(GAME_WIDTH / 2),
+      L.hintY,
+      depth + 2,
+      {
+        tint: tintFor(TEXT_PAIRS.banner.fg),
+        bg: TEXT_PAIRS.banner.bg,
+      },
+    );
+    this.hintPlate.setText(VS_CARD_HINT);
+    this.hintPlate.setVisible(false);
+    this.dismissHint = this.hintPlate.getLabel();
+    this.dismissHint.setVisible(false);
+    const setHintVisible = this.dismissHint.setVisible.bind(this.dismissHint);
+    this.dismissHint.setVisible = ((value?: boolean) => {
+      const on = value !== false;
+      setHintVisible(on);
+      this.hintPlate.setVisible(on);
+      return this.dismissHint;
+    }) as typeof this.dismissHint.setVisible;
 
     const children: Phaser.GameObjects.GameObject[] = [
       bg,
@@ -246,7 +263,7 @@ export class VsCard {
       levelPlate.root,
       playerLabel.root,
       rivalLabel.root,
-      this.dismissHint,
+      this.hintPlate.root,
     ];
     if (captionRoot) children.push(captionRoot);
     if (rivalryRoot) children.push(rivalryRoot);

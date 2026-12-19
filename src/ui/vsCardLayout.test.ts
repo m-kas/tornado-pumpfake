@@ -59,6 +59,43 @@ describe('vsCardLayout', () => {
     expect(levelConfig(2).bannerTip).not.toMatch(/OBROŃCA!/);
   });
 
+  it('wraps every level novelty without a one-word line and keeps the source text', () => {
+    expect(vsCardTipLines(levelConfig(2).bannerTip)).toEqual([
+      'Zwód albo crossover,',
+      'potem rzut',
+    ]);
+    for (let level = 2; level <= 12; level += 1) {
+      const tipSource = levelConfig(level).bannerTip.trim();
+      const tipLines = vsCardTipLines(tipSource);
+      if (!tipSource) {
+        expect(tipLines, `level ${level} empty tip`).toEqual([]);
+        continue;
+      }
+      expect(tipLines.join(' '), `level ${level} tip join`).toBe(tipSource);
+      for (const line of tipLines) {
+        expect(
+          line.split(/\s+/).filter(Boolean).length,
+          `level ${level} one-word line “${line}”`,
+        ).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('keeps VS start at least 2 px below the POZIOM plate', () => {
+    const { playerName, rivalName } = longestRosterNames();
+    const layout = vsCardLayout({
+      tipLines: vsCardTipLines(levelConfig(2).bannerTip),
+      hasCaption: true,
+      hasRivalry: false,
+      playerName,
+      rivalName,
+      caption: VS_CARD_FIRST_CAPTION,
+      levelTitle: vsCardLevelTitle(2),
+    });
+    expect(layout.vsStart.y + layout.vsStart.h / 2).toBe(56);
+    expect(vsCardRectGap(layout.level, layout.vsStart)).toBeGreaterThanOrEqual(VS_CARD_EDGE);
+  });
+
   it('keeps L2–12 layouts inside the court band with ≥2 px pairwise gaps', () => {
     const { playerName, rivalName } = longestRosterNames();
 
@@ -87,9 +124,10 @@ describe('vsCardLayout', () => {
           levelTitle: vsCardLevelTitle(level),
         });
 
-        expect(layout.vsStart.y, `L${level} rivalry=${hasRivalry} VS start top`).toBeGreaterThanOrEqual(
-          VS_CARD_TOP,
-        );
+        expect(
+          vsCardRectGap(layout.level, layout.vsStart),
+          `L${level} rivalry=${hasRivalry} VS start vs title`,
+        ).toBeGreaterThanOrEqual(VS_CARD_EDGE);
 
         const rects = vsCardLayoutRects(layout);
         for (const rect of rects) {
