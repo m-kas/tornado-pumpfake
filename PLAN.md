@@ -127,11 +127,11 @@ const ROSTER = [
 **Losowanie obrońcy**
 
 - Obrońca jest losowany spośród pozostałych zawodników, osobno na każdy poziom od 2 w górę. Nikt się nie powtarza, dopóki nie zagrają wszyscy.
-- Baner poziomu przedstawia rywala: „POZIOM 3 · BRONI #12 MAREK”.
+- Karta VS przy awansie przedstawia rywala (od etapu 8d).
 - Gracz gra w koszulce drużyny, obrońca w drugim komplecie, np. jasnym jak na treningu. Obaj mają swoje numery na koszulkach.
 - Gdy na liście jest mniej niż 2 zawodników, broni ogólny „RYWAL”.
 
-**Gdzie widać zawodników:** w HUD (numery gracza i obrońcy), na ekranie końca gry (rekord zawodnika i rekord urządzenia) oraz w udostępnianym wyniku: „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: \[adres\]”.
+**Gdzie widać zawodników:** na karcie VS przy każdym nowym obrońcy, na planszy pauzy (obecny obrońca), na ekranie końca gry (rekord zawodnika i rekord urządzenia) oraz w udostępnianym wyniku: „#7 KUBA: 87 pkt (poziom 6) w Tornado Pumpfake! Pobij mnie: \[adres\]”.
 
 **Rywalizacja w drużynie.** Gra liczy, ile punktów zdobyłeś przeciw każdemu koledze oraz kto cię najczęściej blokował i odbierał piłkę. Karta wyniku pokazuje jedną taką ciekawostkę, np. „Najczęściej blokował cię #12 MAREK” albo „Najwięcej punktów na #7 KUBA”. To gotowy temat do rozmowy w szatni. Na karcie zawodnika w wyborze widać też liczbę rozegranych gier.
 
@@ -778,7 +778,7 @@ ETAP 7c: balans poziomów i 4 życia. Zmieniasz dane w src/config.ts, HUD, tryb 
    - 4: reactionMs 550, biteChance 0.68, blockChance 0.48, greenWidth 0.18, zegar 6500 ms
    - 5: reactionMs 500, biteChance 0.64, blockChance 0.52, greenWidth 0.17, zegar 6500 ms, wychylanie włączone
    - levelScale od poziomu 6: reactionMsDelta −40 (min. 220), biteChanceDelta −0.03 (min. 0.35), blockChanceDelta +0.06 (maks. 0.88), greenWidthDelta −0.013 (min. 0.08), actionClockMs 5500
-2. Banery: poziom 3 „Obrońca pamięta: nie powtarzaj w kółko tego samego”, poziom 6 „Obrońca jest szybszy”. Banery poziomów 2, 4 i 5 zostają bez zmian, a od poziomu 7 nie ma napisu.
+2. Banery: poziom 3 „Obrońca pamięta. Zmieniaj zagrania.”, poziom 6 „Obrońca jest szybszy”. Banery poziomów 2, 4 i 5 zostają bez zmian, a od poziomu 7 nie ma napisu.
 3. Życia: CONFIG.lives 3 → 4. Seria 6 trafień oddaje życie najwyżej do 4. HUD: 4 serca, a „POZ” przesuń w prawo tak, żeby od ostatniego serca dzielił go co najmniej 2 px. Dodaj test układu HUD: żaden napis ani serce nie nachodzi na inny element.
 4. Tryb debug: adres z ?debug=1&poziom=N zaczyna grę od poziomu N, z pełnymi życiami i banerem poziomu N. Bez debug=1 parametr nic nie robi, a gra zaczęta od poziomu N nie zapisuje rekordów.
 5. Symulacja balansu (balanceSim): dodaj bota średniego obok przeciętnego i dobrego. Decyzje podejmuje jak dobry bot, ale reaguje po 400–650 ms i puszcza rzut z rozrzutem ok. 35 ms wokół środka zielonej strefy, więc szansa na zieloną zależy od jej szerokości na danym poziomie. W 15% posiadań na starcie, zanim pomyśli, rzuca pod kryjącego obrońcę albo w niego wbiega. Raport pokazuje dla każdego bota medianę poziomu i odsetek gier, które dochodzą do poziomu 6.
@@ -943,13 +943,16 @@ ETAP 8d: karta VS przy każdym nowym obrońcy. Zastępuje ekran VS przed meczem 
 2. Baner awansu na poziom 2 i wyżej staje się kartą VS w fazie baneru (zegar stoi, dalej po tapnięciu, jak dziś).
    - Karta zajmuje pole boiska (y 20–200), HUD zostaje widoczny, a przyciski akcji pod kartą są nieaktywne.
    - U góry POZIOM N. Po lewej twój zawodnik, po prawej obrońca tego poziomu, obaj w skali ×2 i z wjazdem z boków (ok. 280 ms). „VS” spada na środek z trzęsieniem 2 px i dźwiękiem bloku, ok. 0,3 s po fanfarze poziomu.
-   - Nazwy na ciemnych tabliczkach, jak na dzisiejszym ekranie VS. Pod spodem napis o nowości poziomu z tabeli banerów, jeśli jest.
+   - Nazwy na ciemnych tabliczkach, jak na dzisiejszym ekranie VS. Pod spodem napis o nowości poziomu z tabeli banerów, jeśli jest, na własnej ciemnej tabliczce (najwyżej 2 linie, łamane jak w samouczku: bez pojedynczego słowa w linii). Każdy tekst na karcie stoi na tabliczce, bo na paskach tła goły tekst jest nieczytelny.
+   - Układ od góry: POZIOM N, zawodnicy z VS między nimi, tabliczki nazw, podpis pod obrońcą, bilans rywalizacji wyśrodkowany, nowość poziomu. Elementy nie nachodzą na siebie przy żadnym połączeniu (z nowością albo bez, z bilansem albo bez) i trzymają się pola y 20–200.
+   - Podpowiedź „DOTKNIJ, ABY GRAĆ” pulsuje na ciemnej tabliczce na środku pasa przycisków (tabliczka przykrywa szczelinę między rzędami, więc napis nie wchodzi na krawędzie przycisków), a pas na czas karty jest przyciemniony, bo przyciski są wtedy nieaktywne.
+   - VS spada spod tytułu POZIOM N: przez całą animację nie chowa się za tytułem i nigdy nie zasłania HUD.
 3. Podpis pod obrońcą: na poziomie 2 PIERWSZY OBROŃCA, od poziomu 3 NOWY OBROŃCA. Do tego bilans z zapisu rywalizacji, jeśli są dane („TWOJE PKT NA NIM: 42 · BLOKI: 3”).
 4. Tapnięcie w trakcie animacji (ok. 0,5 s) tylko ją kończy. Dopiero kolejne zamyka kartę, z cichym klikiem i restartem posiadania jak dziś.
 5. Kartę rysuje jeden komponent (np. src/ui/vsCard.ts) w środku GameScene, bez osobnej sceny. Ten sam komponent pokaże w etapie 9 wejście trenera. VsScene usuń, jeśli nic już z niej nie korzysta.
 6. Ograniczony ruch: karta bez wjazdów, trzęsienia i błysku, stoi, aż gracz dotknie ekranu.
 7. Pokaz w menu nie pokazuje kart VS (jak dziś nie pokazuje banerów). Start od poziomu N w trybie debug pokazuje kartę z obrońcą poziomu N.
-8. Testy: karta pokazuje obrońcę z snapshot().opponent po awansie; poziom 1 nie ma karty; podpis PIERWSZY albo NOWY OBROŃCA zależnie od poziomu; układ karty mieści się w polu boiska z odstępami co najmniej 2 px.
+8. Testy: karta pokazuje obrońcę z snapshot().opponent po awansie; poziom 1 nie ma karty; podpis PIERWSZY albo NOWY OBROŃCA zależnie od poziomu; układ karty liczony z prawdziwą wysokością zawiniętej nowości mieści się w polu boiska, a każde dwa elementy mają odstęp co najmniej 2 px, dla poziomów 2–12, z bilansem i bez, z najdłuższymi nazwami zawodników.
 ```
 
 Gotowe, gdy:
@@ -957,6 +960,53 @@ Gotowe, gdy:
 - [ ] Po wyborze zawodnika gra startuje od razu na poziomie 1, bez ekranu VS.
 - [ ] Każdy awans od poziomu 2 pokazuje kartę VS z obrońcą, który naprawdę wychodzi na boisko, z podpisem PIERWSZY albo NOWY OBROŃCA.
 - [ ] Karta pokazuje nowość poziomu i zamyka się tapnięciem jak dawny baner. Przy ograniczonym ruchu stoi bez animacji, aż gracz dotknie ekranu.
+
+### Etap 8e · Górny pasek: czytelny i efektowny (ok. 45 min)
+
+Cel: górny pasek wygląda jak tablica wyników. Liczby od razu rzucają się w oczy, serca stoją na środku i reagują na utratę i odzyskanie życia, a ikony dźwięku są czytelne i każda steruje jedną rzeczą. Powód: wszystkie napisy miały tę samą grubość i kolor, serca były małe i przyklejone do POZ, a ikona głośnika z okręgów wyglądała jak tarcza.
+
+```text
+ETAP 8e: górny pasek w grze i w menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej. Współrzędne w pikselach gry.
+1. Pogrubiona czcionka: druga wersja czcionki generowana z tych samych glifów (każdy piksel glifu plus piksel na prawo, więc glif jest szerszy o 1 px), np. pixelText(..., { bold: true }). Używają jej liczby w HUD i w pasku menu.
+2. Hierarchia: etykiety PKT, SERIA, POZ i REKORD w kolorze przygaszonym (TEXT_PAIRS.hudMuted), wartości białe i pogrubione, 2 px za etykietą. Zegar akcji pogrubiony, przez ostatnie 3 s czerwony jak dziś.
+3. Układ HUD (pas y 0–19):
+   - wiersz 1 (glify y 3–9): PKT i punkty od x 2, serca na środku (x 90), ikona pauzy (ok. x 141), zegar dosunięty do x 178;
+   - wiersz 2 (glify y 12–18): SERIA i liczba od x 2; gdy działa mnożnik, 2 px za liczbą złote „x2” albo „x3” zwykłej grubości (TEAM.gra.strefaZolta); plakietka MONEY BALL na środku jak dziś; POZ i poziom dosunięte do x 178;
+   - pod paskiem linia 1 px w czerwieni drużyny (y 20, cała szerokość);
+   - numery „#7 · #28” znikają z HUD. Na planszy pauzy pod linią stanu dochodzi „OBROŃCA: #28 JAKUB B.”, a na poziomie 1 „BEZ OBROŃCY”;
+   - pole dotyku pauzy zostaje co najmniej 24 × 20 px.
+4. Serca:
+   - rysunek 7 × 6 px: piksel błysku (biały, lewa góra), ciemniejsza czerwień (TEAM.paleta.czerwony.cien) na dole po prawej, cień 1 px w kolorze obrysu przesunięty o 1 px w prawo i w dół;
+   - krok 9 px, więc 4 serca zajmują 34 px wyśrodkowane na x 90, na y 1–6;
+   - stoją w ciemnej kapsule (TEAM.kolory.glowny, ścięte rogi, 3 px marginesu z boków, y 0–8), więc nad plakietką MONEY BALL zostają 2 px odstępu;
+   - stracone serce zostaje jako ciemne gniazdo w kształcie serca (TEAM.paleta.czarny.swiatlo) zamiast obrysu.
+5. Animacje. Przy ograniczonym ruchu wszystkie są wyłączone, a zmiana jest natychmiastowa:
+   - utrata życia: serce miga jak dziś, potem pęka na dwie połówki, które w ok. 300 ms rozsuwają się o 2 px, opadają o 3 px i znikają; zostaje gniazdo;
+   - odzyskane życie (+1 ŻYCIE): serce wskakuje do gniazda ze skalą 1,3 → 1 w ok. 200 ms i białym błyskiem;
+   - przy 1 życiu ostatnie serce bije: co ok. 0,9 s dwa krótkie uderzenia (skala 1 → 1,2 → 1);
+   - punkty przy wzroście świecą na złoto przez ok. 150 ms, potem wracają do bieli; licznik nabija jak dziś.
+   Żadna animacja nie wychodzi poza pas y 0–19 ani nie przesuwa innych elementów HUD.
+6. Ikony dźwięku (menu, wybór zawodnika, koniec gry, plansza pauzy):
+   - rysowane piksel po pikselu jak serca, z arkusza pikseli zamiast kształtów Graphics: głośnik 11 × 9 z dwiema falami, nuta 8 × 10 w obecnym kształcie (laska, chorągiewka, główka);
+   - wyłączona ikona jest szara, a w miejscu fal (przy nucie w prawym dolnym rogu) stoi czerwone „x” 3 × 3 (TEAM.paleta.czerwony.swiatlo);
+   - przełączniki są niezależne: głośnik wycisza efekty i wibracje, nuta tylko muzykę. To zastępuje zasadę z etapów 7 i 7b, w których głośnik wyciszał wszystko. Klawisze M (efekty) i N (muzyka) bez zmian, stany dalej w tpf.v1.dzwiek i tpf.v1.muzyka;
+   - jednorazowa migracja: kto miał wyłączony głośnik, ma po aktualizacji wyłączoną także muzykę;
+   - na planszy pauzy pod ikonami podpisy EFEKTY i MUZYKA.
+7. Pasek menu: po lewej „REKORD” i najlepszy wynik na tym urządzeniu (pogrubiony), tylko gdy jakikolwiek wynik jest zapisany. Ikony po prawej jak dziś.
+8. Testy:
+   - układ HUD: żadne dwa elementy nie mają mniej niż 2 px odstępu przy 1–4 sercach, z MONEY BALL i bez, z najdłuższymi wartościami (PKT 9999, SERIA 99 x3, POZ 99, zegar 8.0);
+   - serca wyśrodkowane na x 90 (±1 px), a w szczycie każdej animacji wszystko zostaje w pasie y 0–19;
+   - pogrubiony glif jest o 1 px szerszy i zawiera wszystkie piksele zwykłego;
+   - głośnik nie wycisza muzyki, nuta nie wycisza efektów, a migracja wyłącza muzykę, gdy głośnik był wyłączony;
+   - przy ograniczonym ruchu serca zmieniają się bez animacji.
+```
+
+Gotowe, gdy:
+
+- [ ] Liczby w HUD są pogrubione i odcinają się od szarych etykiet, a serca stoją na środku w kapsule.
+- [ ] Utrata i odzyskanie życia są animowane, a ostatnie serce bije.
+- [ ] Ikony efektów i muzyki są czytelne, działają niezależnie i zapamiętują stan po odświeżeniu.
+- [ ] W HUD nie ma numerów zawodników, a plansza pauzy pokazuje obrońcę.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 
