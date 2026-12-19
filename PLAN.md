@@ -270,10 +270,10 @@ Poziom 6 to więc 460 ms, 61%, 58% i 15,7%, a poziom 8 to 380 ms, 55%, 70% i 13,
 
 | Poziom | Napis na banerze |
 | --- | --- |
-| 2 | OBROŃCA! Zwód albo crossover, potem rzut |
-| 3 | Obrońca pamięta: nie powtarzaj w kółko tego samego |
+| 2 | Zwód albo crossover, potem rzut |
+| 3 | Obrońca pamięta. Zmieniaj zagrania. |
 | 4 | Mniej czasu na akcję |
-| 5 | Obrońca zgaduje: gdy się wychyla, wchodź pod kosz |
+| 5 | Obrońca się wychyla? Wchodź pod kosz. |
 | 6 | Obrońca jest szybszy |
 
 **Baner czeka na gracza.** Baner poziomu zostaje na ekranie, aż gracz dotknie ekranu albo naciśnie spację, więc każdy czyta go we własnym tempie. Do tego czasu zegar akcji stoi, a obrońca się nie rusza. Baner zamyka tylko tapnięcie zaczęte po jego pojawieniu się, najwcześniej 400 ms po nim, żeby drugie tapnięcie w trakcie animacji kosza go nie zamknęło. Po tych 400 ms pod banerem mruga napis DOTKNIJ, ABY GRAĆ. Tapnięcie zamykające baner nie uruchamia żadnej akcji. Z tego samego stanu zatrzymania korzystają plansze samouczka, pauza i wejście trenera.

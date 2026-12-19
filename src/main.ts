@@ -10,7 +10,6 @@ import { PaletteScene } from './scenes/PaletteScene';
 import { PauseScene } from './scenes/PauseScene';
 import { SelectScene } from './scenes/SelectScene';
 import { SfxScene } from './scenes/SfxScene';
-import { VsScene } from './scenes/VsScene';
 
 const parent = document.getElementById('game-container');
 if (!parent) {
@@ -45,7 +44,6 @@ const game = new Phaser.Game({
     BootScene,
     MenuScene,
     SelectScene,
-    VsScene,
     GameScene,
     PauseScene,
     GameOverScene,
