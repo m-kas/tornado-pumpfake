@@ -122,7 +122,7 @@ describe('ROSTER', () => {
       8: 'sredni',
       11: 'wysoki',
       14: 'sredni',
-      15: 'sredni',
+      15: 'wysoki',
       18: 'niski',
       23: 'sredni',
       28: 'niski',
