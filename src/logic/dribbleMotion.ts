@@ -59,6 +59,40 @@ export function dribbleMotion(timeMs: number, cycleMs: number, hand: DribbleHand
   };
 }
 
+/**
+ * True on the sample where time crosses the bottom of the cycle — the same
+ * beat as the floor tap in the game. The floor dwell is shorter than a frame,
+ * so the drawn ball is pinned to the floor on that sample.
+ */
+export function dribbleCrossedBottom(prevMs: number, nowMs: number, cycleMs: number): boolean {
+  const cycle = cycleOf(cycleMs);
+  const fallAt = cycle * FX.dribbleFallShare;
+  if (!(nowMs > prevMs) || prevMs < 0) return false;
+  const prevCycle = Math.floor(prevMs / cycle);
+  const nowCycle = Math.floor(nowMs / cycle);
+  const prevPhase = prevMs - prevCycle * cycle;
+  const nowPhase = nowMs - nowCycle * cycle;
+  if (nowCycle === prevCycle) return prevPhase < fallAt && nowPhase >= fallAt;
+  if (prevPhase < fallAt) return true;
+  return nowPhase >= fallAt;
+}
+
+/** Ball height to draw: on the floor on the frame that crosses the bottom. */
+export function dribbleShownY(
+  prevMs: number,
+  nowMs: number,
+  cycleMs: number,
+  hand: DribbleHand,
+): number {
+  if (dribbleCrossedBottom(prevMs, nowMs, cycleMs)) return FX.dribbleFloorY;
+  return dribbleMotion(nowMs, cycleMs, hand).y;
+}
+
+/** Shadow under the select ball darkens in the bottom 2 px of the path. */
+export function selectBallShadowAlpha(ballY: number): number {
+  return ballY >= FX.dribbleFloorY - 2 ? 0.75 : 0.3;
+}
+
 /** Game and menu demo keep dribbling when motion is reduced. */
 export function gameDribbleEnabled(_reducedMotion: boolean): boolean {
   return true;

@@ -9,6 +9,7 @@ import {
   attackerBlinkFrame,
   ballInHand,
   attackerKey,
+  attackerMirrorKey,
   defenderBlinkFrame,
   defenderKey,
 } from '../gfx/actors';
@@ -36,7 +37,7 @@ import {
   type DustPixel,
   type TrailLine,
 } from '../logic/charFx';
-import { dribbleMotion, type DribbleHand } from '../logic/dribbleMotion';
+import { dribbleMotion, dribbleShownY, type DribbleHand } from '../logic/dribbleMotion';
 import type { DefenderStateName, Side } from '../logic/defender';
 import { meterCenterY } from '../logic/labelLayout';
 import type { RunSnapshot } from '../logic/possession';
@@ -143,6 +144,7 @@ export class CourtActors {
   private dribbleEpoch = 0;
   private dribbleHand: DribbleHand = 1;
   private lastDribbleContactCycle = -1;
+  private dribblePrevLocal = -1;
   private playerWasLand = false;
   private layer?: Phaser.GameObjects.Container;
   /** Defender was in W_POWIETRZU last sync — used to start the land squat. */
@@ -157,8 +159,8 @@ export class CourtActors {
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
     this.layer = layer;
-    this.atkKey = attackerKey(player.id);
     this.hand = handOf(player);
+    this.atkKey = this.hand === 'lewa' ? attackerMirrorKey(player.id) : attackerKey(player.id);
     this.dribbleHand = this.hand === 'lewa' ? -1 : 1;
     this.reduced = prefersReducedMotion();
     const seed = (Math.random() * 0xffffffff) >>> 0;
@@ -225,6 +227,7 @@ export class CourtActors {
     this.clearStars();
     this.clearTrail();
     this.dribbleEpoch = -1;
+    this.dribblePrevLocal = -1;
     this.lastDribbleContactCycle = -1;
     this.playerWasLand = false;
     this.defenderWasAir = false;
@@ -564,6 +567,7 @@ export class CourtActors {
     this.pose = next;
     if (changed && next === 'dribble') {
       this.dribbleEpoch = now;
+      this.dribblePrevLocal = -1;
       this.lastDribbleContactCycle = -1;
     }
     if (changed && next === 'land' && !this.playerWasLand) {
@@ -605,7 +609,10 @@ export class CourtActors {
   /** Standing dribble: ball path, A/B frames, floor contact once per cycle. */
   private applyStandingDribble(now: number): void {
     const cycle = CONFIG.fx.dribbleGameCycleMs;
-    if (this.dribbleEpoch < 0) this.dribbleEpoch = now;
+    if (this.dribbleEpoch < 0) {
+      this.dribbleEpoch = now;
+      this.dribblePrevLocal = -1;
+    }
     const local = Math.max(0, now - this.dribbleEpoch);
     const sample = dribbleMotion(local, cycle, this.dribbleHand);
     const frame = sample.frame === 'dribbleB' ? ATK.dribbleB : ATK.dribbleA;
@@ -1076,12 +1083,16 @@ export class CourtActors {
     }
     let offset: { x: number; y: number } | null = null;
     if (this.pose === 'dribble') {
-      const sample = dribbleMotion(
-        Math.max(0, this.syncNow - this.dribbleEpoch),
+      const local = Math.max(0, this.syncNow - this.dribbleEpoch);
+      const sample = dribbleMotion(local, CONFIG.fx.dribbleGameCycleMs, this.dribbleHand);
+      const y = dribbleShownY(
+        this.dribblePrevLocal,
+        local,
         CONFIG.fx.dribbleGameCycleMs,
         this.dribbleHand,
       );
-      offset = { x: sample.x, y: sample.y };
+      this.dribblePrevLocal = local;
+      offset = { x: sample.x, y };
     } else if (this.pose === 'fake' && this.fakeStartedAt > 0) {
       const phase = this.fakePhase(this.syncNow || this.fakeStartedAt);
       offset = phase?.offset ?? null;

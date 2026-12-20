@@ -136,3 +136,20 @@ export function selectDribbleAt(
     contact: false,
   };
 }
+
+/** Local dribble-cycle time, or null while the ball is held or crossing over. */
+export function selectDribbleLocalMs(timeMs: number, reducedMotion: boolean): number | null {
+  if (!selectDribbleEnabled(reducedMotion)) return null;
+  const fx = CONFIG.fx;
+  const cycle = fx.dribbleSelectCycleMs;
+  const crossMs = CONFIG.crossoverAnimMs;
+  const first = fx.selectDribblesBeforeCross * cycle;
+  const secondStart = first + crossMs;
+  const second = fx.selectDribblesOtherHand * cycle;
+  const backStart = secondStart + second;
+  const t = wrapMs(timeMs, selectLoopMs());
+  if (t < first) return t;
+  if (t < secondStart) return null;
+  if (t < backStart) return t - secondStart;
+  return null;
+}

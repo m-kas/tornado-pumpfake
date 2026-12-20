@@ -22,6 +22,8 @@ import {
   tileVisualRect,
   moveTileCursor,
   SELECT_ACTOR_FEET_Y,
+  SELECT_ACTOR_SCALE,
+  selectActorFitsStage,
   SELECT_FOOTER_TOP,
   SELECT_GRID_BOTTOM,
   SELECT_GRID_TOP,
@@ -127,7 +129,8 @@ describe('select arcade layout', () => {
     expect(SELECT_STAGE_TOP).toBe(20);
     expect(SELECT_STAGE_BOTTOM).toBe(104);
     expect(SELECT_STAGE_H).toBe(84);
-    expect(SELECT_ACTOR_FEET_Y).toBe(96);
+    expect(SELECT_ACTOR_FEET_Y).toBe(102);
+    expect(SELECT_ACTOR_SCALE).toBe(3);
     expect(SELECT_PLAQUE_TOP).toBe(108);
     expect(SELECT_META_Y).toBe(134);
     expect(SELECT_GRID_TOP).toBe(150);
@@ -172,6 +175,12 @@ describe('select arcade layout', () => {
     expect(gapBetween(losuj, graj)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
     expect(losuj.y).toBeGreaterThanOrEqual(SELECT_FOOTER_TOP);
     expect(graj.y + graj.h).toBeLessThanOrEqual(GAME_HEIGHT);
+  });
+
+  it('fits a scale-3 player in the court band at heights 22, 24 and 26', () => {
+    for (const height of [22, 24, 26] as const) {
+      expect(selectActorFitsStage(height), `height ${height}`).toBe(true);
+    }
   });
 
   it('keeps tiles with shadow and lift from overlapping each other or LOSUJ / GRAJ', () => {

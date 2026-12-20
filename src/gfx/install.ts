@@ -8,6 +8,8 @@ import {
   ACTOR_W,
   attackerFrames,
   attackerKey,
+  attackerMirrorFrames,
+  attackerMirrorKey,
   defenderFrames,
   defenderKey,
   heightOf,
@@ -308,16 +310,21 @@ function installPeople(scene: Phaser.Scene): void {
   for (const player of people) {
     const look = lookOf(player);
     const height = heightOf(player);
-    const atk = attackerFrames(height, player.nr, handOf(player), look.fryzura);
+    const hand = handOf(player);
+    const atk = attackerFrames(height, player.nr, hand, look.fryzura);
+    const atkMirror = attackerMirrorFrames(height, player.nr, hand, look.fryzura);
     const def = defenderFrames(height, player.nr, look.fryzura);
     const atkKey = attackerKey(player.id);
     const defKey = defenderKey(player.id);
-    installSheet(scene, atkKey, atk, actorPalette('domowy', look.skin, look.hair));
+    const palette = actorPalette('domowy', look.skin, look.hair);
+    installSheet(scene, atkKey, atk, palette);
+    installSheet(scene, attackerMirrorKey(player.id), atkMirror, palette);
     installSheet(scene, defKey, def, actorPalette('drugi', look.skin, look.hair));
     const portrait = portraitOf(atk[0] ?? []);
     while (portrait.length < 16) portrait.push('.'.repeat(ACTOR_W));
-    installSheet(scene, portraitKey(player.id), [portrait], actorPalette('domowy', look.skin, look.hair));
+    installSheet(scene, portraitKey(player.id), [portrait], palette);
     addAnims(scene, atkKey, 'atk');
+    addAnims(scene, attackerMirrorKey(player.id), 'atk');
     addAnims(scene, defKey, 'def');
   }
 }

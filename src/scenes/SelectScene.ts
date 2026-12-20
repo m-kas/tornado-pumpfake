@@ -5,11 +5,11 @@ import { CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { ATK, attackerBlinkFrame, attackerKey } from '../gfx/actors';
+import { ATK, attackerBlinkFrame, attackerKey, attackerMirrorKey } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
 import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
-import { selectDribbleAt } from '../logic/selectDribble';
-import type { DribbleHand } from '../logic/dribbleMotion';
+import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
+import { dribbleShownY, selectBallShadowAlpha, type DribbleHand } from '../logic/dribbleMotion';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { createRng, seedFromUrl } from '../logic/rng';
@@ -83,6 +83,7 @@ export class SelectScene extends Phaser.Scene {
   private ball?: Phaser.GameObjects.Image;
   private ballShadow?: Phaser.GameObjects.Image;
   private dribbleStartedAt = 0;
+  private dribblePrevMs = -1;
   private blinkClock: BlinkClock = { nextAt: 0, closedUntil: 0 };
   private plaqueBg?: Phaser.GameObjects.Rectangle;
   private plaque?: Phaser.GameObjects.BitmapText;
@@ -106,6 +107,7 @@ export class SelectScene extends Phaser.Scene {
     this.reduced = prefersReducedMotion();
     this.cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
     this.dribbleStartedAt = this.time.now;
+    this.dribblePrevMs = -1;
     this.blinkClock = startBlinkClock(this.time.now, () => this.cosmeticRng.next());
 
     const ids = ROSTER.map((player) => player.id);
@@ -197,6 +199,7 @@ export class SelectScene extends Phaser.Scene {
     this.ballShadow = this.add
       .image(SELECT_ACTOR_CX + 10, floorY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
+      .setScale(SELECT_ACTOR_SCALE)
       .setAlpha(0.35);
     this.ball = this.add
       .image(SELECT_ACTOR_CX + 10, floorY - 10, TEX_BALL)
@@ -487,6 +490,7 @@ export class SelectScene extends Phaser.Scene {
       this.actor.anims.stop();
       this.actor.setTexture(key, ATK.dribbleA);
       this.actor.setFlipX(false);
+      this.actor.setTexture(this.facingKey(this.startHand()));
       this.stickBall();
     };
 
@@ -542,7 +546,8 @@ export class SelectScene extends Phaser.Scene {
       this.reduced,
     );
     this.blinkClock = blink.clock;
-    this.actor.setFlipX(view.flip);
+    this.actor.setFlipX(false);
+    this.actor.setTexture(this.facingKey(view.hand));
     if (this.reduced || view.phase === 'hold') {
       this.actor.setFrame(ATK.dribbleA);
       this.stickBall();
@@ -557,17 +562,33 @@ export class SelectScene extends Phaser.Scene {
     }
     this.actor.setFrame(frame);
     const scale = SELECT_ACTOR_SCALE;
+    const elapsed = now - this.dribbleStartedAt;
+    let ballY = view.y;
+    const local = selectDribbleLocalMs(elapsed, this.reduced);
+    if (local !== null) {
+      const prevLocal = selectDribbleLocalMs(this.dribblePrevMs, this.reduced);
+      const prev = prevLocal !== null && local >= prevLocal ? prevLocal : -1;
+      ballY = dribbleShownY(prev, local, CONFIG.fx.dribbleSelectCycleMs, view.hand);
+    }
+    this.dribblePrevMs = elapsed;
     this.ball.setPosition(
       Math.round(this.actor.x + view.x * scale),
-      Math.round(this.actor.y + view.y * scale),
+      Math.round(this.actor.y + ballY * scale),
     );
     if (this.ballShadow) {
       const floorY = SELECT_ACTOR_FEET_Y;
-      const low = view.y >= CONFIG.fx.dribbleFloorY + 2;
       this.ballShadow.setPosition(this.ball.x, floorY);
-      this.ballShadow.setAlpha(low ? 0.75 : 0.3);
+      this.ballShadow.setAlpha(selectBallShadowAlpha(ballY));
       this.ballShadow.setVisible(true);
     }
+  }
+
+  /** Left hand uses the mirrored sheet so the number stays readable. */
+  private facingKey(hand: DribbleHand): string {
+    const player = playerById(this.selectedId) ?? ROSTER[0]!;
+    const naturalLeft = handOf(player) === 'lewa';
+    const wantLeft = hand < 0;
+    return naturalLeft === wantLeft ? attackerKey(player.id) : attackerMirrorKey(player.id);
   }
 
   private stickBall(): void {
@@ -577,6 +598,7 @@ export class SelectScene extends Phaser.Scene {
       return;
     }
     this.actor.setFlipX(false);
+    this.actor.setTexture(this.facingKey(this.startHand()));
     this.ball.setPosition(
       Math.round(this.actor.x + 6 * SELECT_ACTOR_SCALE),
       Math.round(this.actor.y - 8 * SELECT_ACTOR_SCALE),

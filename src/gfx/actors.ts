@@ -13,6 +13,13 @@ import {
 } from './grid';
 
 export const ACTOR_W = 16;
+/** One empty row above the head so the outline over the hair is not clipped. */
+export const ACTOR_HEADROOM = 1;
+
+/** Drawn grid height: body height plus the headroom row. Feet stay on the last row. */
+export function actorGridHeight(height: number): number {
+  return height + ACTOR_HEADROOM;
+}
 /** Jersey torso width in px (edge stripes + number field). */
 export const TORSO_W = 10;
 
@@ -445,7 +452,8 @@ export function drawPose(
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
   wristband = false,
 ): string[] {
-  const grid = blank(ACTOR_W, height);
+  const gridH = actorGridHeight(height);
+  const grid = blank(ACTOR_W, gridH);
   const sit =
     pose.stance === 'sit' || pose.stance === 'sitCam'
       ? Math.min(6, Math.max(0, height - 18))
@@ -453,7 +461,7 @@ export function drawPose(
   const bob = pose.bob;
   const lean = pose.lean;
   const headLean = lean + (pose.headExtra ?? 0);
-  const hy = 1 + bob + sit;
+  const hy = 1 + ACTOR_HEADROOM + bob + sit;
   fillRect(grid, 5 + headLean, hy, 6, 5, 's');
   for (let row = hy + 2; row <= hy + 4; row += 1) plot(grid, 10 + headLean, row, 'd');
   plot(grid, 6 + headLean, hy + 3, 'y');
@@ -471,7 +479,7 @@ export function drawPose(
   fillRect(grid, tx, ty, TORSO_W, torsoH, 'k');
   const sy = ty + torsoH;
   drawShorts(grid, lean, sy);
-  drawLegs(grid, pose.stance, pose.step, sy, height, pose.outerLeg ?? 0, lean);
+  drawLegs(grid, pose.stance, pose.step, sy, gridH, pose.outerLeg ?? 0, lean);
   drawArms(grid, pose.arms, lean, ty);
   const field = numberFieldRect(nr, tx, ty, TORSO_W, torsoH);
   // Number first so a wide field can cover the inner stripe; trim and shade go on after.
@@ -503,16 +511,70 @@ export function closeEyes(grid: readonly string[]): string[] {
   return grid.map((row) => row.replaceAll('y', 'd'));
 }
 
+function torsoOf(pose: Pose, height: number): { tx: number; ty: number; torsoH: number } {
+  const sit =
+    pose.stance === 'sit' || pose.stance === 'sitCam'
+      ? Math.min(6, Math.max(0, height - 18))
+      : 0;
+  const hy = 1 + ACTOR_HEADROOM + pose.bob + sit;
+  const ty = hy + 6;
+  const torsoH =
+    pose.stance === 'knees' || pose.stance === 'sit' || pose.stance === 'sitCam' ? 6 : 7;
+  return { tx: 3 + pose.lean, ty, torsoH };
+}
+
+/** After a flip, stamp the number so it still reads left to right, then restore the white-kit shade. */
+function paintNumberAfterMirror(grid: string[], pose: Pose, height: number, nr: number): void {
+  const { tx, ty, torsoH } = torsoOf(pose, height);
+  const mirroredTx = ACTOR_W - (tx + TORSO_W);
+  for (let y = ty; y < ty + torsoH; y += 1) {
+    for (let x = mirroredTx; x < mirroredTx + TORSO_W; x += 1) {
+      if (grid[y]?.[x] === 'f') plot(grid, x, y, 'k');
+    }
+  }
+  const field = numberFieldRect(nr, mirroredTx, ty, TORSO_W, torsoH);
+  if (field) stampNumber(grid, nr, field);
+  const shadeCloth = (x: number, y: number) => {
+    if (grid[y]?.[x] === 'k') plot(grid, x, y, 'f');
+  };
+  for (let y = ty + 1; y < ty + torsoH; y += 1) shadeCloth(mirroredTx + 7, y);
+  const hem = ty + torsoH - 1;
+  for (let x = mirroredTx + 2; x <= mirroredTx + 7; x += 1) shadeCloth(x, hem);
+}
+
+function attackerPoseGrid(
+  pose: Pose,
+  height: number,
+  nr: number,
+  fryzura: Hairstyle,
+  mirror: boolean,
+): string[] {
+  if (!mirror) return drawPose(pose, height, nr, fryzura, true);
+  const grid = mirrorGrid(drawPose(pose, height, 0, fryzura, true));
+  paintNumberAfterMirror(grid, pose, height, nr);
+  return grid;
+}
+
 export function attackerFrames(
   height: number,
   nr: number,
   hand: HandId = 'prawa',
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
-  const frames = ATK_POSES.map((pose) => drawPose(pose, height, nr, fryzura, true));
+  const mirror = hand === 'lewa';
+  const frames = ATK_POSES.map((pose) => attackerPoseGrid(pose, height, nr, fryzura, mirror));
   frames.push(closeEyes(frames[ATK.dribbleA] ?? []), closeEyes(frames[ATK.dribbleB] ?? []));
-  if (hand === 'lewa') return frames.map(mirrorGrid);
   return frames;
+}
+
+/** Opposite facing of this player's attacker, with the number painted after the flip. */
+export function attackerMirrorFrames(
+  height: number,
+  nr: number,
+  hand: HandId = 'prawa',
+  fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
+): string[][] {
+  return attackerFrames(height, nr, hand === 'lewa' ? 'prawa' : 'lewa', fryzura);
 }
 
 export function defenderFrames(
@@ -550,7 +612,8 @@ export function isAttackerDribbleFrame(frame: number): boolean {
 
 /** Head and shoulders, same pixels as the standing frame. */
 export function portraitOf(body: readonly string[]): string[] {
-  return body.slice(0, 16).map((row) => row.padEnd(ACTOR_W, '.').slice(0, ACTOR_W));
+  // Skip the headroom row so the portrait still starts at the old top of the head.
+  return body.slice(ACTOR_HEADROOM, ACTOR_HEADROOM + 16).map((row) => row.padEnd(ACTOR_W, '.').slice(0, ACTOR_W));
 }
 
 export function heightOf(player: RosterPlayer): 22 | 24 | 26 {
@@ -569,6 +632,11 @@ export function isSkinInk(ch: string | undefined): boolean {
 
 export function attackerKey(id: string): string {
   return `atk-${id}`;
+}
+
+/** Other-hand sheet: body flipped, number painted after the flip. */
+export function attackerMirrorKey(id: string): string {
+  return `atk-${id}-m`;
 }
 
 export function defenderKey(id: string): string {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
 import {
   dribbleMotion,
+  dribbleShownY,
   gameDribbleEnabled,
+  selectBallShadowAlpha,
   selectDribbleEnabled,
 } from './dribbleMotion';
 import { selectDribbleAt, selectLoopMs } from './selectDribble';
@@ -47,6 +49,29 @@ describe('dribble motion', () => {
     const top = dribbleMotion(0, selectCycle, -1);
     expect(top.y).toBe(CONFIG.fx.dribbleHandY);
     expect(top.frame).toBe('dribbleB');
+  });
+
+  it('draws the ball on the floor in every cycle at 16.7 ms steps', () => {
+    for (const cycle of [CONFIG.fx.dribbleGameCycleMs, CONFIG.fx.dribbleSelectCycleMs]) {
+      const hits = new Set<number>();
+      let prev = -16.7;
+      for (let t = 0; t < cycle * 8; t += 16.7) {
+        const y = dribbleShownY(prev, t, cycle, 1);
+        if (y === CONFIG.fx.dribbleFloorY) hits.add(Math.floor(t / cycle));
+        prev = t;
+      }
+      for (let c = 0; c < 7; c += 1) {
+        expect(hits.has(c), `cycle ${cycle} #${c}`).toBe(true);
+      }
+    }
+  });
+
+  it('darkens the select shadow when the ball is low', () => {
+    const high = selectBallShadowAlpha(CONFIG.fx.dribbleHandY);
+    const low = selectBallShadowAlpha(CONFIG.fx.dribbleFloorY);
+    expect(low).toBeGreaterThan(high);
+    expect(selectBallShadowAlpha(CONFIG.fx.dribbleFloorY - 2)).toBe(low);
+    expect(selectBallShadowAlpha(CONFIG.fx.dribbleFloorY - 3)).toBe(high);
   });
 
   it('keeps game dribble under reduced motion and holds the select ball', () => {
