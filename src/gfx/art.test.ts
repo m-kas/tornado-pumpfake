@@ -687,6 +687,60 @@ describe('actors', () => {
     expect(rowInk(fall, 0) + rowInk(fall, 1) + rowInk(fall, 2)).toBe(0);
     expect(halfInk(lean, true)).toBeGreaterThan(halfInk(lean, false));
   });
+
+  it('keeps fall-frame shorts under the shirt and shoes below them', () => {
+    const styles = ['krotkie', 'jez', 'krecone', 'opaska'] as const;
+    const skins = [0, 1, 2, 3] as const;
+    const shortsInk = (ch: string | undefined) => ch === 'w' || ch === 'm' || ch === 'u';
+    const shoeInk = (ch: string | undefined) => ch === 'b' || ch === 'a' || ch === 'e';
+    const shirtInk = (ch: string | undefined) =>
+      ch === 'k' || ch === 'p' || ch === 'f' || ch === 't' || ch === 'n';
+    for (const height of [22, 24, 26] as const) {
+      for (const skin of skins) {
+        for (const style of styles) {
+          const palette = actorPalette('drugi', skin, 0);
+          const grid = defenderFrames(height, 8, style)[DEF.fall] ?? [];
+          const label = `h${height} skin${skin} ${style}`;
+          expect(palette.w, `${label} shorts color`).toBe(TEAM.stroje.drugi.spodenki);
+          let shirtBottom = -1;
+          for (let y = 0; y < grid.length; y += 1) {
+            const row = grid[y] ?? '';
+            for (let x = 3; x <= 12; x += 1) {
+              if (shirtInk(row[x])) shirtBottom = y;
+            }
+          }
+          expect(shirtBottom, `${label} shirt`).toBeGreaterThanOrEqual(0);
+          const under = grid[shirtBottom + 1] ?? '';
+          expect(
+            [...under].some((ch) => shortsInk(ch)),
+            `${label} shorts under shirt`,
+          ).toBe(true);
+          let firstShoe = grid.length;
+          for (let y = shirtBottom + 1; y < grid.length; y += 1) {
+            if ([...(grid[y] ?? '')].some((ch) => shoeInk(ch))) {
+              firstShoe = y;
+              break;
+            }
+          }
+          expect(firstShoe, `${label} shoes`).toBeLessThan(grid.length);
+          for (let y = shirtBottom + 1; y < firstShoe; y += 1) {
+            const row = grid[y] ?? '';
+            for (let x = 4; x <= 11; x += 1) {
+              expect(row[x] === 's' || row[x] === 'd', `${label} skin ${x},${y}=${row[x]}`).toBe(
+                false,
+              );
+            }
+          }
+          for (let y = firstShoe + 1; y < grid.length; y += 1) {
+            const row = grid[y] ?? '';
+            for (let x = 0; x < row.length; x += 1) {
+              expect(shortsInk(row[x]), `${label} shorts below shoes ${x},${y}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
 });
 
 describe('court', () => {

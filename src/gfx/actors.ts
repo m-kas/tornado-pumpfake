@@ -396,16 +396,19 @@ function drawLegs(
   const y = shortsY + 3;
   const foot = height - 1;
   if (stance === 'sitCam') {
-    // Sitting facing camera: thighs foreshortened, soles of both shoes toward viewer.
-    fillRect(grid, 4, Math.min(y, foot - 5), 8, 2, 's');
-    plot(grid, 4, Math.min(y, foot - 5), 's');
-    plot(grid, 11, Math.min(y, foot - 5), 'd');
-    fillRect(grid, 3, foot - 3, 4, 2, 'b');
-    fillRect(grid, 9, foot - 3, 4, 2, 'b');
-    plot(grid, 3, foot - 3, 'a');
-    plot(grid, 12, foot - 3, 'a');
-    hLine(grid, 3, foot - 1, 4, 'e');
-    hLine(grid, 9, foot - 1, 4, 'e');
+    // Sitting facing camera: shorts stay visible, soles of both shoes toward viewer.
+    const shoeTop = shortsY + 3;
+    const available = foot - shoeTop + 1;
+    const upperRows = Math.max(1, Math.min(2, available - 1));
+    const soleY = shoeTop + upperRows;
+    for (let row = shoeTop; row < soleY; row += 1) {
+      fillRect(grid, 3, row, 4, 1, 'b');
+      fillRect(grid, 9, row, 4, 1, 'b');
+    }
+    plot(grid, 3, shoeTop, 'a');
+    plot(grid, 12, shoeTop, 'a');
+    hLine(grid, 3, soleY, 4, 'e');
+    hLine(grid, 9, soleY, 4, 'e');
     return;
   }
   if (stance === 'sit') {
