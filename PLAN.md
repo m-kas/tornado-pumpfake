@@ -1047,6 +1047,48 @@ Gotowe, gdy:
 - [ ] Kafelki i przyciski wyglądają na wypukłe, a wybrany kafelek wyraźnie się wyróżnia.
 - [ ] Każde dotknięcie przycisku akcji widać jako wciśnięcie, a ramka SHOOT świeci, gdy na boisku jest OPEN.
 
+### Etap 8g · Wygląd postaci (ok. 45 min)
+
+Cel: zawodnicy wyglądają jak koszykarze z detalem, a nie jak płaskie figurki, w grze i na ekranie wyboru. Rozmiar, pozy, animacje i piłka w dłoni zostają bez zmian. Powód: każdy materiał miał jeden kolor bez cienia, głowa stała wprost na koszulce, buty zlewały się z obrysem, spodenki miały 2 px, czerwone pasy koszulki były niesymetryczne (2 px z lewej, 1 px z prawej), a wszyscy mieli tę samą fryzurę.
+
+```text
+ETAP 8g: wygląd postaci (src/gfx/actors.ts, src/gfx/palette.ts, src/data/team.ts, src/data/roster.ts). Zasady z „Fundamenty od etapu 6” obowiązują dalej. Szerokość 16 px, wysokości 22/24/26, pozy, klatki, czasy animacji i ballInHand bez zmian. Kolory tylko z team.ts. Współrzędne jak w drawPose: hy = góra głowy, ty = góra koszulki, sy = góra spodenek, tx = lewa krawędź koszulki.
+1. Paleta w team.ts:
+   - TEAM.paleta.skoraCien = ['#E0AC85', '#B97A55', '#7A4A32', '#5A3524'] (cień dla każdego odcienia skóry, czyli sąsiedni ciemniejszy ton);
+   - TEAM.paleta.wlosyPolysk = ['#2E2A27', '#5A3A22', '#8A5A34', '#F0D08A', '#C8703F'] (połysk dla każdego koloru włosów);
+   - nowe znaczniki w actorPalette: cień skóry, połysk włosów, lamówka, lampas spodenek, pasek w talii, skarpetki, podeszwa, akcent buta, opaska. Pasek w talii: przy stroju domowym stroje.domowy.swiatlo, przy drugim stroje.drugi.cien. Skarpetki, podeszwa i opaska: bialy.baza. Lamówka, lampas i akcent buta: czerwony.baza. Wierzch buta: czarny.baza.
+2. Światło z lewej: prawa strona twarzy (kolumna x 10, wiersze hy+2…hy+4), prawa ręka, prawe kolumny nóg i prawy bark w cieniu skóry; lewe w zwykłym kolorze skóry. U leworęcznych odbicie lustrzane może przenieść cień na lewą stronę, to dopuszczalne.
+3. Głowa: uszy po 1 px w wierszu oczu (x 4 skóra, x 11 cień skóry); szyja 2 px (x 7–8) w wierszu hy+5 w cieniu skóry; oczy jak dziś.
+4. Fryzury: nowe pole wyglądu w składzie, fryzura: 'krotkie' | 'jez' | 'krecone' | 'opaska', domyślnie 'krotkie' (appearanceOf):
+   - krotkie: jak dziś (2 wiersze włosów i piksele przy skroniach), połysk w (6, hy) i (7, hy);
+   - jez: 1 wiersz włosów, piksele włosów w (5, hy+1) i (10, hy+1), połysk w (7, hy);
+   - krecone: 2 wiersze włosów poszerzone o 1 px z obu stron w wierszach hy i hy+1, nad nimi falisty wiersz hy−1 (włosy w x 5, 7, 9), połysk w x 6, 8, 10 wiersza hy;
+   - opaska: 1 wiersz włosów z połyskiem w (6, hy), w wierszu hy+1 biała opaska od x 4 do 11 z czerwonym środkiem (x 7–8).
+   Żadna fryzura nie wychodzi poza siatkę przy żadnej wysokości.
+5. Koszulka (bez rękawów):
+   - górne rogi koszulki to odsłonięte barki (lewy skóra, prawy cień skóry);
+   - czerwona lamówka dekoltu w wierszu ty od tx+3 do tx+6, a w niej wycięcie na szyję tx+4…tx+5 w cieniu skóry;
+   - symetryczne czerwone pasy po bokach, po 2 px (tx, tx+1 i tx+8, tx+9), przez całą wysokość koszulki; zastępują dzisiejsze paski co 4 px i boczne lampasy; pole numeru ma pierwszeństwo, gdy szeroki numer zasłania wewnętrzną kolumnę pasa;
+   - biały strój: cień (stroje.drugi.cien) w kolumnie tx+7 od wiersza ty+1 i w dolnym wierszu koszulki od tx+2 do tx+7, poza polem numeru.
+6. Spodenki: 3 wiersze zamiast 2. Górny wiersz to pasek w talii, czerwony lampas w x 4 i x 11 przez wszystkie wiersze, w dolnym wierszu przerwa 2 px między nogawkami (x 7–8 przezroczyste). Nogi są przez to o 1 px krótsze.
+7. Nogi i buty: lewa kolumna nogi w skórze, prawa w cieniu skóry. Nad butem 1 wiersz białej skarpetki. But: wiersz wierzchu (czarny.baza) z czerwonym akcentem na zewnętrznym pikselu, pod nim biała podeszwa. W pozach w powietrzu skarpetka i wierzch buta z akcentem, bez podeszwy.
+8. Ręce: lewa ręka w skórze, prawa w cieniu skóry. Atakujący ma 1 px białej opaski na nadgarstku ręki rzucającej, w każdej klatce w tym samym miejscu ręki (np. kozioł: x 13, wiersz ty+4; rzut: x 12, wiersz ty−5).
+9. Funkcje pomocnicze, które szukają skóry (maxSkinRunAboveHead, handColumnsAboveHead i podobne), traktują cień skóry jak skórę.
+10. Testy:
+   - każda klatka ma 16 px szerokości i tę samą wysokość co dziś, a ballInHand i istniejące testy dłoni przy piłce przechodzą bez zmian;
+   - pasy boczne są symetryczne, gdy pole numeru ich nie zasłania;
+   - każdy kolor z actorPalette jest w team.ts (worldColors uzupełnione o nowe odcienie);
+   - w każdej stojącej klatce dolny wiersz butów to podeszwa, a nad wierzchem buta jest skarpetka;
+   - każda fryzura mieści się w siatce przy wysokościach 22, 24 i 26;
+   - appearanceOf zwraca 'krotkie', gdy zawodnik nie ma ustawionej fryzury.
+```
+
+Gotowe, gdy:
+
+- [ ] Postacie mają cień z lewej, szyję, koszulkę bez rękawów z lamówką i symetrycznymi pasami, wyższe spodenki, skarpetki i buty z białą podeszwą.
+- [ ] Zawodnicy różnią się fryzurą, a nowe pole „fryzura” w składzie działa jak kolor włosów i wzrost.
+- [ ] Animacje, piłka w dłoni i ekran wyboru działają jak przed zmianą.
+
 ### Etap 9 · Tryb trenera (ok. 45 min)
 
 Cel: ukryty tryb, w którym broni trener i szybko staje się najtrudniejszym rywalem w grze. Robimy go na końcu, gdy cała reszta działa, więc niczego w zwykłej grze nie zepsuje.
