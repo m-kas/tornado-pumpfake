@@ -39,9 +39,9 @@ export const GENERIC_RIVAL: RosterPlayer = {
 export const ROSTER: readonly RosterPlayer[] = [
   { id: 'leon-k7', nr: 7, nazwa: 'LEON K.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'krotkie' },
   { id: 'hubert-r8', nr: 8, nazwa: 'HUBERT R.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'krotkie' },
-  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.', skora: 0, wlosy: 2, wzrost: 'wysoki' },
-  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.', skora: 1, wlosy: 3, wzrost: 'sredni', fryzura: 'krecone' },
-  { id: 'nikodem-l15', nr: 15, nazwa: 'NIKODEM Ł.', skora: 1, wlosy: 2, wzrost: 'sredni' },
+  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.', skora: 0, wlosy: 3, wzrost: 'wysoki' },
+  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'krecone' },
+  { id: 'nikodem-l15', nr: 15, nazwa: 'NIKODEM Ł.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'opaska' },
   { id: 'maciej-m18', nr: 18, nazwa: 'MACIEJ M.', skora: 1, wlosy: 2, wzrost: 'niski', fryzura: 'jez' },
   { id: 'oliwier-k23', nr: 23, nazwa: 'OLIWIER K.', skora: 1, wlosy: 2, wzrost: 'sredni' },
   { id: 'jakub-b28', nr: 28, nazwa: 'JAKUB B.', skora: 1, wlosy: 0, wzrost: 'niski' },
