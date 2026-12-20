@@ -38,6 +38,7 @@ import {
 } from '../storage';
 import { PixelPlate } from '../gfx/pixelText';
 import { attachMuteButton, isAudioControlHit } from '../ui/muteButton';
+import { unlockBoardCenter } from '../ui/coachMenuLayout';
 import { titleLetterBoxes, titleStarPosition } from '../ui/titleLayout';
 import {
   TITLE_SHINE_PERIOD_MS,
@@ -333,12 +334,15 @@ export class MenuScene extends Phaser.Scene {
 
   private showUnlockBoard(): void {
     this.unlockBoard?.root.destroy(true);
-    this.unlockBoard = new PixelPlate(this, GAME_WIDTH / 2, 174, 220, {
+    const at = unlockBoardCenter();
+    this.unlockBoard = new PixelPlate(this, at.x, at.y, 220, {
       tint: tintFor(TEXT_PAIRS.banner.fg),
       bg: TEXT_PAIRS.banner.bg,
     });
     this.unlockBoard.setText(COACH_UNLOCK_BOARD);
     this.unlockBoard.setVisible(true);
+    const game = this.scene.get('Game') as GameScene;
+    game.setAttractActorsVisible?.(false);
     this.unlockBoardAt = this.time.now;
     this.time.delayedCall(CONFIG.coach.unlockBoardMs, () => this.dismissUnlockBoard());
   }
@@ -348,6 +352,8 @@ export class MenuScene extends Phaser.Scene {
     if (this.time.now - this.unlockBoardAt < 200) return;
     this.unlockBoard.root.destroy(true);
     this.unlockBoard = undefined;
+    const game = this.scene.get('Game') as GameScene;
+    game.setAttractActorsVisible?.(true);
   }
 
   private placeSecondaryButtons(): void {

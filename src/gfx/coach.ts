@@ -165,8 +165,10 @@ function drawCoachPants(
     vLine(grid, x + 1, from, len, 'k');
     plot(grid, outerLeft ? x : x + 1, from, 'p');
     for (let y = from; y < sock; y += 1) plot(grid, outerLeft ? x : x + 1, y, 'p');
-    plot(grid, x, sock, 'c');
-    plot(grid, x + 1, sock, 'c');
+    // Pants run to the shoes: no white sock row, stripe stays on the outer edge.
+    plot(grid, x, sock, 'k');
+    plot(grid, x + 1, sock, 'k');
+    plot(grid, outerLeft ? x : x + 1, sock, 'p');
     plot(grid, x, sock + 1, outerLeft ? 'a' : 'b');
     plot(grid, x + 1, sock + 1, outerLeft ? 'b' : 'a');
     plot(grid, x, sock + 2, 'e');

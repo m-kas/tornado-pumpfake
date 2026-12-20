@@ -10,6 +10,8 @@ import { allCoachShouts } from '../logic/coachShouts';
 import { COACH_HINT_LED, COACH_UNLOCK_BOARD } from '../logic/coachUnlock';
 import { COACH_MODE } from '../logic/modes';
 import { selectPlayerLabel } from '../logic/vsRival';
+import { unlockBoardRect, UNLOCK_BOARD_GAP } from './coachMenuLayout';
+import { GRAJ_TOP, titleBounds } from './titleLayout';
 import { ledFlashFits } from './ledFlashLayout';
 import {
   GAME_OVER_MIN_GAP,
@@ -143,5 +145,17 @@ describe('coach copy and layout', () => {
     expect(ready.includes('n')).toBe(true);
     expect(ready.includes('g')).toBe(true);
     expect(ready.includes('p')).toBe(true);
+    const pantsToShoes = frames[0]![frames[0]!.length - 3] ?? '';
+    expect(pantsToShoes.includes('c')).toBe(false);
+    expect(pantsToShoes.includes('k') || pantsToShoes.includes('p')).toBe(true);
+  });
+
+  it('keeps the unlock plate between the title and GRAJ with ≥2 px gaps', () => {
+    const plate = unlockBoardRect();
+    const title = titleBounds();
+    expect(plate.y).toBeGreaterThanOrEqual(title.y + title.h + UNLOCK_BOARD_GAP);
+    expect(plate.y + plate.h).toBeLessThanOrEqual(GRAJ_TOP - UNLOCK_BOARD_GAP);
+    expect(plate.x).toBeGreaterThanOrEqual(UNLOCK_BOARD_GAP);
+    expect(plate.x + plate.w).toBeLessThanOrEqual(180 - UNLOCK_BOARD_GAP);
   });
 });

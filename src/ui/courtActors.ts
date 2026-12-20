@@ -132,6 +132,8 @@ export class CourtActors {
   private coachFingerFlipAt = 0;
   private coachFingerAlt = false;
   private showBall = true;
+  /** Menu unlock board hides attract-mode figures so the plate stays clear. */
+  private suppressed = false;
   private playerGroundY: number = COURT.playerFeetY;
   private defenderGroundY: number = COURT.defenderFeetY;
   private readonly scene: Phaser.Scene;
@@ -544,6 +546,25 @@ export class CourtActors {
     return { x: this.player.x + offset.x, y: this.player.y + offset.y };
   }
 
+  setSuppressed(on: boolean): void {
+    this.suppressed = on;
+    this.applySuppressed();
+  }
+
+  private applySuppressed(): void {
+    if (!this.suppressed) {
+      this.player.setVisible(true);
+      this.playerShadow.setVisible(true);
+      return;
+    }
+    this.player.setVisible(false);
+    this.playerShadow.setVisible(false);
+    this.defender.setVisible(false);
+    this.defenderShadow.setVisible(false);
+    this.ball.setVisible(false);
+    this.ballShadow.setVisible(false);
+  }
+
   sync(snap: RunSnapshot, now: number): void {
     this.syncNow = now;
     this.followPhase(snap, now);
@@ -558,6 +579,7 @@ export class CourtActors {
     this.updateDust(now);
     this.updateStars(now);
     this.updateTrail(now);
+    this.applySuppressed();
   }
 
   private followPhase(snap: RunSnapshot, now: number): void {

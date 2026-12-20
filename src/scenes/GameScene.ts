@@ -182,6 +182,11 @@ export class GameScene extends Phaser.Scene {
     this.arena?.led.setText(text);
   }
 
+  /** Hide attract-mode figures while the coach unlock plate is up. */
+  setAttractActorsVisible(visible: boolean): void {
+    this.actors?.setSuppressed(!visible);
+  }
+
   /** PauseScene → GRAJ DALEJ. */
   resumeFromPause(): void {
     if (!this.userPaused) return;
