@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceOf, pickOtherPlayer, playerTag, ROSTER, type HeightId } from './roster';
+import {
+  appearanceOf,
+  pickOtherPlayer,
+  playerTag,
+  ROSTER,
+  type HairColor,
+  type HeightId,
+  type SkinTone,
+} from './roster';
+import { TEAM } from './team';
 
 describe('ROSTER', () => {
   it('lists the team sorted by number, with stable ids and short names', () => {
@@ -16,13 +25,16 @@ describe('ROSTER', () => {
   });
 
   it('uses appearance defaults when optional fields are omitted', () => {
-    const lookDefaults = { skora: 1, wlosy: 0, fryzura: 'krotkie' };
     for (const player of ROSTER) {
-      expect(player.skora).toBeUndefined();
-      expect(player.wlosy).toBeUndefined();
       expect(player.fryzura).toBeUndefined();
       const look = appearanceOf(player);
-      expect({ skora: look.skora, wlosy: look.wlosy, fryzura: look.fryzura }).toEqual(lookDefaults);
+      expect(look.fryzura).toBe('krotkie');
+      if (player.skora === undefined) {
+        expect(look.skora).toBe(1);
+      }
+      if (player.wlosy === undefined) {
+        expect(look.wlosy).toBe(0);
+      }
       if (player.wzrost === undefined) {
         expect(look.wzrost).toBe('sredni');
       }
@@ -43,6 +55,38 @@ describe('ROSTER', () => {
       fryzura: 'krecone' as const,
     };
     expect(appearanceOf(dressed)).toEqual({ skora: 3, wlosy: 4, wzrost: 'wysoki', fryzura: 'krecone' });
+  });
+
+  it('maps assigned jersey numbers to roster skin and hair', () => {
+    const expected: Record<number, { skora: SkinTone; wlosy: HairColor }> = {
+      7: { skora: 1, wlosy: 3 },
+      8: { skora: 1, wlosy: 2 },
+      11: { skora: 0, wlosy: 3 },
+      14: { skora: 1, wlosy: 3 },
+      15: { skora: 1, wlosy: 2 },
+      18: { skora: 1, wlosy: 2 },
+      23: { skora: 1, wlosy: 2 },
+      28: { skora: 1, wlosy: 0 },
+      29: { skora: 0, wlosy: 4 },
+      33: { skora: 1, wlosy: 1 },
+      69: { skora: 1, wlosy: 1 },
+      77: { skora: 2, wlosy: 0 },
+      87: { skora: 2, wlosy: 0 },
+      99: { skora: 2, wlosy: 0 },
+    };
+    expect(TEAM.paleta.skora).toHaveLength(4);
+    expect(TEAM.paleta.wlosy).toHaveLength(5);
+    for (const [nr, colors] of Object.entries(expected)) {
+      const player = ROSTER.find((entry) => entry.nr === Number(nr));
+      expect(player, `nr ${nr}`).toBeDefined();
+      expect(player?.skora, `nr ${nr}`).toBe(colors.skora);
+      expect(player?.wlosy, `nr ${nr}`).toBe(colors.wlosy);
+      const look = appearanceOf(player!);
+      expect(look.skora, `nr ${nr}`).toBe(colors.skora);
+      expect(look.wlosy, `nr ${nr}`).toBe(colors.wlosy);
+      expect(TEAM.paleta.skora[look.skora], `nr ${nr} skin`).toBeDefined();
+      expect(TEAM.paleta.wlosy[look.wlosy], `nr ${nr} hair`).toBeDefined();
+    }
   });
 
   it('maps assigned jersey numbers to roster heights', () => {
