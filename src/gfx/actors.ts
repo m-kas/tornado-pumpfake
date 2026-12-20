@@ -234,15 +234,17 @@ function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): 
     plot(grid, 15 + lean, y + 3, right);
   } else if (arms === 'reach') {
     // Defender block: two separate arms straight up, open palms, no bar.
-    vLine(grid, 2 + lean, y - 8, 8, left);
-    vLine(grid, 13 + lean, y - 8, 8, right);
-    plot(grid, 1 + lean, y - 8, left);
-    plot(grid, 3 + lean, y - 8, left);
-    plot(grid, 12 + lean, y - 8, right);
-    plot(grid, 14 + lean, y - 8, right);
+    // Hands sit 1 px below the old peak so row 0 can hold the outline.
+    vLine(grid, 2 + lean, y - 7, 7, left);
+    vLine(grid, 13 + lean, y - 7, 7, right);
+    plot(grid, 1 + lean, y - 7, left);
+    plot(grid, 3 + lean, y - 7, left);
+    plot(grid, 12 + lean, y - 7, right);
+    plot(grid, 14 + lean, y - 7, right);
   } else if (arms === 'one') {
-    vLine(grid, 13 + lean, y - 8, 8, right);
-    plot(grid, 14 + lean, y - 8, right);
+    // Lay-up reach: hands 1 px lower so the outline above them is not clipped.
+    vLine(grid, 13 + lean, y - 7, 7, right);
+    plot(grid, 14 + lean, y - 7, right);
     vLine(grid, 2 + lean, y, 4, left);
   } else if (arms === 'flail') {
     vLine(grid, 1 + lean, y - 5, 4, left);
@@ -266,7 +268,7 @@ function throwingWrist(arms: Arms, lean: number, ty: number): { x: number; y: nu
   if (arms === 'pump') return { x: 12 + lean, y: ty - 4 };
   if (arms === 'set') return { x: 13 + lean, y: ty - 2 };
   if (arms === 'shoot' || arms === 'swan') return { x: 12 + lean, y: ty - 5 };
-  if (arms === 'one') return { x: 13 + lean, y: ty - 5 };
+  if (arms === 'one') return { x: 13 + lean, y: ty - 4 };
   return { x: 13 + lean, y: ty + 4 };
 }
 
@@ -632,6 +634,11 @@ export function isSkinInk(ch: string | undefined): boolean {
 
 export function attackerKey(id: string): string {
   return `atk-${id}`;
+}
+
+/** Match, menu demo and VS card always use the player's own sheet. */
+export function matchAttackerKey(id: string): string {
+  return attackerKey(id);
 }
 
 /** Other-hand sheet: body flipped, number painted after the flip. */

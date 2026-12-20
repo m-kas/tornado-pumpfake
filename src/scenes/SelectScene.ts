@@ -5,7 +5,7 @@ import { CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { ATK, attackerBlinkFrame, attackerKey, attackerMirrorKey } from '../gfx/actors';
+import { ATK, attackerBlinkFrame, attackerKey } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
 import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
 import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
@@ -46,6 +46,12 @@ import {
   selectPlaqueSize,
   tileRect,
 } from '../ui/selectLayout';
+import {
+  SELECT_CONFIRM_STEPS,
+  selectFacingKey,
+  selectHeldBallOffset,
+  selectSheetFrame,
+} from '../ui/selectPose';
 
 const SLIDE_MS = 160;
 const PUMP_FAKE_MS = 600;
@@ -484,13 +490,11 @@ export class SelectScene extends Phaser.Scene {
     this.setPlaqueText(label);
     this.meta?.setText(selectRecordLine(record));
 
-    const key = attackerKey(player.id);
     const applyPose = () => {
       if (!this.actor || !this.ball) return;
       this.actor.anims.stop();
-      this.actor.setTexture(key, ATK.dribbleA);
       this.actor.setFlipX(false);
-      this.actor.setTexture(this.facingKey(this.startHand()));
+      this.applyActorSheet(this.facingKey(this.startHand()), ATK.dribbleA);
       this.stickBall();
     };
 
@@ -547,9 +551,8 @@ export class SelectScene extends Phaser.Scene {
     );
     this.blinkClock = blink.clock;
     this.actor.setFlipX(false);
-    this.actor.setTexture(this.facingKey(view.hand));
     if (this.reduced || view.phase === 'hold') {
-      this.actor.setFrame(ATK.dribbleA);
+      this.applyActorSheet(this.facingKey(view.hand), ATK.dribbleA);
       this.stickBall();
       return;
     }
@@ -560,7 +563,7 @@ export class SelectScene extends Phaser.Scene {
     if (blink.closed && (frame === ATK.dribbleA || frame === ATK.dribbleB)) {
       frame = attackerBlinkFrame(frame, true);
     }
-    this.actor.setFrame(frame);
+    this.applyActorSheet(this.facingKey(view.hand), frame);
     const scale = SELECT_ACTOR_SCALE;
     const elapsed = now - this.dribbleStartedAt;
     let ballY = view.y;
@@ -586,9 +589,15 @@ export class SelectScene extends Phaser.Scene {
   /** Left hand uses the mirrored sheet so the number stays readable. */
   private facingKey(hand: DribbleHand): string {
     const player = playerById(this.selectedId) ?? ROSTER[0]!;
-    const naturalLeft = handOf(player) === 'lewa';
-    const wantLeft = hand < 0;
-    return naturalLeft === wantLeft ? attackerKey(player.id) : attackerMirrorKey(player.id);
+    return selectFacingKey(player.id, handOf(player), hand);
+  }
+
+  /** Switch sheets without resetting the current frame to 0. */
+  private applyActorSheet(key: string, frame: number): void {
+    if (!this.actor) return;
+    const next = selectSheetFrame(frame, key);
+    if (this.actor.texture.key !== next.key) this.actor.setTexture(next.key, next.frame);
+    else if (Number(this.actor.frame.name) !== next.frame) this.actor.setFrame(next.frame);
   }
 
   private stickBall(): void {
@@ -598,10 +607,12 @@ export class SelectScene extends Phaser.Scene {
       return;
     }
     this.actor.setFlipX(false);
-    this.actor.setTexture(this.facingKey(this.startHand()));
+    const current = Number(this.actor.frame.name);
+    this.applyActorSheet(this.facingKey(this.startHand()), Number.isFinite(current) ? current : ATK.dribbleA);
+    const held = selectHeldBallOffset(this.startHand(), SELECT_ACTOR_SCALE);
     this.ball.setPosition(
-      Math.round(this.actor.x + 6 * SELECT_ACTOR_SCALE),
-      Math.round(this.actor.y - 8 * SELECT_ACTOR_SCALE),
+      Math.round(this.actor.x + held.x),
+      Math.round(this.actor.y + held.y),
     );
     this.ballShadow?.setVisible(false);
   }
@@ -689,7 +700,6 @@ export class SelectScene extends Phaser.Scene {
     this.runSeed = seedFromUrl();
 
     const player = playerById(this.selectedId) ?? ROSTER[0]!;
-    const key = attackerKey(player.id);
 
     // Etap 8d: skip the pre-match VS screen — go straight into Game on level 1.
     const goGame = () => {
@@ -702,20 +712,13 @@ export class SelectScene extends Phaser.Scene {
     }
 
     this.actor.stop();
-    this.actor.setTexture(key, ATK.fakeSet);
+    this.applyActorSheet(this.facingKey(this.startHand()), ATK.fakeSet);
     this.stickBall();
-    const frames: Array<{ frame: number; at: number }> = [
-      { frame: ATK.fakeSet, at: 0 },
-      { frame: ATK.fakeFace, at: 100 },
-      { frame: ATK.fakePump, at: 200 },
-      { frame: ATK.release, at: 320 },
-      { frame: ATK.fakeFace, at: 440 },
-      { frame: ATK.fakeBack, at: 520 },
-    ];
-    for (const step of frames) {
+    for (const step of SELECT_CONFIRM_STEPS) {
       this.confirmTimers.push(
         this.time.delayedCall(step.at, () => {
-          this.actor?.setFrame(step.frame);
+          if (!this.actor) return;
+          this.applyActorSheet(this.facingKey(this.startHand()), step.frame);
           this.stickBall();
         }),
       );

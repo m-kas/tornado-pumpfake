@@ -8,9 +8,8 @@ import {
   DEF,
   attackerBlinkFrame,
   ballInHand,
-  attackerKey,
-  attackerMirrorKey,
   defenderBlinkFrame,
+  matchAttackerKey,
   defenderKey,
 } from '../gfx/actors';
 import { COURT } from '../gfx/court';
@@ -160,7 +159,7 @@ export class CourtActors {
     this.scene = scene;
     this.layer = layer;
     this.hand = handOf(player);
-    this.atkKey = this.hand === 'lewa' ? attackerMirrorKey(player.id) : attackerKey(player.id);
+    this.atkKey = matchAttackerKey(player.id);
     this.dribbleHand = this.hand === 'lewa' ? -1 : 1;
     this.reduced = prefersReducedMotion();
     const seed = (Math.random() * 0xffffffff) >>> 0;

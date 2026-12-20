@@ -633,6 +633,30 @@ describe('actors', () => {
     expect(curly[1]).toMatch(/[hl]/);
   });
 
+  it('keeps row 0 of every frame as outline only', () => {
+    const styles = ['krotkie', 'jez', 'krecone', 'opaska'] as const;
+    for (const height of [22, 24, 26] as const) {
+      for (const style of styles) {
+        const frames = [
+          ...attackerFrames(height, 29, 'prawa', style),
+          ...attackerFrames(height, 29, 'lewa', style),
+          ...attackerMirrorFrames(height, 29, 'prawa', style),
+          ...attackerMirrorFrames(height, 29, 'lewa', style),
+          ...defenderFrames(height, 29, style),
+        ];
+        for (const [index, frame] of frames.entries()) {
+          const row = frame[0] ?? '';
+          for (let x = 0; x < row.length; x += 1) {
+            const ch = row[x];
+            expect(ch === '.' || ch === 'o', `h${height} ${style} frame ${index} x${x}=${ch}`).toBe(
+              true,
+            );
+          }
+        }
+      }
+    }
+  });
+
   it('reads mirrored jersey digits left to right as the player number', () => {
     for (const player of ROSTER) {
       if (player.nr <= 0) continue;
@@ -657,7 +681,7 @@ describe('actors', () => {
     const block = def[DEF.block] ?? [];
     expect(ready[4]?.includes('s') || ready[3]?.includes('s')).toBe(true);
     expect(dribble[0]?.includes('s')).toBe(false);
-    expect(rowInk(block, 0)).toBeGreaterThan(rowInk(dribble, 0));
+    expect(rowInk(block, 1)).toBeGreaterThan(rowInk(dribble, 1));
     expect(rowInk(jump, 23) + rowInk(jump, 24)).toBe(0);
     expect(rowInk(ready, 24)).toBeGreaterThan(0);
     expect(rowInk(fall, 0) + rowInk(fall, 1) + rowInk(fall, 2)).toBe(0);
