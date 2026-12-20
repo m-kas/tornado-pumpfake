@@ -62,7 +62,7 @@ import { setMusicDucked, setMusicGameLevel } from '../audio/music';
 import { SfxId } from '../audio/sfx';
 import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
-import { createActionButtons } from '../ui/buttons';
+import { createActionButtons, type ActionPad } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
 import { debugStartLevel } from '../logic/debugQuery';
@@ -111,6 +111,7 @@ const INPUT_MAP: Partial<Record<InputEventName, PlayerInput>> = {
 
 export class GameScene extends Phaser.Scene {
   private inputController?: GameInput;
+  private actionPad?: ActionPad;
   private debugHud?: DebugHud;
   private hud?: Hud;
   private meter?: ShotMeter;
@@ -317,14 +318,16 @@ export class GameScene extends Phaser.Scene {
     if (this.pres.hud && this.pres.meter && this.pres.buttons) {
       this.hud = new Hud(this, () => this.requestPause());
       this.meter = new ShotMeter(this);
-      const buttons = createActionButtons(this);
-      this.inputController = new GameInput(this, buttons, (event, realMs) =>
+      const pad = createActionButtons(this);
+      this.actionPad = pad;
+      this.inputController = new GameInput(this, pad.buttons, (event, realMs) =>
         this.onInput(event, realMs),
       );
     } else {
       this.hud = undefined;
       this.meter = undefined;
       this.inputController = undefined;
+      this.actionPad = undefined;
       this.demoDriver = new DemoDriver(createRng(seed ^ 0xdec0), {
         tap: (input) => this.onInput(input),
         shootStart: () => this.onInput('shootStart'),
@@ -492,6 +495,7 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
       this.inputController = undefined;
+      this.actionPad = undefined;
       this.meter?.destroy();
       this.meter = undefined;
       this.hud = undefined;
@@ -607,6 +611,8 @@ export class GameScene extends Phaser.Scene {
 
     this.actors?.sync(snap, now);
     this.syncOpenMarker(snap);
+    this.actionPad?.setOpenVisible(!!this.openMarker?.isVisible());
+    this.actionPad?.update(realNow);
     this.debugHud?.setDefender(
       snap.profile
         ? { snapshot: snap.defender, now, blockChance: snap.profile.blockChance }
@@ -660,6 +666,13 @@ export class GameScene extends Phaser.Scene {
   private onInput(event: InputEventName, eventRealMs?: number): void {
     if (this.userPaused || this.tutorial) return;
     this.debugHud?.noteInput(event);
+    if (event === 'fake' || event === 'crossover' || event === 'drive') {
+      this.actionPad?.pressTap(event);
+    } else if (event === 'shootStart') {
+      this.actionPad?.setShootHeld(true);
+    } else if (event === 'shootRelease') {
+      this.actionPad?.setShootHeld(false);
+    }
     const mapped = INPUT_MAP[event];
     if (!mapped) return;
     const realNow = eventRealMs ?? this.time.now;

@@ -32,6 +32,16 @@ import {
 import { actorPalette } from './palette';
 import { canvasFromImage, hexRgb, installCanvas, installSheet, paintGrid, scaleNearest } from './pixels';
 import {
+  TITLE_CHARS,
+  TITLE_INK,
+  TITLE_STAR_FRAMES,
+  titleLetterGrid,
+  titleLetterTextureKey,
+  titleStarTextureKey,
+  type TitleFaceMode,
+  type TitleInk,
+} from './titleLetters';
+import {
   BACKBOARD,
   BALL,
   BALL_MONEY,
@@ -390,4 +400,33 @@ export function installPixelArt(scene: Phaser.Scene): void {
   installFloorMark(scene);
   installProps(scene);
   installPeople(scene);
+  installTitleArt(scene);
+}
+
+function titleGridToRows(grid: TitleInk[][]): string[] {
+  return grid.map((row) => row.join(''));
+}
+
+function installTitleArt(scene: Phaser.Scene): void {
+  const palette: Record<string, string | null> = { '.': null, ...TITLE_INK };
+  const modes: TitleFaceMode[] = ['rest', 'gold', 'white'];
+  for (const ch of TITLE_CHARS) {
+    for (const mode of modes) {
+      const key = titleLetterTextureKey(ch, mode);
+      if (scene.textures.exists(key)) continue;
+      const grid = titleLetterGrid(ch, mode);
+      const rows = titleGridToRows(grid);
+      const image = new ImageData(grid[0]?.length ?? 1, grid.length);
+      paintGrid(image, rows, 0, 0, palette);
+      installCanvas(scene, key, canvasFromImage(image));
+    }
+  }
+  TITLE_STAR_FRAMES.forEach((frame, index) => {
+    const key = titleStarTextureKey(index as 0 | 1);
+    if (scene.textures.exists(key)) return;
+    const rows = titleGridToRows(frame);
+    const image = new ImageData(5, 5);
+    paintGrid(image, rows, 0, 0, palette);
+    installCanvas(scene, key, canvasFromImage(image));
+  });
 }

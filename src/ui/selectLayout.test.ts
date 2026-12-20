@@ -19,6 +19,7 @@ import {
   gridRect,
   headerRect,
   losujButtonRect,
+  tileVisualRect,
   moveTileCursor,
   SELECT_ACTOR_FEET_Y,
   SELECT_FOOTER_TOP,
@@ -171,6 +172,28 @@ describe('select arcade layout', () => {
     expect(gapBetween(losuj, graj)).toBeGreaterThanOrEqual(SELECT_MIN_GAP);
     expect(losuj.y).toBeGreaterThanOrEqual(SELECT_FOOTER_TOP);
     expect(graj.y + graj.h).toBeLessThanOrEqual(GAME_HEIGHT);
+  });
+
+  it('keeps tiles with shadow and lift from overlapping each other or LOSUJ / GRAJ', () => {
+    const losuj = losujButtonRect();
+    const graj = grajButtonRect();
+    for (let i = 0; i < ROSTER.length; i += 1) {
+      for (const selected of [false, true]) {
+        const a = tileVisualRect(i, selected);
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.w).toBeLessThanOrEqual(GAME_WIDTH);
+        expect(gapBetween(a, losuj), `tile ${i} losuj`).toBeGreaterThanOrEqual(1);
+        expect(gapBetween(a, graj), `tile ${i} graj`).toBeGreaterThanOrEqual(1);
+        for (let j = i + 1; j < ROSTER.length; j += 1) {
+          const bIdle = tileVisualRect(j, false);
+          expect(gapBetween(a, bIdle), `${i}/${j} idle`).toBeGreaterThanOrEqual(1);
+          if (!selected) {
+            const bOn = tileVisualRect(j, true);
+            expect(gapBetween(a, bOn), `${i}/${j} lift`).toBeGreaterThanOrEqual(1);
+          }
+        }
+      }
+    }
   });
 
   it('moves the tile cursor with arrow keys and clamps to the roster', () => {

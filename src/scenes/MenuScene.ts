@@ -12,6 +12,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
+import { titleLetterTextureKey, titleStarTextureKey } from '../gfx/titleLetters';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import {
   menuLedFromRecords,
@@ -21,19 +22,18 @@ import { DEFAULT_MODE } from '../logic/modes';
 import { pulseActive, pulsePhaseFromClock, pulsePhaseFromMusic } from '../logic/pulsePhase';
 import { loadRecords, summarizeDeviceMode } from '../storage';
 import { attachMuteButton, isAudioControlHit } from '../ui/muteButton';
+import { titleLetterBoxes, titleStarPosition } from '../ui/titleLayout';
 import {
-  TITLE_COLOR,
-  TITLE_SHINE_COLOR,
-  TITLE_SHINE_LETTER_MS,
-  TITLE_SHINE_LINE2_DELAY_MS,
   TITLE_SHINE_PERIOD_MS,
-  titleShineStartMs,
+  TITLE_STAR_FRAMES,
+  TITLE_STAR_MS,
+  titleShineEndMs,
+  titleShineRole,
 } from '../ui/titleShine';
 import { createTutorialOverlay, type TutorialOverlay } from '../ui/tutorial';
 import { TEX_LOGO } from './BootScene';
 import type { GameScene } from './GameScene';
 
-const TITLE = 'TORNADO\nPUMPFAKE';
 const REGISTRY_TITLE_DROPPED = 'menuTitleDropped';
 const LETTER_DROP_GAP_MS = 50;
 const LETTER_DROP_MAX_MS = 1200;
@@ -57,7 +57,10 @@ export class MenuScene extends Phaser.Scene {
   private starting = false;
   private logoHit?: Phaser.GameObjects.Zone;
   private windGfx: Phaser.GameObjects.Graphics[] = [];
-  private titleLetters: Phaser.GameObjects.BitmapText[] = [];
+  private titleLetters: Phaser.GameObjects.Image[] = [];
+  private titleStar?: Phaser.GameObjects.Image;
+  private shineStartedAt = -1;
+  private nextShineAt = 0;
   private tutorial?: TutorialOverlay;
   private jakGracBg?: Phaser.GameObjects.Rectangle;
 
@@ -70,6 +73,9 @@ export class MenuScene extends Phaser.Scene {
     this.pulseClockStart = this.time.now;
     this.windGfx = [];
     this.titleLetters = [];
+    this.titleStar = undefined;
+    this.shineStartedAt = -1;
+    this.nextShineAt = this.time.now + TITLE_SHINE_PERIOD_MS;
     this.tutorial?.destroy();
     this.tutorial = undefined;
 
@@ -110,7 +116,6 @@ export class MenuScene extends Phaser.Scene {
 
     if (!reduced) {
       this.buildWindTrails(logo.x, logo.y);
-      this.scheduleShine();
     }
 
     this.buildGrajButton();
@@ -192,6 +197,7 @@ export class MenuScene extends Phaser.Scene {
   update(_time: number, _delta: number): void {
     this.updateGrajPulse();
     this.updateWind();
+    this.updateTitleShine();
   }
 
   private isLogoHit(x: number, y: number): boolean {
@@ -241,94 +247,96 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private buildTitle(instant: boolean): void {
-    const lines = TITLE.split('\n');
-    const size = 12;
-    const lineGap = 3;
-    const startY = 118;
-    const letters: Phaser.GameObjects.BitmapText[] = [];
+    const boxes = titleLetterBoxes();
+    const letters: Phaser.GameObjects.Image[] = [];
     let delay = 0;
-    const baseTint = tintFor(TITLE_COLOR);
+    const lineLens = [0, 0];
 
-    for (let li = 0; li < lines.length; li += 1) {
-      const line = lines[li]!;
-      const y = startY + li * (size + lineGap);
-      // Measure full line width for centering.
-      const probe = pixelText(this, 0, 0, line, {
-        size,
-        tint: baseTint,
-        origin: [0, 0.5],
-      });
-      const totalW = probe.width;
-      probe.destroy();
-      let x = Math.round(GAME_WIDTH / 2 - totalW / 2);
-      let indexInLine = 0;
-      for (const ch of line) {
-        // Invisible / above the top of the screen until the fall starts.
-        const letter = pixelText(this, x, instant ? y : -size, ch, {
-          size,
-          tint: baseTint,
-          origin: [0, 0.5],
-        }).setDepth(100);
-        letter.setData('line', li);
-        letter.setData('indexInLine', indexInLine);
-        if (!instant) letter.setAlpha(0);
-        letters.push(letter);
-        if (!instant) {
-          const catchDelay = Math.min(delay, LETTER_DROP_MAX_MS - 200);
-          this.tweens.add({
-            targets: letter,
-            y,
-            alpha: 1,
-            duration: 180,
-            delay: catchDelay,
-            ease: 'Bounce.easeOut',
-            onStart: () => {
-              letter.setAlpha(1);
-            },
-          });
-          delay += LETTER_DROP_GAP_MS;
-        }
-        x += letter.width + 1;
-        indexInLine += 1;
+    for (const box of boxes) {
+      lineLens[box.line] = (lineLens[box.line] ?? 0) + 1;
+      const letter = this.add
+        .image(box.x, instant ? box.y : -box.h, titleLetterTextureKey(box.ch, 'rest'))
+        .setOrigin(0, 0)
+        .setDepth(100);
+      letter.setData('line', box.line);
+      letter.setData('indexInLine', box.indexInLine);
+      letter.setData('ch', box.ch);
+      letter.setData('restY', box.y);
+      letter.setData('lineLen', 0);
+      if (!instant) letter.setAlpha(0);
+      letters.push(letter);
+      if (!instant) {
+        const catchDelay = Math.min(delay, LETTER_DROP_MAX_MS - 200);
+        this.tweens.add({
+          targets: letter,
+          y: box.y,
+          alpha: 1,
+          duration: 180,
+          delay: catchDelay,
+          ease: 'Bounce.easeOut',
+          onStart: () => {
+            letter.setAlpha(1);
+          },
+          onUpdate: () => {
+            letter.y = Math.round(letter.y);
+          },
+        });
+        delay += LETTER_DROP_GAP_MS;
       }
     }
+    for (const letter of letters) {
+      const line = Number(letter.getData('line') ?? 0);
+      letter.setData('lineLen', lineLens[line] ?? 0);
+    }
     this.titleLetters = letters;
+
+    const starAt = titleStarPosition();
+    this.titleStar = this.add
+      .image(starAt.x, starAt.y, titleStarTextureKey(0))
+      .setOrigin(0, 0)
+      .setDepth(101)
+      .setVisible(false);
   }
 
-  private scheduleShine(): void {
-    const run = () => {
-      if (!this.scene.isActive()) return;
-      this.playShine();
-      this.time.delayedCall(TITLE_SHINE_PERIOD_MS, run);
-    };
-    this.time.delayedCall(TITLE_SHINE_PERIOD_MS, run);
-  }
-
-  /**
-   * L→R per-letter shine: each glyph bright ~80 ms; line 2 delayed +60 ms.
-   */
-  private playShine(): void {
+  private updateTitleShine(): void {
     if (prefersReducedMotion() || this.titleLetters.length === 0) return;
-    const base = tintFor(TITLE_COLOR);
-    const bright = tintFor(TITLE_SHINE_COLOR);
-    for (const letter of this.titleLetters) letter.setTint(base);
+    const now = this.time.now;
+    if (this.shineStartedAt < 0 && now >= this.nextShineAt) {
+      this.shineStartedAt = now;
+    }
+    if (this.shineStartedAt < 0) {
+      this.paintTitleFaces(-1);
+      this.titleStar?.setVisible(false);
+      return;
+    }
+    const elapsed = now - this.shineStartedAt;
+    const waveEnd = titleShineEndMs(7, 8);
+    if (elapsed < waveEnd) {
+      this.paintTitleFaces(elapsed);
+      this.titleStar?.setVisible(false);
+      return;
+    }
+    this.paintTitleFaces(-1);
+    const starElapsed = elapsed - waveEnd;
+    if (starElapsed < TITLE_STAR_MS && this.titleStar) {
+      const frame = starElapsed < TITLE_STAR_MS / TITLE_STAR_FRAMES ? 0 : 1;
+      this.titleStar.setTexture(titleStarTextureKey(frame as 0 | 1));
+      this.titleStar.setVisible(true);
+      return;
+    }
+    this.titleStar?.setVisible(false);
+    this.shineStartedAt = -1;
+    this.nextShineAt = now + TITLE_SHINE_PERIOD_MS;
+  }
+
+  private paintTitleFaces(elapsedMs: number): void {
     for (const letter of this.titleLetters) {
+      const ch = String(letter.getData('ch') ?? '');
       const line = Number(letter.getData('line') ?? 0);
       const indexInLine = Number(letter.getData('indexInLine') ?? 0);
-      const start = titleShineStartMs(
-        line,
-        indexInLine,
-        TITLE_SHINE_LETTER_MS,
-        TITLE_SHINE_LINE2_DELAY_MS,
-      );
-      this.time.delayedCall(start, () => {
-        if (!this.scene.isActive()) return;
-        letter.setTint(bright);
-      });
-      this.time.delayedCall(start + TITLE_SHINE_LETTER_MS, () => {
-        if (!this.scene.isActive()) return;
-        letter.setTint(base);
-      });
+      const lineLen = Number(letter.getData('lineLen') ?? 0);
+      const role = elapsedMs < 0 ? 'rest' : titleShineRole(line, indexInLine, lineLen, elapsedMs);
+      letter.setTexture(titleLetterTextureKey(ch, role));
     }
   }
 
