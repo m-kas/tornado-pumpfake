@@ -3,12 +3,17 @@ import { TEAM } from './team';
 /** Kolory paska przeglądarki i manifestu. Wartości wyłącznie z team.ts. */
 export const THEME_COLOR = TEAM.kolory.ciemny;
 
+export const PAGE_DESCRIPTION =
+  'Pixelowa koszykówka 1 na 1: wybierz zawodnika Tornado Rzeszów i zdobądź punkty przeciwko obrońcy.';
+
 export function webManifest(): {
   name: string;
   short_name: string;
+  description: string;
   start_url: string;
   scope: string;
   display: string;
+  orientation: string;
   background_color: string;
   theme_color: string;
   icons: Array<{ src: string; sizes: string; type: string; purpose: string }>;
@@ -16,9 +21,11 @@ export function webManifest(): {
   return {
     name: 'Tornado Pumpfake',
     short_name: TEAM.skrot,
+    description: PAGE_DESCRIPTION,
     start_url: './',
     scope: './',
-    display: 'standalone',
+    display: 'fullscreen',
+    orientation: 'portrait',
     background_color: TEAM.kolory.ciemny,
     theme_color: THEME_COLOR,
     icons: [

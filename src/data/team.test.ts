@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, relativeLuminance } from './contrast';
 import { LOGO_BARWY, TEAM, hexToNumber } from './team';
-import { webManifest } from './webManifest';
+import { PAGE_DESCRIPTION, webManifest } from './webManifest';
 
 describe('TEAM', () => {
   it('names the club and points at the logo files', () => {
@@ -32,6 +32,11 @@ describe('TEAM', () => {
     expect(manifest.theme_color).toBe(TEAM.kolory.ciemny);
     expect(manifest.background_color).toBe(TEAM.kolory.ciemny);
     expect(manifest.short_name).toBe(TEAM.skrot);
+    expect(manifest.display).toBe('fullscreen');
+    expect(manifest.orientation).toBe('portrait');
+    expect(manifest.start_url).toBe('./');
+    expect(manifest.scope).toBe('./');
+    expect(manifest.description).toBe(PAGE_DESCRIPTION);
     expect(manifest.icons.map((icon) => icon.src)).toContain(TEAM.logo.pelne);
     expect(manifest.icons.filter((icon) => icon.src === 'team/icon-192.png')).toEqual([
       expect.objectContaining({ sizes: '192x192', purpose: 'any' }),
