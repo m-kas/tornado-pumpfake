@@ -21,7 +21,7 @@ import {
   playerHasCoachStar,
   saveSelectedPlayerId,
 } from '../storage';
-import { titleStarTextureKey } from '../gfx/titleLetters';
+import { coachStarTextureKey } from '../gfx/coachStar';
 import { attachMuteButton } from '../ui/muteButton';
 import {
   grajButtonRect,
@@ -277,9 +277,9 @@ export class SelectScene extends Phaser.Scene {
         tint: tintFor(TEXT_PAIRS.card.fg),
         depth: 5,
       });
-      const starAt = selectTileStarRect(r);
+      const starAt = selectTileStarRect(r, player.nr);
       const star = this.add
-        .image(starAt.x, starAt.y, titleStarTextureKey(0))
+        .image(starAt.x, starAt.y, coachStarTextureKey())
         .setOrigin(0, 0)
         .setDepth(5)
         .setVisible(false);
@@ -354,7 +354,11 @@ export class SelectScene extends Phaser.Scene {
     tile.numberShadow.setPosition(nx + 1, ny + 1);
     tile.number.setPosition(nx, ny);
     tile.number.setTint(tintFor(selected ? TEAM.paleta.bialy.swiatlo : TEXT_PAIRS.card.fg));
-    const starAt = selectTileStarRect({ x, y, w: SELECT_TILE_W, h: SELECT_TILE_H });
+    const starAt = selectTileStarRect(
+      { x, y, w: SELECT_TILE_W, h: SELECT_TILE_H },
+      playerById(tile.id)?.nr ?? '',
+      selected,
+    );
     tile.star.setPosition(starAt.x, starAt.y);
     tile.star.setVisible(playerHasCoachStar(tile.id, CONFIG.coach.starFromLevel));
   }
@@ -366,7 +370,7 @@ export class SelectScene extends Phaser.Scene {
     const text = this.plaque.text;
     const starAt = selectPlaqueStarRect(text);
     const star = this.add
-      .image(starAt.x, starAt.y, titleStarTextureKey(0))
+      .image(starAt.x, starAt.y, coachStarTextureKey())
       .setOrigin(0, 0)
       .setDepth(6);
     this.plaqueStar = star;

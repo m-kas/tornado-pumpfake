@@ -10,7 +10,7 @@ import { allCoachShouts } from '../logic/coachShouts';
 import { COACH_HINT_LED, COACH_UNLOCK_BOARD } from '../logic/coachUnlock';
 import { COACH_MODE } from '../logic/modes';
 import { selectPlayerLabel } from '../logic/vsRival';
-import { unlockBoardRect, UNLOCK_BOARD_GAP } from './coachMenuLayout';
+import { unlockBoardGrajGap, unlockBoardRect, UNLOCK_BOARD_GAP } from './coachMenuLayout';
 import { GRAJ_TOP, titleBounds } from './titleLayout';
 import { ledFlashFits } from './ledFlashLayout';
 import {
@@ -23,6 +23,7 @@ import {
 import {
   SELECT_MIN_GAP,
   selectPlaqueStarRect,
+  selectTileDigitRect,
   selectTileStarRect,
   statsLineFits,
   tileRect,
@@ -63,6 +64,18 @@ describe('coach copy and layout', () => {
     }
     expect(missingGlyphs(COACH_UNLOCK_BOARD)).toEqual([]);
     expect(missingGlyphs(COACH_MODE.vsTitle(1, true))).toEqual([]);
+    expect(missingGlyphs('TRENER PRZYSPIESZA')).toEqual([]);
+    expect(missingGlyphs('TRENER POKONANY!')).toEqual([]);
+  });
+
+  it('uses coach level-up captions for levels 2, 5 and 6', () => {
+    expect(COACH_MODE.vsTitle(2, false)).toBe('POZIOM 2');
+    expect(COACH_MODE.vsTitle(5, false)).toBe('POZIOM 5');
+    expect(COACH_MODE.vsTitle(6, false)).toBe('POZIOM 6');
+    expect(COACH_MODE.vsCaption(2, false)).toBe('TRENER PRZYSPIESZA');
+    expect(COACH_MODE.vsCaption(5, false)).toBe('TRENER POKONANY!');
+    expect(COACH_MODE.vsCaption(6, false)).toBe('TRENER PRZYSPIESZA');
+    expect(COACH_MODE.vsCaption(1, true)).toBeNull();
   });
 
   it('fits the coach VS card and court at height 30 with ≥2 px gaps', () => {
@@ -116,12 +129,27 @@ describe('coach copy and layout', () => {
     expect(courtTop).toBeGreaterThanOrEqual(COURT.boardsBottom + VS_CARD_EDGE);
   });
 
-  it('keeps the star on the tile and beside the name plate', () => {
-    const tile = tileRect(0);
-    const star = selectTileStarRect(tile);
-    expect(star.x).toBeGreaterThanOrEqual(tile.x + SELECT_MIN_GAP);
-    expect(star.y).toBeGreaterThanOrEqual(tile.y + SELECT_MIN_GAP);
-    expect(star.x + star.w).toBeLessThanOrEqual(tile.x + tile.w - SELECT_MIN_GAP);
+  it('keeps the star on every tile without covering the digits', () => {
+    for (const [index, player] of ROSTER.entries()) {
+      const tile = tileRect(index);
+      for (const selected of [false, true]) {
+        const drawn = selected ? { ...tile, y: tile.y - 1 } : tile;
+        const star = selectTileStarRect(drawn, player.nr, selected);
+        const digits = selectTileDigitRect(drawn, player.nr, selected);
+        const overlap =
+          star.x < digits.x + digits.w &&
+          star.x + star.w > digits.x &&
+          star.y < digits.y + digits.h &&
+          star.y + star.h > digits.y;
+        expect(star.w, String(player.nr)).toBe(7);
+        expect(star.h, String(player.nr)).toBe(7);
+        expect(star.x, String(player.nr)).toBeGreaterThanOrEqual(drawn.x);
+        expect(star.y, String(player.nr)).toBeGreaterThanOrEqual(drawn.y);
+        expect(star.x + star.w, String(player.nr)).toBeLessThanOrEqual(drawn.x + drawn.w);
+        expect(star.y + star.h, String(player.nr)).toBeLessThanOrEqual(drawn.y + drawn.h);
+        expect(overlap, `${player.nr} selected=${selected}`).toBe(false);
+      }
+    }
     for (const player of ROSTER) {
       const plateStar = selectPlaqueStarRect(selectPlayerLabel(player));
       expect(plateStar.x + plateStar.w).toBeLessThanOrEqual(GAME_WIDTH - SELECT_MIN_GAP);
@@ -145,6 +173,7 @@ describe('coach copy and layout', () => {
     expect(ready.includes('n')).toBe(true);
     expect(ready.includes('g')).toBe(true);
     expect(ready.includes('p')).toBe(true);
+    expect(ready.includes('u')).toBe(true);
     const pantsToShoes = frames[0]![frames[0]!.length - 3] ?? '';
     expect(pantsToShoes.includes('c')).toBe(false);
     expect(pantsToShoes.includes('k')).toBe(true);
@@ -154,14 +183,39 @@ describe('coach copy and layout', () => {
     const stripe = [...pantsToShoes].filter((ch) => ch === 'p').length;
     expect(black).toBeGreaterThan(stripe);
     expect(black).toBeGreaterThanOrEqual(6);
+
+    const whistleRows = frames[0]!.slice(6, 12);
+    const silver: Array<{ x: number; y: number }> = [];
+    whistleRows.forEach((row, index) => {
+      for (let x = 0; x < row.length; x += 1) {
+        if (row[x] === 'g') silver.push({ x, y: index + 6 });
+      }
+    });
+    expect(silver).toHaveLength(2);
+    expect(silver.every((pixel) => pixel.x >= 6 && pixel.x <= 9)).toBe(true);
+    expect(Math.abs(silver[0]!.x - silver[1]!.x)).toBe(1);
+    expect(silver[0]!.y).toBe(silver[1]!.y);
+
+    for (const frameIndex of [0, 1, 13]) {
+      const frame = frames[frameIndex]!;
+      const waist = frame.find((row, y) => y > 8 && row.includes('u') && !frame[y + 1]?.includes('n'));
+      expect(waist, `waist frame ${frameIndex}`).toBeTruthy();
+      expect([...(waist ?? '')].filter((ch) => ch === 'u').length).toBeGreaterThanOrEqual(6);
+    }
   });
 
-  it('keeps the unlock plate between the title and GRAJ with ≥2 px gaps', () => {
+  it('centers the unlock plate on the title, inside the screen and ≥2 px from GRAJ', () => {
     const plate = unlockBoardRect();
     const title = titleBounds();
-    expect(plate.y).toBeGreaterThanOrEqual(title.y + title.h + UNLOCK_BOARD_GAP);
+    const titleCx = title.x + Math.floor(title.w / 2);
+    const titleCy = title.y + Math.floor(title.h / 2);
+    expect(plate.x + Math.floor(plate.w / 2)).toBe(titleCx);
+    expect(plate.y + Math.floor(plate.h / 2)).toBe(titleCy);
+    expect(plate.x).toBeGreaterThanOrEqual(0);
+    expect(plate.y).toBeGreaterThanOrEqual(0);
+    expect(plate.x + plate.w).toBeLessThanOrEqual(180);
+    expect(plate.y + plate.h).toBeLessThanOrEqual(320);
+    expect(unlockBoardGrajGap()).toBeGreaterThanOrEqual(UNLOCK_BOARD_GAP);
     expect(plate.y + plate.h).toBeLessThanOrEqual(GRAJ_TOP - UNLOCK_BOARD_GAP);
-    expect(plate.x).toBeGreaterThanOrEqual(UNLOCK_BOARD_GAP);
-    expect(plate.x + plate.w).toBeLessThanOrEqual(180 - UNLOCK_BOARD_GAP);
   });
 });

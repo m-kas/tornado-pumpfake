@@ -33,6 +33,7 @@ import {
 } from './fontGlyphs';
 import { actorPalette, coachPalette } from './palette';
 import { coachFrames } from './coach';
+import { COACH_STAR_GRID, COACH_STAR_PALETTE, coachStarTextureKey } from './coachStar';
 import { canvasFromImage, hexRgb, installCanvas, installSheet, paintGrid, scaleNearest } from './pixels';
 import {
   TITLE_CHARS,
@@ -419,6 +420,15 @@ export function installPixelArt(scene: Phaser.Scene): void {
   installProps(scene);
   installPeople(scene);
   installTitleArt(scene);
+  installCoachStar(scene);
+}
+
+function installCoachStar(scene: Phaser.Scene): void {
+  const key = coachStarTextureKey();
+  if (scene.textures.exists(key)) return;
+  const image = new ImageData(COACH_STAR_GRID[0]?.length ?? 1, COACH_STAR_GRID.length);
+  paintGrid(image, [...COACH_STAR_GRID], 0, 0, COACH_STAR_PALETTE);
+  installCanvas(scene, key, canvasFromImage(image));
 }
 
 function titleGridToRows(grid: TitleInk[][]): string[] {

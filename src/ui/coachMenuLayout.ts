@@ -8,20 +8,25 @@ export const UNLOCK_BOARD_GAP = 2;
 
 export type UnlockBoardRect = { x: number; y: number; w: number; h: number };
 
-/** Plate sits in the band between PUMPFAKE and GRAJ, with ≥2 px gaps. */
+/** Dark plate centered on the title lettering, bold HUD text at integer scale. */
 export function unlockBoardRect(): UnlockBoardRect {
   const title = titleBounds();
-  const w = measureTextWidth(COACH_UNLOCK_BOARD) + 4;
+  const w = measureTextWidth(COACH_UNLOCK_BOARD, true) + 4;
   const h = FONT_LINE_HEIGHT + 2;
-  const bandTop = title.y + title.h + UNLOCK_BOARD_GAP;
-  const bandBottom = GRAJ_TOP - UNLOCK_BOARD_GAP;
-  const slack = Math.max(0, bandBottom - bandTop - h);
-  const y = bandTop + Math.floor(slack / 2);
-  const x = Math.floor((180 - w) / 2);
+  const cx = title.x + Math.floor(title.w / 2);
+  const cy = title.y + Math.floor(title.h / 2);
+  const x = cx - Math.floor(w / 2);
+  const y = cy - Math.floor(h / 2);
   return { x, y, w, h };
 }
 
 export function unlockBoardCenter(): { x: number; y: number } {
   const rect = unlockBoardRect();
   return { x: rect.x + Math.floor(rect.w / 2), y: rect.y + Math.floor(rect.h / 2) };
+}
+
+/** Gap from the plate bottom to the GRAJ button top. */
+export function unlockBoardGrajGap(): number {
+  const plate = unlockBoardRect();
+  return GRAJ_TOP - (plate.y + plate.h);
 }

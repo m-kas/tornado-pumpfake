@@ -27,20 +27,24 @@ describe('share text', () => {
         },
         'https://example.com/',
       ),
-    ).toBe('#7 LEON K.: trener pokonany! 64 pkt w Tornado Pumpfake');
+    ).toBe(
+      '#7 LEON K.: trener pokonany! 64 pkt w Tornado Pumpfake! https://example.com/',
+    );
     expect(
       buildShareText(
         {
-          playerLabel: '#7 LEON K.',
-          score: 40,
+          playerLabel: '#29 FILIP K.',
+          score: 36,
           level: 3,
-          seed: 1,
+          seed: 99,
           coach: true,
           coachStarThisGame: false,
         },
-        'https://example.com/',
+        'https://m-kas.github.io/tornado-pumpfake/?seed=99&kod=abcd',
       ),
-    ).toBe('#7 LEON K.: 40 pkt z trenerem w Tornado Pumpfake');
+    ).toBe(
+      '#29 FILIP K.: 36 pkt z trenerem w Tornado Pumpfake! https://m-kas.github.io/tornado-pumpfake/',
+    );
   });
 
   it('rewrites the query to the run seed', () => {

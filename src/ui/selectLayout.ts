@@ -6,7 +6,9 @@
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
+import { COACH_STAR_PX } from '../gfx/coachStar';
+import { FONT_LINE_HEIGHT, glyphBodyBottom, glyphBodyTop, measureTextWidth } from '../gfx/fontGlyphs';
+import type { JerseyNr } from '../data/roster';
 
 export const SELECT_MIN_GAP = 2;
 
@@ -196,25 +198,115 @@ export function grajButtonRect(): Rect {
   };
 }
 
-export const SELECT_STAR_PX = 5;
+export const SELECT_STAR_PX = COACH_STAR_PX;
+/** Star stays this far from the tile edge and from the jersey digits. */
+export const SELECT_STAR_GAP = 1;
+/** Capital letters occupy glyph rows 2–8. */
+const CAPITAL_TOP_ROW = 2;
+const CAPITAL_ROWS = 7;
 
-/** Gold star on a player tile, inset 2 px from the top-right corner. */
-export function selectTileStarRect(tile: Rect): Rect {
+function tileFaceRect(tile: Rect, selected: boolean): Rect {
+  const lift = selected ? 1 : 0;
+  const frame = selected ? 2 : 1;
+  const depth = selected ? 0 : 2;
   return {
-    x: tile.x + tile.w - SELECT_MIN_GAP - SELECT_STAR_PX,
-    y: tile.y + SELECT_MIN_GAP,
-    w: SELECT_STAR_PX,
-    h: SELECT_STAR_PX,
+    x: tile.x + frame,
+    y: tile.y - lift + frame,
+    w: tile.w - frame * 2,
+    h: tile.h - frame * 2 - depth,
   };
 }
 
-/** Star sitting 2 px to the right of the name plate. */
+function inflate(rect: Rect, gap: number): Rect {
+  return { x: rect.x - gap, y: rect.y - gap, w: rect.w + gap * 2, h: rect.h + gap * 2 };
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Jersey digits on a tile, including the 1 px drop shadow. */
+export function selectTileDigitRect(tile: Rect, nr: JerseyNr, selected = false): Rect {
+  const face = tileFaceRect(tile, selected);
+  const scale = SELECT_TILE_NUMBER_SIZE / SELECT_NATIVE_SIZE;
+  const text = String(nr);
+  const w = measureTextWidth(text) * scale;
+  const nx = face.x + Math.floor(face.w / 2);
+  const ny = face.y + Math.floor(face.h / 2);
+  let top = 11;
+  let bottom = 0;
+  for (const ch of text) {
+    const glyphTop = glyphBodyTop(ch);
+    const glyphBottom = glyphBodyBottom(ch);
+    if (glyphTop >= 0) top = Math.min(top, glyphTop);
+    if (glyphBottom >= 0) bottom = Math.max(bottom, glyphBottom);
+  }
+  const textTop = ny - Math.floor((FONT_LINE_HEIGHT * scale) / 2);
+  const inkTop = textTop + top * scale + (selected ? 1 : 0);
+  const inkH = (bottom - top + 1) * scale;
+  // BitmapText origin 0.5 lands 1 px left of a plain half-width.
+  const x = nx - Math.ceil(w / 2) - 1;
+  return { x, y: inkTop, w, h: inkH };
+}
+
+function starFits(tile: Rect, star: Rect, digits: Rect, edge: number, gap: number): boolean {
+  if (star.x < tile.x + edge || star.y < tile.y + edge) return false;
+  if (star.x + star.w > tile.x + tile.w - edge) return false;
+  if (star.y + star.h > tile.y + tile.h - edge) return false;
+  return !overlaps(star, inflate(digits, gap));
+}
+
+/**
+ * Gold star on a player tile. Prefers the top-right corner, then the nearest
+ * spot that stays inside the tile and clear of the digits.
+ */
+export function selectTileStarRect(tile: Rect, nr: JerseyNr, selected = false): Rect {
+  const preferred = {
+    x: tile.x + tile.w - SELECT_STAR_GAP - SELECT_STAR_PX,
+    y: tile.y + SELECT_STAR_GAP,
+    w: SELECT_STAR_PX,
+    h: SELECT_STAR_PX,
+  };
+  const digits = selectTileDigitRect(tile, nr, selected);
+  if (starFits(tile, preferred, digits, SELECT_STAR_GAP, SELECT_STAR_GAP)) return preferred;
+  if (starFits(tile, preferred, digits, SELECT_STAR_GAP, 0)) return preferred;
+
+  const pick = (edge: number, gap: number): Rect | null => {
+    let best: Rect | null = null;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (let y = tile.y + edge; y <= tile.y + tile.h - edge - SELECT_STAR_PX; y += 1) {
+      for (let x = tile.x + edge; x <= tile.x + tile.w - edge - SELECT_STAR_PX; x += 1) {
+        const star = { x, y, w: SELECT_STAR_PX, h: SELECT_STAR_PX };
+        if (!starFits(tile, star, digits, edge, gap)) continue;
+        // Stay as close as possible to the top-right corner.
+        const score = Math.abs(x - preferred.x) * 3 + Math.abs(y - preferred.y);
+        if (score < bestScore) {
+          bestScore = score;
+          best = star;
+        }
+      }
+    }
+    return best;
+  };
+
+  return (
+    pick(SELECT_STAR_GAP, SELECT_STAR_GAP) ??
+    pick(SELECT_STAR_GAP, 0) ??
+    pick(0, 0) ??
+    preferred
+  );
+}
+
+/** Star beside the name, vertically centered on the capital-letter band. */
 export function selectPlaqueStarRect(text: string): Rect {
   const size = selectPlaqueSize(text);
   const plateX = SELECT_ACTOR_CX - Math.floor(size.w / 2);
+  const scale = SELECT_PLAQUE_SIZE / SELECT_NATIVE_SIZE;
+  const capTop = SELECT_PLAQUE_TOP + CAPITAL_TOP_ROW * scale;
+  const capH = CAPITAL_ROWS * scale;
   return {
     x: plateX + size.w + SELECT_MIN_GAP,
-    y: SELECT_PLAQUE_TOP + Math.floor((size.h - SELECT_STAR_PX) / 2),
+    y: capTop + Math.floor((capH - SELECT_STAR_PX) / 2),
     w: SELECT_STAR_PX,
     h: SELECT_STAR_PX,
   };

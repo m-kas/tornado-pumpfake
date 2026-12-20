@@ -338,6 +338,7 @@ export class MenuScene extends Phaser.Scene {
     this.unlockBoard = new PixelPlate(this, at.x, at.y, 220, {
       tint: tintFor(TEXT_PAIRS.banner.fg),
       bg: TEXT_PAIRS.banner.bg,
+      bold: true,
     });
     this.unlockBoard.setText(COACH_UNLOCK_BOARD);
     this.unlockBoard.setVisible(true);

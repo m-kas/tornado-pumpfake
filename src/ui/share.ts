@@ -21,13 +21,23 @@ export type SharePayload = {
  */
 export function buildShareText(payload: SharePayload, pageUrl: string): string {
   if (payload.coach) {
+    const link = sharePageLink(pageUrl);
     if (payload.coachStarThisGame) {
-      return `${payload.playerLabel}: trener pokonany! ${payload.score} pkt w Tornado Pumpfake`;
+      return `${payload.playerLabel}: trener pokonany! ${payload.score} pkt w Tornado Pumpfake! ${link}`;
     }
-    return `${payload.playerLabel}: ${payload.score} pkt z trenerem w Tornado Pumpfake`;
+    return `${payload.playerLabel}: ${payload.score} pkt z trenerem w Tornado Pumpfake! ${link}`;
   }
   const url = withShareSeed(pageUrl, payload.seed);
   return `${payload.playerLabel}: ${payload.score} pkt (poziom ${payload.level}) w Tornado Pumpfake! Pobij mnie: ${url}`;
+}
+
+/** Page URL with the query and hash removed, so a coach share has no seed and no code. */
+export function sharePageLink(pageUrl: string): string {
+  const url = new URL(pageUrl, 'https://example.invalid');
+  url.search = '';
+  url.hash = '';
+  if (/^https?:\/\//i.test(pageUrl)) return url.toString();
+  return url.pathname;
 }
 
 /** Absolute page URL with `?seed=` decimal (PLAN 8c) plus `kod=` for the card code. */

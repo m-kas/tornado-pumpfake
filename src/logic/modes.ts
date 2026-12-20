@@ -99,7 +99,7 @@ export const COACH_MODE: GameMode = {
   },
   vsCaption(level: number, opening: boolean): string | null {
     if (opening) return null;
-    return `POZIOM TRENERA ${level}`;
+    return level === CONFIG.coach.starFromLevel ? 'TRENER POKONANY!' : 'TRENER PRZYSPIESZA';
   },
   selectCoachRecord: true,
   coachVerdict: true,

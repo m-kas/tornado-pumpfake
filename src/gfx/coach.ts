@@ -39,8 +39,18 @@ function drawSleeveArm(
   y: number,
   length: number,
   ink: string,
+  outerDx: number,
 ): void {
-  vLine(grid, x, y, Math.max(1, length - 1), 'k');
+  const sleeveH = Math.max(1, length - 1);
+  vLine(grid, x, y, sleeveH, 'k');
+  // Outer red stripe, like the pants, when the neighboring pixel is free.
+  const stripeX = x + outerDx;
+  if (stripeX >= 0 && stripeX < ACTOR_W) {
+    for (let i = 0; i < sleeveH; i += 1) {
+      const row = grid[y + i];
+      if (row && row[stripeX] === '.') plot(grid, stripeX, y + i, 'p');
+    }
+  }
   plot(grid, x, y + Math.max(0, length - 1), ink);
 }
 
@@ -50,7 +60,7 @@ function drawCoachArms(grid: string[], arms: CoachArms, lean: number, shoulderY:
   const right = 'd';
   if (arms === 'whistle') {
     // Right hand lifts the whistle to the mouth. Keep ink off row 0 (outline only).
-    drawSleeveArm(grid, 2 + lean, y, 5, left);
+    drawSleeveArm(grid, 2 + lean, y, 5, left, -1);
     vLine(grid, 12 + lean, y - 4, 4, 'k');
     plot(grid, 12 + lean, y - 5, right);
     plot(grid, 11 + lean, y - 5, 'g');
@@ -59,7 +69,7 @@ function drawCoachArms(grid: string[], arms: CoachArms, lean: number, shoulderY:
   }
   if (arms === 'fingerA' || arms === 'fingerB') {
     const wag = arms === 'fingerA' ? 0 : 1;
-    drawSleeveArm(grid, 2 + lean, y, 5, left);
+    drawSleeveArm(grid, 2 + lean, y, 5, left, -1);
     vLine(grid, 12 + lean, y - 4, 4, 'k');
     plot(grid, 12 + lean + wag, y - 5, right);
     return;
@@ -70,6 +80,13 @@ function drawCoachArms(grid: string[], arms: CoachArms, lean: number, shoulderY:
     plot(grid, 0 + lean, y - 4, left);
     vLine(grid, 14 + lean, y - 4, 4, 'k');
     plot(grid, 15 + lean, y - 4, right);
+    // Outer sleeve stripe where the grid still has a free pixel.
+    for (let i = 0; i < 4; i += 1) {
+      const leftStripe = 0 + lean;
+      const rightStripe = 15 + lean;
+      if (leftStripe >= 0 && grid[y - 4 + i]?.[leftStripe] === '.') plot(grid, leftStripe, y - 4 + i, 'p');
+      if (rightStripe < ACTOR_W && grid[y - 4 + i]?.[rightStripe] === '.') plot(grid, rightStripe, y - 4 + i, 'p');
+    }
     return;
   }
   if (arms === 'up') {
@@ -124,8 +141,8 @@ function drawCoachArms(grid: string[], arms: CoachArms, lean: number, shoulderY:
     return;
   }
   // down / fallback
-  drawSleeveArm(grid, 2 + lean, y, 5, left);
-  drawSleeveArm(grid, 13 + lean, y, 5, right);
+  drawSleeveArm(grid, 2 + lean, y, 5, left, -1);
+  drawSleeveArm(grid, 13 + lean, y, 5, right, 1);
 }
 
 function drawCoachPants(
@@ -216,20 +233,20 @@ function drawCoachPose(
   for (let x = tx + 3; x <= tx + 6; x += 1) plot(grid, x, ty, 't');
   plot(grid, tx + 4, ty, 'd');
   plot(grid, tx + 5, ty, 'd');
-  // Jacket zipper / whistle cord.
+  // Jacket zipper.
   vLine(grid, tx + 4, ty + 1, Math.min(3, torsoH - 1), 'u');
-  plot(grid, tx + 5, ty + 2, 'g');
-  plot(grid, tx + 4, ty + 3, 'g');
+  // Waist hem: lighter stripe so the jacket separates from the pants.
+  if (torsoH >= 2) hLine(grid, tx, ty + torsoH - 1, TORSO_W, 'u');
 
   const pantsY = ty + torsoH;
   drawCoachPants(grid, lean, pantsY, gridH, pose.stance, pose.step, pose.outerLeg ?? 0);
   drawCoachArms(grid, arms, lean, ty);
   const field = numberFieldRect(nr, tx, ty, TORSO_W, torsoH);
   if (field) stampNumber(grid, nr, field);
-  // Silver whistle on a short cord, left of the number and under the collar.
-  plot(grid, tx, ty + 1, 'u');
-  plot(grid, tx, ty + 2, 'g');
-  plot(grid, tx, ty + 3, 'g');
+  // 1 px cord to the collar, then 2 px of silver just under it, above the number.
+  plot(grid, tx + 4, ty - 1, 'u');
+  plot(grid, tx + 4, ty, 'g');
+  plot(grid, tx + 5, ty, 'g');
   return silhouetteOutline(grid);
 }
 
