@@ -127,7 +127,7 @@ export type RunEvent =
   | { type: 'money_ball'; first: boolean }
   | { type: 'game_over'; score: number; level: number; stats: RunStats }
   | { type: 'drive_start'; kind: 'layup' | 'turnover'; contested: boolean; durationMs: number }
-  | { type: 'method_read'; text: 'PRZEJRZAŁ CIĘ!' };
+  | { type: 'method_read'; text: string };
 
 export type RunSnapshot = {
   phase: RunPhase;
@@ -245,7 +245,18 @@ export function createRun(opts: CreateRunOptions): Run {
   const rivalId = (): string | null => opponent?.id ?? null;
 
   const assignOpponent = () => {
-    if (!tuning().hasDefender || level < 2) {
+    if (!tuning().hasDefender) {
+      opponent = null;
+      return;
+    }
+    if (mode.fixedOpponentId) {
+      opponent =
+        playerById(mode.fixedOpponentId, roster) ??
+        playerById(mode.fixedOpponentId) ??
+        null;
+      return;
+    }
+    if (level < 2) {
       opponent = null;
       return;
     }
@@ -283,7 +294,7 @@ export function createRun(opts: CreateRunOptions): Run {
     } else {
       methodMemory = nextState;
       if (modifiers.announce) {
-        push({ type: 'method_read', text: 'PRZEJRZAŁ CIĘ!' });
+        push({ type: 'method_read', text: mode.readBanner });
       }
     }
     return modifiers;
@@ -672,6 +683,7 @@ export function createRun(opts: CreateRunOptions): Run {
     const mods = applyReadFrom(scoringMethod(peekLog));
     const result = applyFake(defender, profile, now, log, actionRng, {
       bitePenalty: mods.bitePenalty,
+      biteFactor: mods.biteFactor,
     });
     defender = result.snapshot;
     journal(now, 'fake');
@@ -783,8 +795,8 @@ export function createRun(opts: CreateRunOptions): Run {
 
   setLevelReached(stats, level);
   assignOpponent();
-  if (startLevel > 1) {
-    // Debug / skip: open on the level-N banner with full lives, then tip-off after dismiss.
+  if (mode.openingBanner || startLevel > 1) {
+    // Debug / skip / coach entry: open on a banner, then tip-off after dismiss.
     playerSide = planRng.chance(0.5) ? 'left' : 'right';
     showLevelBanner();
   } else {
@@ -816,7 +828,9 @@ export function createRun(opts: CreateRunOptions): Run {
         gameOver,
         player: human,
         opponent,
-        defenders: defenderOrder.slice(0, Math.max(0, level - 1)),
+        defenders: mode.fixedOpponentId
+          ? Array.from({ length: Math.max(1, level) }, () => mode.fixedOpponentId!)
+          : defenderOrder.slice(0, Math.max(0, level - 1)),
       };
     },
 

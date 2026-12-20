@@ -187,6 +187,8 @@ function pruneActive(): void {
 export type PlaySfxOptions = {
   /** Extra gain (0–1+). Floor bounces fade with hop index. */
   volumeScale?: number;
+  /** Skip the 60 ms debounce so unlock whistles can climb in volume. */
+  skipDebounce?: boolean;
 };
 
 /** Play a named cue from a pre-built buffer when unlocked and not muted. */
@@ -197,7 +199,7 @@ export function playSfx(id: SfxIdName, options: PlaySfxOptions = {}): void {
 
   const now = performance.now();
   const last = lastPlayedAt.get(id) ?? 0;
-  if (now - last < DEBOUNCE_MS) return;
+  if (!options.skipDebounce && now - last < DEBOUNCE_MS) return;
   lastPlayedAt.set(id, now);
 
   const samples = buffers.get(id);

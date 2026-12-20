@@ -3,7 +3,8 @@
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
+import { FONT_LINE_GAP, FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
+import { wrapPointText } from './tutorialLayout';
 
 export const GAME_OVER_MIN_GAP = 2;
 export const GAME_OVER_PAD_X = 8;
@@ -33,6 +34,7 @@ export const GAME_OVER_STAT_LABELS = [
 ] as const;
 
 export const GAME_OVER_PLAY_AGAIN = 'ZAGRAJ JESZCZE RAZ';
+export const GAME_OVER_PLAY_AGAIN_COACH = 'JESZCZE RAZ';
 export const GAME_OVER_SHARE = 'UDOSTĘPNIJ';
 export const GAME_OVER_PLAYER = 'ZAWODNIK';
 export const GAME_OVER_MENU = 'MENU';
@@ -184,14 +186,76 @@ export function gameOverAllCopy(seedCode = 'B', date = new Date(2026, 11, 18)): 
   ];
 }
 
+export const GAME_OVER_FACT_PORTRAIT = 16;
+export const GAME_OVER_FACT_MAX_W = GAME_WIDTH - GAME_OVER_PAD_X * 2;
+
+/** Meta line top, matching GameOverScene (`statY + 4` after five 14 px rows). */
+export function gameOverMetaTop(): number {
+  return gameOverStatsTop() + GAME_OVER_STAT_LABELS.length * 14 + 4;
+}
+
+export function gameOverFactTop(): number {
+  return gameOverMetaTop() + FONT_LINE_HEIGHT + GAME_OVER_MIN_GAP;
+}
+
+export function wrapGameOverFact(text: string, maxWidth = GAME_OVER_FACT_MAX_W - GAME_OVER_FACT_PORTRAIT - 4): string[] {
+  return wrapPointText(text.replace(/\n/g, ' '), maxWidth).filter((line) => line.length > 0);
+}
+
+export function gameOverFactFits(text: string): boolean {
+  const lines = wrapGameOverFact(text);
+  if (lines.length === 0 || lines.length > 2) return false;
+  const maxW = GAME_OVER_FACT_MAX_W - GAME_OVER_FACT_PORTRAIT - 4;
+  return lines.every((line) => measureTextWidth(line) <= maxW);
+}
+
+export function gameOverFactBox(text: string): { x: number; y: number; w: number; h: number } {
+  const lines = wrapGameOverFact(text);
+  const inkW = Math.max(...lines.map((line) => measureTextWidth(line)), 4);
+  const inkH = FONT_LINE_HEIGHT * lines.length + FONT_LINE_GAP * Math.max(0, lines.length - 1);
+  const plateH = Math.max(GAME_OVER_FACT_PORTRAIT, inkH + 2);
+  return {
+    x: GAME_OVER_PAD_X,
+    y: gameOverFactTop(),
+    w: GAME_OVER_FACT_PORTRAIT + 2 + inkW + 4,
+    h: plateH,
+  };
+}
+
+export function gameOverVerdictPortrait(text: string): { x: number; y: number; w: number; h: number } {
+  const box = gameOverFactBox(text);
+  return {
+    x: box.x,
+    y: box.y + Math.floor((box.h - GAME_OVER_FACT_PORTRAIT) / 2),
+    w: GAME_OVER_FACT_PORTRAIT,
+    h: GAME_OVER_FACT_PORTRAIT,
+  };
+}
+
+export function gameOverVerdictPlateCenter(text: string): { x: number; y: number } {
+  const box = gameOverFactBox(text);
+  const plateLeft = box.x + GAME_OVER_FACT_PORTRAIT + GAME_OVER_MIN_GAP;
+  const plateW = box.w - GAME_OVER_FACT_PORTRAIT - GAME_OVER_MIN_GAP;
+  return {
+    x: plateLeft + Math.floor(plateW / 2),
+    y: box.y + Math.floor(box.h / 2),
+  };
+}
+
+export function gameOverFactShareGap(text: string): number {
+  const fact = gameOverFactBox(text);
+  const share = gameOverShareButton();
+  return share.y - share.h / 2 - (fact.y + fact.h);
+}
+
 /** True when every game-over button label has ≥4 px pad each side. */
-export function gameOverButtonsLabelFit(): boolean {
+export function gameOverButtonsLabelFit(playAgain = GAME_OVER_PLAY_AGAIN): boolean {
   const share = gameOverShareButton();
   const row = gameOverPlayerMenuRow();
   const primary = gameOverPrimaryButton();
   const checks: [string, number][] = [
     [GAME_OVER_SHARE, share.w],
-    [GAME_OVER_PLAY_AGAIN, primary.w],
+    [playAgain, primary.w],
     ...row.buttons.map((b) => [b.label, b.w] as [string, number]),
   ];
   return checks.every(

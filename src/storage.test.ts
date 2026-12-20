@@ -21,6 +21,10 @@ import {
   TUTORIAL_KEY,
   updatePlayerRecord,
   wouldBeatHighScore,
+  playerHasCoachStar,
+  loadCoachUnlocked,
+  saveCoachUnlocked,
+  COACH_UNLOCK_KEY,
 } from './storage';
 
 const mem = new Map<string, string>();
@@ -136,6 +140,29 @@ describe('storage records', () => {
     mem.set(MUSIC_KEY, '1');
     migrateSpeakerMuteToMusic();
     expect(mem.get(MUSIC_KEY)).toBe('1');
+  });
+
+  it('keeps the coach record and TRENER POKONANY star after reload', () => {
+    updatePlayerRecord('classic', 'leon-k7', 40, 4);
+    updatePlayerRecord('coach', 'leon-k7', 64, 5);
+    const raw = mem.get('tpf.v1.rekordy');
+    expect(raw).toBeTruthy();
+    mem.clear();
+    mem.set('tpf.v1.rekordy', raw!);
+    expect(getPlayerRecord('coach', 'leon-k7')).toMatchObject({
+      highScore: 64,
+      bestLevel: 5,
+      gamesPlayed: 1,
+    });
+    expect(getPlayerRecord('classic', 'leon-k7').highScore).toBe(40);
+    expect(playerHasCoachStar('leon-k7', 5)).toBe(true);
+    expect(playerHasCoachStar('hubert-r8', 5)).toBe(false);
+    saveCoachUnlocked(true);
+    const unlocked = mem.get(COACH_UNLOCK_KEY);
+    mem.delete(COACH_UNLOCK_KEY);
+    expect(loadCoachUnlocked()).toBe(false);
+    mem.set(COACH_UNLOCK_KEY, unlocked!);
+    expect(loadCoachUnlocked()).toBe(true);
   });
 
   it('stores tutorial seen under tpf.v1.samouczek', () => {

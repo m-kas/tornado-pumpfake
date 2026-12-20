@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROSTER } from '../data/roster';
+import { hasJerseyNumber, ROSTER } from '../data/roster';
 import { TEAM } from '../data/team';
 import { listTeamColors, relativeLuminance } from '../data/contrast';
 import {
@@ -413,7 +413,7 @@ describe('actors', () => {
 
   it('keeps the number field free of stripes with ≥4.5:1 digit contrast', () => {
     for (const player of ROSTER) {
-      if (player.nr <= 0) continue;
+      if (!hasJerseyNumber(player.nr)) continue;
       const height = heightOf(player);
       const frames = [
         ...attackerFrames(height, player.nr).map((frame) => ({ frame, kit: 'domowy' as const })),
@@ -659,7 +659,7 @@ describe('actors', () => {
 
   it('reads mirrored jersey digits left to right as the player number', () => {
     for (const player of ROSTER) {
-      if (player.nr <= 0) continue;
+      if (!hasJerseyNumber(player.nr)) continue;
       const height = heightOf(player);
       const frames = attackerMirrorFrames(height, player.nr, 'prawa', 'krotkie');
       const grid = frames[ATK.dribbleA] ?? [];

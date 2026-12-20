@@ -196,6 +196,30 @@ export function grajButtonRect(): Rect {
   };
 }
 
+export const SELECT_STAR_PX = 5;
+
+/** Gold star on a player tile, inset 2 px from the top-right corner. */
+export function selectTileStarRect(tile: Rect): Rect {
+  return {
+    x: tile.x + tile.w - SELECT_MIN_GAP - SELECT_STAR_PX,
+    y: tile.y + SELECT_MIN_GAP,
+    w: SELECT_STAR_PX,
+    h: SELECT_STAR_PX,
+  };
+}
+
+/** Star sitting 2 px to the right of the name plate. */
+export function selectPlaqueStarRect(text: string): Rect {
+  const size = selectPlaqueSize(text);
+  const plateX = SELECT_ACTOR_CX - Math.floor(size.w / 2);
+  return {
+    x: plateX + size.w + SELECT_MIN_GAP,
+    y: SELECT_PLAQUE_TOP + Math.floor((size.h - SELECT_STAR_PX) / 2),
+    w: SELECT_STAR_PX,
+    h: SELECT_STAR_PX,
+  };
+}
+
 /** True when plaque / meta text fits the stage width with side pad. */
 export function stageTextFits(text: string, size = SELECT_NATIVE_SIZE): boolean {
   const scale = size / SELECT_NATIVE_SIZE;

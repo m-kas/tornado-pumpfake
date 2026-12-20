@@ -70,6 +70,14 @@ export const DEF = {
 export const ATK_FRAMES = 16;
 export const DEF_FRAMES = 13;
 
+/** Coach extras appended after the defender blink pair. */
+export const COACH_FRAME = {
+  whistle: 13,
+  fingerA: 14,
+  fingerB: 15,
+} as const;
+export const COACH_FRAMES = 16;
+
 type Arms =
   | 'down'
   | 'guard'
@@ -90,7 +98,7 @@ type Arms =
   | 'cross';
 type Stance = 'stand' | 'knees' | 'air' | 'sit' | 'sitCam';
 
-type Pose = {
+export type Pose = {
   arms: Arms;
   stance: Stance;
   lean: number;
@@ -124,7 +132,7 @@ const ATK_POSES: Pose[] = [
   { arms: 'one', stance: 'air', lean: 1, bob: 0, step: 0 },
 ];
 
-const DEF_POSES: Pose[] = [
+export const DEF_POSES: Pose[] = [
   { arms: 'guard', stance: 'knees', lean: 0, bob: 0, step: 0 },
   { arms: 'guard', stance: 'knees', lean: 0, bob: 1, step: 0 },
   { arms: 'guard', stance: 'knees', lean: 0, bob: 0, step: -1 },
@@ -272,7 +280,7 @@ function throwingWrist(arms: Arms, lean: number, ty: number): { x: number; y: nu
   return { x: 13 + lean, y: ty + 4 };
 }
 
-function drawHair(grid: string[], style: Hairstyle, headLean: number, hy: number): void {
+export function drawHair(grid: string[], style: Hairstyle, headLean: number, hy: number): void {
   if (style === 'jez') {
     fillRect(grid, 5 + headLean, hy, 6, 1, 'h');
     plot(grid, 5 + headLean, hy + 1, 'h');
@@ -450,7 +458,7 @@ function drawLegs(
 export function drawPose(
   pose: Pose,
   height: number,
-  nr: number,
+  nr: number | string,
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
   wristband = false,
 ): string[] {
@@ -526,7 +534,7 @@ function torsoOf(pose: Pose, height: number): { tx: number; ty: number; torsoH: 
 }
 
 /** After a flip, stamp the number so it still reads left to right, then restore the white-kit shade. */
-function paintNumberAfterMirror(grid: string[], pose: Pose, height: number, nr: number): void {
+function paintNumberAfterMirror(grid: string[], pose: Pose, height: number, nr: number | string): void {
   const { tx, ty, torsoH } = torsoOf(pose, height);
   const mirroredTx = ACTOR_W - (tx + TORSO_W);
   for (let y = ty; y < ty + torsoH; y += 1) {
@@ -547,7 +555,7 @@ function paintNumberAfterMirror(grid: string[], pose: Pose, height: number, nr: 
 function attackerPoseGrid(
   pose: Pose,
   height: number,
-  nr: number,
+  nr: number | string,
   fryzura: Hairstyle,
   mirror: boolean,
 ): string[] {
@@ -559,7 +567,7 @@ function attackerPoseGrid(
 
 export function attackerFrames(
   height: number,
-  nr: number,
+  nr: number | string,
   hand: HandId = 'prawa',
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
@@ -572,7 +580,7 @@ export function attackerFrames(
 /** Opposite facing of this player's attacker, with the number painted after the flip. */
 export function attackerMirrorFrames(
   height: number,
-  nr: number,
+  nr: number | string,
   hand: HandId = 'prawa',
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
@@ -581,7 +589,7 @@ export function attackerMirrorFrames(
 
 export function defenderFrames(
   height: number,
-  nr: number,
+  nr: number | string,
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
   const frames = DEF_POSES.map((pose) => drawPose(pose, height, nr, fryzura, false));
@@ -618,7 +626,8 @@ export function portraitOf(body: readonly string[]): string[] {
   return body.slice(ACTOR_HEADROOM, ACTOR_HEADROOM + 16).map((row) => row.padEnd(ACTOR_W, '.').slice(0, ACTOR_W));
 }
 
-export function heightOf(player: RosterPlayer): 22 | 24 | 26 {
+export function heightOf(player: RosterPlayer): number {
+  if (typeof player.wzrostPx === 'number' && player.wzrostPx > 0) return player.wzrostPx;
   return HEIGHT_PX[appearanceOf(player).wzrost];
 }
 

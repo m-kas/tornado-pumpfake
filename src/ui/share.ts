@@ -9,6 +9,10 @@ export type SharePayload = {
   score: number;
   level: number;
   seed: number;
+  /** Coach-mode share uses a different sentence and drops the seed URL. */
+  coach?: boolean;
+  /** Star earned in this coach game. */
+  coachStarThisGame?: boolean;
 };
 
 /**
@@ -16,6 +20,12 @@ export type SharePayload = {
  * URL carries `?seed=` (and matching `?kod=`) so a teammate gets the same layout.
  */
 export function buildShareText(payload: SharePayload, pageUrl: string): string {
+  if (payload.coach) {
+    if (payload.coachStarThisGame) {
+      return `${payload.playerLabel}: trener pokonany! ${payload.score} pkt w Tornado Pumpfake`;
+    }
+    return `${payload.playerLabel}: ${payload.score} pkt z trenerem w Tornado Pumpfake`;
+  }
   const url = withShareSeed(pageUrl, payload.seed);
   return `${payload.playerLabel}: ${payload.score} pkt (poziom ${payload.level}) w Tornado Pumpfake! Pobij mnie: ${url}`;
 }

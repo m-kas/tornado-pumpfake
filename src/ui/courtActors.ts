@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { prefersReducedMotion } from '../audio/engine';
 import { CONFIG } from '../config';
-import { handOf, type HandId, type RosterPlayer } from '../data/roster';
+import { COACH_ID, handOf, type HandId, type RosterPlayer } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import {
   ATK,
+  COACH_FRAME,
   DEF,
   attackerBlinkFrame,
   ballInHand,
@@ -126,6 +127,10 @@ export class CourtActors {
   /** Keep the ball in the release hand until flight tween starts (ideal freeze). */
   private holdShotBall = false;
   private blockJump = false;
+  private coachPose: 'whistle' | 'finger' | null = null;
+  private coachPoseUntil = 0;
+  private coachFingerFlipAt = 0;
+  private coachFingerAlt = false;
   private showBall = true;
   private playerGroundY: number = COURT.playerFeetY;
   private defenderGroundY: number = COURT.defenderFeetY;
@@ -390,6 +395,7 @@ export class CourtActors {
       onComplete: () => {
         this.blockJump = false;
         this.spawnDust('normal', this.defender.x, this.defenderGroundY - 1);
+        this.noteCoachFinger();
       },
     });
   }
@@ -458,7 +464,31 @@ export class CourtActors {
    * within the contact beat, then nudge both bodies 2 px apart (Etap 6c §9 /
    * Etap 6e §1 — same hold-through-restart as after a lay-up).
    */
+  /** Coach blows the whistle (VS handled on the card; foul uses this). */
+  noteCoachWhistle(): void {
+    if (!this.isCoachDefender()) return;
+    this.coachPose = 'whistle';
+    this.coachPoseUntil = this.scene.time.now + CONFIG.coach.fingerMs;
+    this.defender.anims.stop();
+    this.defender.setFrame(COACH_FRAME.whistle);
+  }
+
+  noteCoachFinger(): void {
+    if (!this.isCoachDefender()) return;
+    this.coachPose = 'finger';
+    this.coachPoseUntil = this.scene.time.now + CONFIG.coach.fingerMs;
+    this.coachFingerFlipAt = this.scene.time.now;
+    this.coachFingerAlt = false;
+    this.defender.anims.stop();
+    this.defender.setFrame(COACH_FRAME.fingerA);
+  }
+
+  private isCoachDefender(): boolean {
+    return this.defender.texture.key === defenderKey(COACH_ID);
+  }
+
   foulContactBounce(defenderSide: Side): void {
+    this.noteCoachWhistle();
     const away = defenderSide === 'left' ? 1 : -1;
     this.scene.tweens.killTweensOf(this.player);
     this.scene.tweens.killTweensOf(this.defender);
@@ -815,6 +845,22 @@ export class CourtActors {
     if (this.blockJump) body.setX(x);
     else body.setPosition(x, feet);
 
+    if (this.coachPose && this.scene.time.now < this.coachPoseUntil) {
+      this.defender.anims.stop();
+      if (this.coachPose === 'whistle') {
+        this.defender.setFrame(COACH_FRAME.whistle);
+      } else if (this.reduced) {
+        this.defender.setFrame(COACH_FRAME.fingerA);
+      } else {
+        if (this.scene.time.now - this.coachFingerFlipAt >= 150) {
+          this.coachFingerFlipAt = this.scene.time.now;
+          this.coachFingerAlt = !this.coachFingerAlt;
+        }
+        this.defender.setFrame(this.coachFingerAlt ? COACH_FRAME.fingerB : COACH_FRAME.fingerA);
+      }
+      return;
+    }
+    this.coachPose = null;
     this.playDefender(this.defenderAnim(snap, now));
   }
 

@@ -3,6 +3,7 @@ import { CONFIG, GAME_WIDTH } from '../config';
 import { playerById, playerTag, ROSTER } from '../data/roster';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
+import { COACH_FRAME } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SPARK } from '../gfx/install';
 import { PixelPlate, tintFor } from '../gfx/pixelText';
@@ -29,7 +30,7 @@ import {
   resultHoldMs,
   type Rect,
 } from '../logic/labelLayout';
-import { DEFAULT_MODE } from '../logic/modes';
+import { DEFAULT_MODE, modeById, type GameMode } from '../logic/modes';
 import {
   createRun,
   type PlayerInput,
@@ -37,7 +38,14 @@ import {
   type RunEvent,
   type RunSnapshot,
 } from '../logic/possession';
-import { createRng, seedFromUrl } from '../logic/rng';
+import { createRng, seedFromUrl, type Rng } from '../logic/rng';
+import {
+  coachShoutDue,
+  createCoachShoutGate,
+  pickCoachShout,
+  type CoachShoutGate,
+  type CoachShoutKind,
+} from '../logic/coachShouts';
 import { rivalryCardLine } from '../logic/runStats';
 import { appVersion } from '../version';
 import {
@@ -45,6 +53,7 @@ import {
   getPlayerRecord,
   loadSelectedPlayerId,
   loadTutorialSeen,
+  playerHasCoachStar,
   saveSelectedPlayerId,
   saveTutorialSeen,
   updatePlayerRecord,
@@ -117,6 +126,12 @@ export class GameScene extends Phaser.Scene {
   private meter?: ShotMeter;
   private gameClock!: GameClock;
   private run!: Run;
+  private mode: GameMode = DEFAULT_MODE;
+  private cosmeticRng: Rng = createRng(1);
+  private shoutGate: CoachShoutGate = createCoachShoutGate();
+  private lastPriorityLedAt = Number.NEGATIVE_INFINITY;
+  private coachStarBefore = false;
+  private coachStartShouted = false;
 
   private actors?: CourtActors;
   private arena?: Arena;
@@ -214,6 +229,7 @@ export class GameScene extends Phaser.Scene {
     demo?: boolean;
     seed?: number;
     startLevel?: number;
+    modeId?: string;
   }): void {
     // Phaser reuses this scene instance on ZAGRAJ — reset run-local fields here.
     this.flight?.clear();
@@ -222,6 +238,8 @@ export class GameScene extends Phaser.Scene {
     this.frozenVisual = false;
     this.ended = false;
     this.userPaused = false;
+    this.coachStartShouted = false;
+    this.coachStarBefore = false;
     this.tutorial?.destroy();
     this.tutorial = undefined;
     if (this.scene.isActive('Pause') || this.scene.isPaused('Pause')) {
@@ -251,6 +269,10 @@ export class GameScene extends Phaser.Scene {
         : seedFromUrl();
     const dual = createDualRng(seed);
     this.gameClock = createGameClock();
+    this.mode = data?.demo ? DEFAULT_MODE : modeById(data?.modeId);
+    this.cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
+    this.shoutGate = createCoachShoutGate();
+    this.lastPriorityLedAt = Number.NEGATIVE_INFINITY;
 
     if (this.pres.demo) {
       const level = data?.startLevel ?? pickDemoLevel(() => dual.planRng.next());
@@ -273,10 +295,13 @@ export class GameScene extends Phaser.Scene {
       this.playerId =
         requested && rosterIds.includes(requested) ? requested : loadSelectedPlayerId(rosterIds);
       if (this.pres.selection) saveSelectedPlayerId(this.playerId);
+      this.coachStarBefore = this.mode.coachVerdict
+        ? playerHasCoachStar(this.playerId, CONFIG.coach.starFromLevel)
+        : false;
       const startLevel = debugStartLevel(window.location.search);
       this.skipRecords = startLevel !== null || !this.pres.records;
       this.run = createRun({
-        mode: DEFAULT_MODE,
+        mode: this.mode,
         planRng: dual.planRng,
         actionRng: dual.actionRng,
         seed,
@@ -284,7 +309,7 @@ export class GameScene extends Phaser.Scene {
         roster: ROSTER,
         startLevel: startLevel ?? undefined,
         wouldBeatHighScore: (score) =>
-          this.skipRecords ? false : wouldBeatHighScore(DEFAULT_MODE.id, this.playerId, score),
+          this.skipRecords ? false : wouldBeatHighScore(this.mode.id, this.playerId, score),
       });
     }
 
@@ -666,7 +691,18 @@ export class GameScene extends Phaser.Scene {
 
   private flashLed(kind: keyof typeof LED_FLASH): void {
     if (!this.arena || prefersReducedMotion()) return;
+    this.lastPriorityLedAt = this.time.now;
     this.arena.led.flash(LED_FLASH[kind]);
+  }
+
+  private flashCoachShout(kind: CoachShoutKind): void {
+    if (!this.mode.ledShouts || !this.arena) return;
+    if (this.time.now - this.lastPriorityLedAt < CONFIG.coach.shoutHoldMs) return;
+    if (!coachShoutDue(this.shoutGate, this.time.now, CONFIG.coach.shoutGapMs)) return;
+    const text = pickCoachShout(CONFIG.coach.okrzyki, kind, () => this.cosmeticRng.next());
+    if (!text) return;
+    this.shoutGate = { lastAt: this.time.now };
+    this.arena.led.flash(text, CONFIG.coach.shoutHoldMs);
   }
 
   private onInput(event: InputEventName, eventRealMs?: number): void {
@@ -711,6 +747,10 @@ export class GameScene extends Phaser.Scene {
           if (this.pres.interactive) this.finishRestartDim();
           this.refreshLedBoard(this.run.snapshot());
           this.game.events.emit(GameEvent.PossessionStart, ev);
+          if (!this.coachStartShouted) {
+            this.coachStartShouted = true;
+            this.flashCoachShout('start');
+          }
           break;
         case 'money_ball':
           this.game.events.emit(GameEvent.MoneyBall, { first: ev.first });
@@ -787,6 +827,7 @@ export class GameScene extends Phaser.Scene {
         case 'blocked': {
           this.meter?.hide();
           this.actors?.jumpForBlock();
+          this.actors?.noteCoachFinger();
           this.shakeCourt();
           const snap = this.run.snapshot();
           const origin = this.actors?.shotOrigin() ?? {
@@ -839,6 +880,7 @@ export class GameScene extends Phaser.Scene {
           if (this.pres.labels) this.showSignal(ev.text);
           this.demoDriver?.noteMethodRead();
           this.game.events.emit(GameEvent.MethodRead, ev);
+          this.flashCoachShout('read');
           break;
         case 'shot_resolved':
           if (ev.kind === 'layup') {
@@ -853,6 +895,9 @@ export class GameScene extends Phaser.Scene {
             this.boostCrowd();
           }
           if (ev.made && ev.kind === 'swish') this.flashLed('SWISH');
+          else if (ev.blocked) this.flashCoachShout('block');
+          else if (ev.made) this.flashCoachShout('make');
+          else this.flashCoachShout('miss');
           this.game.events.emit(GameEvent.ShotResolved, ev);
           break;
         case 'possession_end':
@@ -879,6 +924,7 @@ export class GameScene extends Phaser.Scene {
         }
         case 'fake_bitten':
           this.game.events.emit(GameEvent.FakeBitten, ev);
+          this.flashCoachShout('fooled');
           break;
         case 'ankle_breaker':
           if (this.pres.ankleSlowMo) this.triggerAnkleBreaker();
@@ -890,6 +936,7 @@ export class GameScene extends Phaser.Scene {
         case 'turnover':
           this.actors?.foulContactBounce(this.run.snapshot().defender.side);
           this.game.events.emit(GameEvent.Turnover, ev);
+          this.flashCoachShout('foul');
           break;
         case 'result':
           if (this.pres.labels) this.showResult(ev.text);
@@ -915,15 +962,20 @@ export class GameScene extends Phaser.Scene {
           const player = snap.player ?? playerById(this.playerId) ?? ROSTER[0];
           const rival = snap.opponent;
           if (player && rival) {
-            const record = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
+            const record = getPlayerRecord(this.mode.id, this.playerId);
+            const opening = this.mode.openingBanner && ev.level === 1;
             this.vsCard = new VsCard(this, {
               level: ev.level,
               player,
               rival,
               tip: ev.tip,
-              rivalryLine: vsRivalryLine(record.vs[rival.id]),
+              title: this.mode.vsTitle(ev.level, opening),
+              caption: this.mode.vsCaption(ev.level, opening),
+              rivalryLine: this.mode.coachVerdict ? null : vsRivalryLine(record.vs[rival.id]),
               reducedMotion: prefersReducedMotion(),
               depth: 80,
+              rivalFrame: opening && this.mode.openingWhistle ? COACH_FRAME.whistle : 0,
+              whistle: opening && this.mode.openingWhistle,
             });
             this.bannerDismissHint = this.vsCard.dismissHint;
           }
@@ -940,6 +992,7 @@ export class GameScene extends Phaser.Scene {
         case 'life_lost':
           this.hud?.flashLifeLost(ev.lives);
           this.game.events.emit(GameEvent.LifeLost, ev);
+          this.flashCoachShout(ev.cause === 'clock' ? 'clock' : 'life');
           break;
         case 'record_broken':
           this.boostCrowd();
@@ -1087,6 +1140,7 @@ export class GameScene extends Phaser.Scene {
       !this.tipSuppressed &&
       !snap.firstMakeDone &&
       snap.level === 1 &&
+      this.mode.showTutorTip &&
       (snap.phase === 'idle' || snap.phase === 'busy');
     this.tipText.setVisible(show);
     if (!show) return;
@@ -1112,8 +1166,8 @@ export class GameScene extends Phaser.Scene {
       this.dimOverlay.setAlpha(0).setVisible(false);
     }
     const snap = this.run.snapshot();
-    const stored = getPlayerRecord(DEFAULT_MODE.id, this.playerId);
-    const deviceHighScore = getDeviceHighScore(DEFAULT_MODE.id);
+    const stored = getPlayerRecord(this.mode.id, this.playerId);
+    const deviceHighScore = getDeviceHighScore(this.mode.id);
     const update = this.skipRecords
       ? {
           previous: stored,
@@ -1122,13 +1176,18 @@ export class GameScene extends Phaser.Scene {
           isNewBestLevel: false,
         }
       : updatePlayerRecord(
-          DEFAULT_MODE.id,
+          this.mode.id,
           this.playerId,
           snap.score,
           snap.level,
           snap.stats.vs,
         );
     const fact = rivalryCardLine(snap.stats.vs, update.next.vs, (id) => playerTag(playerById(id)) || id);
+    const highestLevel = snap.stats.levelReached;
+    const starThisGame =
+      this.mode.coachVerdict &&
+      highestLevel >= CONFIG.coach.starFromLevel &&
+      !this.coachStarBefore;
     this.game.events.emit(GameEvent.GameOver, {
       score: snap.score,
       level: snap.level,
@@ -1141,12 +1200,15 @@ export class GameScene extends Phaser.Scene {
       isNewRecord: update.isNewHighScore,
       highScore: update.next.highScore,
       seed: snap.stats.seed,
-      modeLabel: DEFAULT_MODE.label,
+      modeLabel: this.mode.label,
       playerLabel: playerTag(snap.player) || this.playerId,
-      deviceHighScore: this.skipRecords ? deviceHighScore : getDeviceHighScore(DEFAULT_MODE.id),
-      rivalryLine: fact,
+      deviceHighScore: this.skipRecords ? deviceHighScore : getDeviceHighScore(this.mode.id),
+      rivalryLine: this.mode.coachVerdict ? null : fact,
+      coachVerdictLevel: this.mode.coachVerdict ? highestLevel : 0,
+      coachStarThisGame: starThisGame,
+      replayLabel: this.mode.replayLabel,
       playerId: this.playerId,
-      modeId: DEFAULT_MODE.id,
+      modeId: this.mode.id,
       version: appVersion(),
       defenders: snap.defenders,
     });

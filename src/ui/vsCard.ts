@@ -52,6 +52,10 @@ export type VsCardOptions = {
   title?: string;
   reducedMotion?: boolean;
   depth?: number;
+  /** Defender sheet frame (coach whistle on entry). */
+  rivalFrame?: number;
+  /** Play the whistle instead of the block sting. */
+  whistle?: boolean;
 };
 
 export class VsCard {
@@ -62,6 +66,7 @@ export class VsCard {
   private readonly reduced: boolean;
   private readonly layout: VsCardLayoutResult;
   private animating: boolean;
+  private readonly whistleCue: boolean;
   private finishedIntro = false;
   private timers: Phaser.Time.TimerEvent[] = [];
   private shakeTween?: Phaser.Tweens.Tween;
@@ -78,6 +83,7 @@ export class VsCard {
     this.scene = scene;
     this.reduced = opts.reducedMotion ?? prefersReducedMotion();
     this.animating = !this.reduced;
+    this.whistleCue = !!opts.whistle;
 
     const depth = opts.depth ?? 80;
     const title = opts.title ?? vsCardLevelTitle(opts.level);
@@ -126,7 +132,7 @@ export class VsCard {
         this.reduced ? L.rivalX : GAME_WIDTH + 40,
         L.feetY,
         defenderKey(opts.rival.id),
-        0,
+        opts.rivalFrame ?? 0,
       )
       .setOrigin(0.5, 1)
       .setScale(VS_CARD_ACTOR_SCALE);
@@ -404,7 +410,7 @@ export class VsCard {
     if (this.finishedIntro) return;
     this.finishedIntro = true;
     this.animating = false;
-    playSfx(SfxId.Block);
+    playSfx(this.whistleCue ? SfxId.Whistle : SfxId.Block);
     if (this.reduced) return;
 
     const cam = this.scene.cameras.main;

@@ -8,7 +8,7 @@ import {
 } from '../audio/engine';
 import { isMusicMuted, musicLoopPositionSec, MUSIC_BPM } from '../audio/music';
 import { SfxId } from '../audio/sfx';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
@@ -16,11 +16,27 @@ import { titleLetterTextureKey, titleStarTextureKey } from '../gfx/titleLetters'
 import { pixelText, tintFor } from '../gfx/pixelText';
 import {
   menuLedFromRecords,
+  menuLedWithCoachHint,
   menuRecordFromRecords,
 } from '../logic/ledBoardText';
+import {
+  COACH_HINT_LED,
+  COACH_UNLOCK_BOARD,
+  coachHintVisible,
+  createCoachTapState,
+  noteCoachLogoTap,
+  type CoachTapState,
+} from '../logic/coachUnlock';
 import { DEFAULT_MODE } from '../logic/modes';
+import { summarizeDeviceRecords } from '../logic/ledBoardText';
 import { pulseActive, pulsePhaseFromClock, pulsePhaseFromMusic } from '../logic/pulsePhase';
-import { loadRecords, summarizeDeviceMode } from '../storage';
+import {
+  loadCoachUnlocked,
+  loadRecords,
+  saveCoachUnlocked,
+  summarizeDeviceMode,
+} from '../storage';
+import { PixelPlate } from '../gfx/pixelText';
 import { attachMuteButton, isAudioControlHit } from '../ui/muteButton';
 import { titleLetterBoxes, titleStarPosition } from '../ui/titleLayout';
 import {
@@ -46,7 +62,7 @@ const GRAJ_Y = 200;
 const RECORD_Y = 228;
 /** Reserved slots under GRAJ for JAK GRAĆ (8c) and TRENER (9). */
 const SECONDARY_SLOT_Y = 252;
-const JAK_GRAC_W = 88;
+const JAK_GRAC_W = 80;
 const JAK_GRAC_H = 18;
 
 export class MenuScene extends Phaser.Scene {
@@ -63,6 +79,14 @@ export class MenuScene extends Phaser.Scene {
   private nextShineAt = 0;
   private tutorial?: TutorialOverlay;
   private jakGracBg?: Phaser.GameObjects.Rectangle;
+  private jakGracLabel?: Phaser.GameObjects.BitmapText;
+  private logo?: Phaser.GameObjects.Image;
+  private tapState: CoachTapState = createCoachTapState();
+  private unlockBoard?: PixelPlate;
+  private unlockBoardAt = 0;
+  private trenerBg?: Phaser.GameObjects.Rectangle;
+  private trenerLabel?: Phaser.GameObjects.BitmapText;
+  private coachUnlocked = false;
 
   constructor() {
     super('Menu');
@@ -78,6 +102,11 @@ export class MenuScene extends Phaser.Scene {
     this.nextShineAt = this.time.now + TITLE_SHINE_PERIOD_MS;
     this.tutorial?.destroy();
     this.tutorial = undefined;
+    this.unlockBoard = undefined;
+    this.trenerBg = undefined;
+    this.trenerLabel = undefined;
+    this.jakGracBg = undefined;
+    this.jakGracLabel = undefined;
 
     // Attract-mode Game behind the menu chrome.
     const seed = (Math.random() * 0xffffffff) >>> 0;
@@ -100,6 +129,9 @@ export class MenuScene extends Phaser.Scene {
       .setDepth(50);
 
     const logo = this.add.image(GAME_WIDTH / 2, 56, TEX_LOGO).setDepth(100);
+    this.logo = logo;
+    this.tapState = createCoachTapState();
+    this.coachUnlocked = CONFIG.coach.widocznyOdRazu || loadCoachUnlocked();
     // Separate hit target — taps do not start the game (Etap 9 unlocks coach).
     this.logoHit = this.add
       .zone(GAME_WIDTH / 2, 56, 64, 64)
@@ -121,28 +153,24 @@ export class MenuScene extends Phaser.Scene {
     this.buildGrajButton();
     this.buildRecordLine();
     this.buildJakGracButton();
-    // Spacer reserved for TRENER (Etap 9) under JAK GRAĆ.
-    this.add
-      .rectangle(GAME_WIDTH / 2, SECONDARY_SLOT_Y + 22, 2, 2, hexToNumber(TEAM.kolory.ciemny))
-      .setAlpha(0)
-      .setDepth(100);
+    if (this.coachUnlocked) this.buildTrenerButton(false);
 
     this.buildMenuRecordBar();
     attachMuteButton(this);
 
     const records = loadRecords();
-    const ledText = menuLedFromRecords(records, DEFAULT_MODE.id, ROSTER);
+    const ledText = this.menuLedCopy(records);
     this.time.delayedCall(0, () => {
       const game = this.scene.get('Game') as GameScene;
       game.setDemoLedText?.(ledText);
     });
 
-    const goSelect = () => {
+    const goSelect = (modeId: 'classic' | 'coach' = 'classic') => {
       if (this.starting) return;
       this.starting = true;
       void unlockAudio().then(() => {
         this.scene.stop('Game');
-        this.scene.start('Select');
+        this.scene.start('Select', { modeId });
       });
     };
 
@@ -152,9 +180,17 @@ export class MenuScene extends Phaser.Scene {
         if (!this.tutorial.isSkipHit(pointer.x, pointer.y)) this.tutorial.advance();
         return;
       }
+      if (this.unlockBoard) {
+        this.dismissUnlockBoard();
+        return;
+      }
       if (isAudioControlHit(pointer.x, pointer.y)) return;
-      if (this.isLogoHit(pointer.x, pointer.y)) return;
+      if (this.isLogoHit(pointer.x, pointer.y)) {
+        this.onLogoTap();
+        return;
+      }
       if (this.isJakGracHit(pointer.x, pointer.y)) return;
+      if (this.isTrenerHit(pointer.x, pointer.y)) return;
       // First tap unlocks audio only — GRAJ / Enter / Space leave the menu.
     };
     this.input.on(Phaser.Input.Events.POINTER_UP, onPointerUp);
@@ -166,6 +202,10 @@ export class MenuScene extends Phaser.Scene {
         if (event.code === 'Enter' || event.code === 'Space') {
           this.tutorial.advance();
         }
+        return;
+      }
+      if (this.unlockBoard) {
+        this.dismissUnlockBoard();
         return;
       }
       if (event.code === 'Enter' || event.code === 'Space') {
@@ -205,7 +245,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private isJakGracHit(x: number, y: number): boolean {
-    const left = GAME_WIDTH / 2 - JAK_GRAC_W / 2;
+    const cx = this.jakGracBg?.x ?? GAME_WIDTH / 2;
+    const left = cx - JAK_GRAC_W / 2;
     const top = SECONDARY_SLOT_Y - JAK_GRAC_H / 2;
     return x >= left && x <= left + JAK_GRAC_W && y >= top && y <= top + JAK_GRAC_H;
   }
@@ -235,7 +276,7 @@ export class MenuScene extends Phaser.Scene {
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setDepth(100)
       .setInteractive({ useHandCursor: true });
-    pixelText(this, GAME_WIDTH / 2, SECONDARY_SLOT_Y, 'JAK GRAĆ', {
+    this.jakGracLabel = pixelText(this, GAME_WIDTH / 2, SECONDARY_SLOT_Y, 'JAK GRAĆ', {
       origin: [0.5, 0.5],
       tint: tintFor(TEXT_PAIRS.actionButton.fg),
     }).setDepth(101);
@@ -244,6 +285,119 @@ export class MenuScene extends Phaser.Scene {
         this.openTutorial();
       });
     });
+    if (this.coachUnlocked) this.placeSecondaryButtons();
+  }
+
+  private menuLedCopy(records: ReturnType<typeof loadRecords>): string {
+    const base = menuLedFromRecords(records, DEFAULT_MODE.id, ROSTER);
+    const best = summarizeDeviceRecords(records, DEFAULT_MODE.id).bestLevel;
+    const hint = coachHintVisible(loadCoachUnlocked(), best, CONFIG.coach.podpowiedzOdPoziomu);
+    return menuLedWithCoachHint(base, hint, COACH_HINT_LED);
+  }
+
+  private onLogoTap(): void {
+    if (this.starting || this.tutorial || this.unlockBoard) return;
+    if (loadCoachUnlocked()) return;
+    const result = noteCoachLogoTap(
+      this.tapState,
+      this.time.now,
+      CONFIG.coach.unlockTaps,
+      CONFIG.coach.unlockWindowMs,
+    );
+    this.tapState = result.state;
+    if (result.unlocked) {
+      saveCoachUnlocked(true);
+      this.coachUnlocked = true;
+      playSfx(SfxId.Whistle, { volumeScale: 1, skipDebounce: true });
+      this.showUnlockBoard();
+      this.buildTrenerButton(true);
+      const game = this.scene.get('Game') as GameScene;
+      game.setDemoLedText?.(this.menuLedCopy(loadRecords()));
+      return;
+    }
+    if (!prefersReducedMotion()) this.shakeLogo();
+    if (result.count >= 2) {
+      const vol = CONFIG.coach.whistleVolumes[result.count - 2] ?? 0.75;
+      playSfx(SfxId.Whistle, { volumeScale: vol, skipDebounce: true });
+    }
+  }
+
+  private shakeLogo(): void {
+    if (!this.logo) return;
+    const base = 56;
+    this.logo.y = base + 1;
+    this.time.delayedCall(CONFIG.coach.logoShakeMs, () => {
+      if (this.logo) this.logo.y = base;
+    });
+  }
+
+  private showUnlockBoard(): void {
+    this.unlockBoard?.root.destroy(true);
+    this.unlockBoard = new PixelPlate(this, GAME_WIDTH / 2, 174, 220, {
+      tint: tintFor(TEXT_PAIRS.banner.fg),
+      bg: TEXT_PAIRS.banner.bg,
+    });
+    this.unlockBoard.setText(COACH_UNLOCK_BOARD);
+    this.unlockBoard.setVisible(true);
+    this.unlockBoardAt = this.time.now;
+    this.time.delayedCall(CONFIG.coach.unlockBoardMs, () => this.dismissUnlockBoard());
+  }
+
+  private dismissUnlockBoard(): void {
+    if (!this.unlockBoard) return;
+    if (this.time.now - this.unlockBoardAt < 200) return;
+    this.unlockBoard.root.destroy(true);
+    this.unlockBoard = undefined;
+  }
+
+  private placeSecondaryButtons(): void {
+    const left = 46;
+    const right = 134;
+    this.jakGracBg?.setPosition(left, SECONDARY_SLOT_Y);
+    this.jakGracLabel?.setPosition(left, SECONDARY_SLOT_Y);
+    this.trenerBg?.setPosition(right, SECONDARY_SLOT_Y);
+    this.trenerLabel?.setPosition(right, SECONDARY_SLOT_Y);
+  }
+
+  private buildTrenerButton(slide: boolean): void {
+    if (this.trenerBg) return;
+    const reduced = prefersReducedMotion();
+    const startX = slide && !reduced ? GAME_WIDTH + 40 : this.coachUnlocked ? 134 : GAME_WIDTH / 2;
+    this.trenerBg = this.add
+      .rectangle(startX, SECONDARY_SLOT_Y, JAK_GRAC_W, JAK_GRAC_H, hexToNumber(TEAM.kolory.glowny))
+      .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
+      .setDepth(100)
+      .setInteractive({ useHandCursor: true });
+    this.trenerLabel = pixelText(this, startX, SECONDARY_SLOT_Y, 'TRENER', {
+      origin: [0.5, 0.5],
+      tint: tintFor(TEXT_PAIRS.actionButton.fg),
+    }).setDepth(101);
+    this.trenerBg.on('pointerup', () => {
+      if (this.tutorial || this.unlockBoard) return;
+      void unlockAudio().then(() => {
+        if (this.starting) return;
+        this.starting = true;
+        this.scene.stop('Game');
+        this.scene.start('Select', { modeId: 'coach' });
+      });
+    });
+    this.placeSecondaryButtons();
+    if (slide && !reduced) {
+      this.trenerBg.x = GAME_WIDTH + 40;
+      this.trenerLabel.x = GAME_WIDTH + 40;
+      this.tweens.add({
+        targets: [this.trenerBg, this.trenerLabel],
+        x: 134,
+        duration: 280,
+      });
+    }
+  }
+
+  private isTrenerHit(x: number, y: number): boolean {
+    if (!this.trenerBg) return false;
+    const left = this.trenerBg.x - JAK_GRAC_W / 2;
+    const top = SECONDARY_SLOT_Y - JAK_GRAC_H / 2;
+    return x >= left && x <= left + JAK_GRAC_W && y >= top && y <= top + JAK_GRAC_H;
   }
 
   private buildTitle(instant: boolean): void {

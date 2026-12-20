@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config';
+import { coachVerdict, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
-import { hexToNumber } from '../data/team';
-import { pixelText, tintFor } from '../gfx/pixelText';
+import { COACH } from '../data/roster';
+import { TEAM, hexToNumber } from '../data/team';
+import { portraitKey } from '../gfx/actors';
+import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
 import { buildDebugReport, shotAccuracy, type RunStats } from '../logic/runStats';
@@ -18,10 +20,13 @@ import {
   GAME_OVER_TITLE_GAME,
   GAME_OVER_TITLE_RECORD,
   gameOverPlayerMenuRow,
+  gameOverVerdictPlateCenter,
+  gameOverVerdictPortrait,
   gameOverPrimaryButton,
   gameOverShareButton,
   gameOverStatsTop,
   gameOverTitleCenterY,
+  wrapGameOverFact,
 } from '../ui/gameOverLayout';
 import { attachMuteButton } from '../ui/muteButton';
 import {
@@ -48,6 +53,9 @@ export type GameOverPayload = {
   playerLabel: string;
   deviceHighScore: number;
   rivalryLine: string | null;
+  coachVerdictLevel: number;
+  coachStarThisGame: boolean;
+  replayLabel: string;
   playerId: string;
   modeId: string;
   version: string;
@@ -89,6 +97,9 @@ export class GameOverScene extends Phaser.Scene {
       playerLabel: data.playerLabel ?? '',
       deviceHighScore: data.deviceHighScore ?? data.highScore ?? 0,
       rivalryLine: data.rivalryLine ?? null,
+      coachVerdictLevel: data.coachVerdictLevel ?? 0,
+      coachStarThisGame: Boolean(data.coachStarThisGame),
+      replayLabel: data.replayLabel ?? GAME_OVER_PLAY_AGAIN,
       playerId: data.playerId ?? '',
       modeId: data.modeId ?? 'classic',
       version: data.version ?? appVersion(),
@@ -172,11 +183,41 @@ export class GameOverScene extends Phaser.Scene {
       depth: 6,
     });
 
+    if (payload.coachVerdictLevel > 0) {
+      const factText = coachVerdict(payload.coachVerdictLevel);
+      const portrait = gameOverVerdictPortrait(factText);
+      const plateAt = gameOverVerdictPlateCenter(factText);
+      this.add
+        .image(portrait.x, portrait.y, portraitKey(COACH.id))
+        .setOrigin(0, 0)
+        .setDepth(6);
+      const plate = new PixelPlate(this, plateAt.x, plateAt.y, 6, {
+        tint: tintFor(TEXT_PAIRS.banner.fg),
+        bg: TEXT_PAIRS.banner.bg,
+      });
+      plate.setText(wrapGameOverFact(factText).join('\n'));
+      plate.setVisible(true);
+      const plateBox = plate.getBounds();
+      this.add
+        .rectangle(
+          plateAt.x,
+          plateAt.y,
+          plateBox.w,
+          plateBox.h,
+        )
+        .setStrokeStyle(1, hexToNumber(TEAM.paleta.czarny.swiatlo))
+        .setFillStyle(hexToNumber(TEXT_PAIRS.banner.bg), 0)
+        .setDepth(5);
+    }
+
     const restart = () => {
-      this.scene.start('Game', { playerId: payload.playerId || undefined });
+      this.scene.start('Game', {
+        playerId: payload.playerId || undefined,
+        modeId: payload.modeId,
+      });
     };
     const changePlayer = () => {
-      this.scene.start('Select');
+      this.scene.start('Select', { modeId: payload.modeId });
     };
     const goMenu = () => {
       this.registry.set(REGISTRY_TITLE_DROPPED, true);
@@ -239,6 +280,8 @@ export class GameOverScene extends Phaser.Scene {
             score: payload.score,
             level: payload.level,
             seed: payload.seed,
+            coach: payload.coachVerdictLevel > 0,
+            coachStarThisGame: payload.coachStarThisGame,
           },
           currentSharePageUrl(),
         );
@@ -276,7 +319,7 @@ export class GameOverScene extends Phaser.Scene {
       primary.y,
       primary.w,
       primary.h,
-      GAME_OVER_PLAY_AGAIN,
+      payload.replayLabel,
       () => {
         playSfx(SfxId.UiClick);
         restart();
