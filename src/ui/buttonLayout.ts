@@ -16,9 +16,9 @@ export const ACTION_SHOOT_H = 57;
 
 /** Old pad centers: pad 4, cell 84×54. */
 export const ACTION_CENTERS = {
-  fake: { x: 46, y: 231 },
+  crossover: { x: 46, y: 231 },
   drive: { x: 134, y: 231 },
-  crossover: { x: 46, y: 289 },
+  fake: { x: 46, y: 289 },
   shoot: { x: 134, y: 289 },
 } as const;
 

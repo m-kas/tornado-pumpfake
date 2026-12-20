@@ -80,9 +80,9 @@ export const TUTORIAL_BOARD_GOAL: TutorialBoardGoal = {
 export const TUTORIAL_BOARD_BUTTONS: TutorialBoardButtons = {
   title: 'PRZYCISKI',
   actions: [
-    { key: 'fake', label: 'FAKE', text: 'Udaj rzut. Obrońca może wyskoczyć.' },
-    { key: 'drive', label: 'DRIVE', text: 'Wejdź pod kosz, gdy droga wolna.' },
     { key: 'crossover', label: 'CROSS', text: 'Zmień stronę. Obrońca musi gonić.' },
+    { key: 'drive', label: 'DRIVE', text: 'Wejdź pod kosz, gdy droga wolna.' },
+    { key: 'fake', label: 'FAKE', text: 'Udaj rzut. Obrońca może wyskoczyć.' },
     { key: 'shoot', label: 'SHOOT', text: 'Trzymaj i puść w zielonym.' },
   ],
   rule: 'Najpierw ogrywasz, potem rzucasz.',

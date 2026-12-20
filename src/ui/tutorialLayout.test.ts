@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_WIDTH } from '../config';
 import { measureTextWidth } from '../gfx/fontGlyphs';
+import { ACTION_CENTERS, type ActionKey } from './buttonLayout';
 import {
   overlappingTutorialPairs,
   sideTextMaxWidth,
@@ -36,9 +37,9 @@ describe('tutorial layout', () => {
       'Poziom 1 to rozgrzewka bez obrońcy.',
     ]);
     expect(TUTORIAL_BOARD_BUTTONS.actions.map((a) => [a.label, a.text])).toEqual([
-      ['FAKE', 'Udaj rzut. Obrońca może wyskoczyć.'],
-      ['DRIVE', 'Wejdź pod kosz, gdy droga wolna.'],
       ['CROSS', 'Zmień stronę. Obrońca musi gonić.'],
+      ['DRIVE', 'Wejdź pod kosz, gdy droga wolna.'],
+      ['FAKE', 'Udaj rzut. Obrońca może wyskoczyć.'],
       ['SHOOT', 'Trzymaj i puść w zielonym.'],
     ]);
     expect(TUTORIAL_BOARD_BUTTONS.rule).toBe('Najpierw ogrywasz, potem rzucasz.');
@@ -56,10 +57,10 @@ describe('tutorial layout', () => {
   });
 
   it('splits two-sentence lines at the sentence boundary', () => {
-    const fake = wrapPointText(TUTORIAL_BOARD_BUTTONS.actions[0]!.text, sideTextMaxWidth(16));
-    expect(fake).toEqual(['Udaj rzut.', 'Obrońca może wyskoczyć.']);
-    const cross = wrapPointText(TUTORIAL_BOARD_BUTTONS.actions[2]!.text, sideTextMaxWidth(16));
+    const cross = wrapPointText(TUTORIAL_BOARD_BUTTONS.actions[0]!.text, sideTextMaxWidth(16));
     expect(cross).toEqual(['Zmień stronę.', 'Obrońca musi gonić.']);
+    const fake = wrapPointText(TUTORIAL_BOARD_BUTTONS.actions[2]!.text, sideTextMaxWidth(16));
+    expect(fake).toEqual(['Udaj rzut.', 'Obrońca może wyskoczyć.']);
   });
 
   it('splits board-3 OPEN and defender lines at the sentence boundary', () => {
@@ -153,6 +154,15 @@ describe('tutorial layout', () => {
       const b = boxes[i + 1]!;
       expect(b.y - (a.y + a.h), `${a.name}→${b.name}`).toBeGreaterThanOrEqual(TUTORIAL_MIN_GAP);
     }
+  });
+
+  it('lists PRZYCISKI points in the on-screen button order, top row then bottom row', () => {
+    const keys = Object.keys(ACTION_CENTERS) as ActionKey[];
+    const layoutOrder = keys
+      .slice()
+      .sort((a, b) => ACTION_CENTERS[a].y - ACTION_CENTERS[b].y || ACTION_CENTERS[a].x - ACTION_CENTERS[b].x);
+    expect(TUTORIAL_BOARD_BUTTONS.actions.map((a) => a.key)).toEqual(layoutOrder);
+    expect(layoutOrder).toEqual(['crossover', 'drive', 'fake', 'shoot']);
   });
 
   it('keeps ≥2 px vertical gaps on buttons board using real wrap heights', () => {
