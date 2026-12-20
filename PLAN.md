@@ -288,16 +288,31 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 
 **Odblokowanie**
 
-- Na ekranie tytułowym trzeba dotknąć logo drużyny 5 razy w ciągu 3 s. Te dotknięcia nie uruchamiają zwykłej gry.
+- Na ekranie tytułowym trzeba dotknąć logo drużyny 5 razy w ciągu 3 s. Te dotknięcia nie uruchamiają zwykłej gry. Każde dotknięcie daje znak, że pod logo coś jest: logo drga o 1 px, a od drugiego dotknięcia słychać cichy gwizdek, coraz głośniejszy. Piąte dotknięcie to pełny gwizdek, plansza TRENER CIĘ WIDZI! i przycisk TRENER, który wjeżdża do menu.
 - Po pierwszym odkryciu w menu zostaje na stałe przycisk TRENER.
+- Podpowiedź: kto choć raz dojdzie w zwykłej grze do poziomu 6, zobaczy na tablicy LED w menu „PSST! TRENER CZEKA: STUKNIJ 5 RAZY W LOGO”, dopóki nie odblokuje trybu.
 - Przełącznik `CONFIG.coach.widocznyOdRazu`: wartość true pokazuje przycisk od początku, bez szukania easter egga.
 
 **Przebieg**
 
 - Zawodnika wybierasz jak zwykle, z tej samej listy. Trener broni od pierwszego posiadania, bez poziomu nauki.
+- Zasady gry są te same co w zwykłej grze: serca, zegar akcji, Money Ball i +1 życie za serię działają bez zmian. Inny jest tylko obrońca i jego tabela poziomów.
+- Przed pierwszym posiadaniem karta VS z napisem TRENER WCHODZI DO GRY. Przy każdym awansie ta sama karta, a pod trenerem podpis POZIOM TRENERA N zamiast NOWY OBROŃCA. Tablica LED w grze: „TORNADO RZESZÓW · BRONI #00 CEZARY P.”.
 - Kolejny poziom co 2 trafienia zamiast co 3.
 - Trener czyta grę od początku: stan WYCHYLONY działa od poziomu 1, a reguła powtórek jest mocniejsza (fake −35 pkt proc., crossover −40%).
-- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od pierwszego posiadania.
+- **Rozgryzł cię.** Sztuczka, która weszła dwa razy z rzędu, przestaje działać: przy trzeciej próbie tego samego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Sposób to akcja otwierająca (fake, crossover albo ich kombinacja) plus akcja kończąca (shoot albo drive). Napis ROZGRYZŁ CIĘ! podpowiada, że trzeba zmienić zagranie. To ten sam mechanizm co „obrońca uczy się” u zwykłych obrońców, tylko działa od pierwszego posiadania. Napis celowo różni się od PRZEJRZAŁ CIĘ! u zwykłych obrońców.
+
+**Okrzyki trenera.** Trener komentuje grę krótkimi okrzykami na tablicy LED, tak jak hasło SWISH: słowo stoi na środku obu pasów tablicy przez 1,5 s. Okrzyk losuje się z listy danego zdarzenia, a listy w `CONFIG.coach.okrzyki` można dowolnie zmieniać. Hasła SWISH, ANKLE BREAKER!, MONEY BALL X2 i REKORD POBITY! mają pierwszeństwo, a okrzyk pojawia się najwyżej co 3 s.
+
+- start gry: DO ROBOTY! · SKUPIENIE!
+- blok trenera: ZA WOLNO! · NIE TĘDY! · WYŻEJ!
+- trener się nabrał: DOBRY ZWÓD! · MASZ MNIE!
+- ROZGRYZŁ CIĘ!: ZNAM TO! · ZMIEŃ COŚ!
+- celny rzut bez SWISH: NIEŹLE! · DOBRZE! · ŁADNIE!
+- pudło: NOGI! · ŁOKIEĆ! · PATRZ NA KOSZ!
+- faul w ataku: NIE PCHAJ!
+- koniec zegara akcji: SZYBCIEJ!
+- utrata życia: GŁOWA DO GÓRY! · DO KOŃCA!
 
 **Poziomy trenera: wartości startowe do strojenia**
 
@@ -311,13 +326,23 @@ W tym ukrytym trybie zawsze broni trener drużyny. Na start jest średnio trudny
 
 **Wynik i nagroda**
 
-- Punkty liczone jak w zwykłej grze, ale z mnożnikiem ×2. Każdy zawodnik ma osobny rekord „z trenerem”.
-- Kto dojdzie do poziomu 5 trenera, dostaje na karcie zawodnika gwiazdkę TRENER POKONANY. Udostępniany tekst brzmi wtedy: „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
+- Punkty liczone jak w zwykłej grze, ale z mnożnikiem ×2. Każdy zawodnik ma osobny rekord „z trenerem”. Kto wchodzi przez TRENER, widzi go pod tabliczką w wyborze zawodnika: „TRENER: 64 PKT · POZ 4”, a bez gier „TRENER: BRAK GIER”.
+- Kto dojdzie do poziomu 5 trenera, dostaje gwiazdkę TRENER POKONANY: małą złotą gwiazdkę na swoim kafelku i przy nazwie na tabliczce w wyborze zawodnika, w obu trybach. Udostępniany tekst brzmi wtedy: „#7 LEON K.: trener pokonany! 64 pkt w Tornado Pumpfake”, a bez gwiazdki w tej grze: „#7 LEON K.: 40 pkt z trenerem w Tornado Pumpfake”.
+- Przycisk ponownej gry na karcie wyniku ma w trybie trenera napis JESZCZE RAZ i od razu startuje tryb trenera z tym samym zawodnikiem.
 
-**Wygląd.** Trener jest wyższy od zawodników, ma czarny dres z czerwonymi lampasami i srebrny gwizdek. Wchodzi z banerem TRENER WCHODZI DO GRY i dźwiękiem gwizdka. Jego dane są w `src/data/roster.ts` jako osobny obiekt, a zamiast słowa TRENER można wpisać jego ksywkę, jeśli się zgodzi:
+**Werdykt trenera.** Na karcie wyniku w trybie trenera, zamiast ciekawostki o rywalu, stoi mały portret trenera i jego zdanie na ciemnej tabliczce (najwyżej 2 linie). Zdanie zależy od najwyższego poziomu trenera w tej grze, a listę można zmieniać w `CONFIG.coach.werdykty`:
+
+- poziom 1: JUTRO TRENING O 18:30. BEZ SPÓŹNIEŃ!
+- poziom 2: NOGI I ŁOKIEĆ. JUTRO O 18:30 POPRAWIAMY.
+- poziom 3: JEST LEPIEJ. JUTRO O 18:30 DOKOŃCZYMY.
+- poziom 4: DOBRA ROBOTA! TAK TRZYMAJ.
+- poziom 5–6: BRAWO! TYM RAZEM MNIE POKONAŁEŚ.
+- poziom 7 i wyżej: NIE MAM PYTAŃ. WIDZĘ CIĘ W PIERWSZEJ PIĄTCE!
+
+**Wygląd.** Trener jest wyraźnie wyższy od zawodników: 30 px wzrostu przy 22–26 px u zawodników (głowa taka sama, dłuższy tułów i nogi). Ma czarne włosy, jasną skórę i numer 00. Nosi czarny dres z czerwonymi lampasami: bluzę z długimi rękawami (dłonie w kolorze skóry) i długie spodnie z lampasami po bokach aż do butów. Numer 00 jest na piersi, w tym samym polu co u zawodników, a srebrny gwizdek wisi na sznurku pod kołnierzem. Ma wszystkie klatki obrońcy oraz dwie własne: gwizdek przy ustach (wejście na karcie VS i faul w ataku) i „palec: nie-nie” po bloku. Na tabliczkach i tablicy LED występuje jako #00 CEZARY P., a na banerach jako TRENER. Jego dane są w `src/data/roster.ts` jako osobny obiekt:
 
 ```typescript
-export const COACH = { nazwa: "TRENER", wzrost: "wysoki", skora: 1, wlosy: 4 };
+export const COACH = { id: "trener", nr: "00", nazwa: "CEZARY P.", wzrost: 30, skora: 1, wlosy: 0 }; // nr jako tekst, bo 00 to nie 0
 ```
 
 ## Sterowanie
@@ -1057,14 +1082,14 @@ ETAP 8g: wygląd postaci (src/gfx/actors.ts, src/gfx/palette.ts, src/data/team.t
    - TEAM.paleta.skoraCien = ['#E0AC85', '#B97A55', '#7A4A32', '#5A3524'] (cień dla każdego odcienia skóry, czyli sąsiedni ciemniejszy ton);
    - TEAM.paleta.wlosyPolysk = ['#2E2A27', '#5A3A22', '#8A5A34', '#F0D08A', '#C8703F'] (połysk dla każdego koloru włosów);
    - nowe znaczniki w actorPalette: cień skóry, połysk włosów, lamówka, lampas spodenek, pasek w talii, skarpetki, podeszwa, akcent buta, opaska. Pasek w talii: przy stroju domowym stroje.domowy.swiatlo, przy drugim stroje.drugi.cien. Skarpetki, podeszwa i opaska: bialy.baza. Lamówka, lampas i akcent buta: czerwony.baza. Wierzch buta: czarny.baza.
-2. Światło z lewej: prawa strona twarzy (kolumna x 10, wiersze hy+2…hy+4), prawa ręka, prawe kolumny nóg i prawy bark w cieniu skóry; lewe w zwykłym kolorze skóry. U leworęcznych odbicie lustrzane może przenieść cień na lewą stronę, to dopuszczalne.
+2. Światło z lewej: prawa strona twarzy (kolumna x 10, wiersze hy+2…hy+4), prawa ręka, prawe kolumny nóg i prawy bark w cieniu skóry; lewe w zwykłym kolorze skóry. U leworęcznych odbicie lustrzane może przenieść cień na lewą stronę, to dopuszczalne. Numer jest zawsze nanoszony po odbiciu, więc czyta się normalnie (dotyczy leworęcznych i drugiej ręki na ekranie wyboru).
 3. Głowa: uszy po 1 px w wierszu oczu (x 4 skóra, x 11 cień skóry); szyja 2 px (x 7–8) w wierszu hy+5 w cieniu skóry; oczy jak dziś.
 4. Fryzury: nowe pole wyglądu w składzie, fryzura: 'krotkie' | 'jez' | 'krecone' | 'opaska', domyślnie 'krotkie' (appearanceOf). Wygląd konkretnych zawodników (skóra, włosy, wzrost, fryzura) ustawia właściciel w roster.ts, a nie agent:
    - krotkie: jak dziś (2 wiersze włosów i piksele przy skroniach), połysk w (6, hy) i (7, hy);
    - jez: 1 wiersz włosów, piksele włosów w (5, hy+1) i (10, hy+1), połysk w (7, hy);
    - krecone: zaokrąglona masa włosów, wiersz hy−1 od x 6 do 9, wiersze hy i hy+1 od x 4 do 11, połysk rozrzucony w (6, hy−1), (5, hy), (9, hy), (7, hy+1) i (11, hy+1); bez przerw w górnym wierszu, żeby nie wyglądało jak korona;
    - opaska: 1 wiersz włosów z połyskiem w (6, hy), w wierszu hy+1 biała opaska od x 4 do 11 z czerwonym środkiem (x 7–8).
-   Żadna fryzura nie wychodzi poza siatkę przy żadnej wysokości.
+   Każda klatka ma nad najwyższym pikselem głowy co najmniej 1 pusty wiersz, więc obrys nad włosami nigdy nie jest ucięty (np. jeden dodatkowy pusty wiersz na górze siatki; stopy zostają w tym samym miejscu).
 5. Koszulka (bez rękawów):
    - górne rogi koszulki to odsłonięte barki (lewy skóra, prawy cień skóry);
    - czerwona lamówka dekoltu w wierszu ty od tx+3 do tx+6, a w niej wycięcie na szyję tx+4…tx+5 w cieniu skóry;
@@ -1101,8 +1126,8 @@ ETAP 8h: animacje postaci. Zasady z „Fundamenty od etapu 6” obowiązują dal
    - klatka dribbleB, gdy piłka jest wyżej niż y −9, w przeciwnym razie dribbleA;
    - kontakt z parkietem raz na cykl; pozycje zaokrąglone do pikseli.
 2. Ekran wyboru zawodnika:
-   - zawodnik kozłuje tą funkcją, cykl ok. 500 ms: piłka od dłoni do parkietu i z powrotem, pod piłką cień na parkiecie, ciemniejszy, gdy piłka jest nisko (przezroczystością, bez skalowania);
-   - co 4 kozłowania crossover: piłka przechodzi przez parkiet między stopami do drugiej ręki (klatki crossA i crossB), 2 kozłowania drugą ręką (klatki dribbleA/B odbite lustrzanie), crossover z powrotem; leworęczni zaczynają lewą ręką;
+   - zawodnik w skali 3 zamiast 2 (stopy na y 102, najwyższy mieści się w scenie y 20–104) kozłuje tą funkcją, cykl ok. 500 ms: piłka od dłoni do parkietu i z powrotem, pod piłką cień na parkiecie, ciemniejszy, gdy piłka jest nisko (przezroczystością, bez skalowania);
+   - co 4 kozłowania crossover: piłka przechodzi przez parkiet między stopami do drugiej ręki (klatki crossA i crossB), 2 kozłowania drugą ręką (klatki dribbleA/B odbite lustrzanie z numerem naniesionym po odbiciu, nie przez setFlipX), crossover z powrotem; leworęczni zaczynają lewą ręką;
    - uginanie kolan zostaje tylko jako zmiana klatek A/B w rytmie kozła, bez osobnego bujania;
    - bez dźwięku; przy przesuwaniu do innego zawodnika kozłowanie trwa; potwierdzenie wyboru (pompka) jak dziś;
    - ograniczony ruch: piłka w dłoni bez kozłowania, jak dziś.
@@ -1133,19 +1158,39 @@ Gotowe, gdy:
 - [ ] W grze piłka odbija się od parkietu w rytmie stuknięć, a zawodnicy mrugają.
 - [ ] Kurz, gwiazdki po ankle breakerze i smuga przy wejściu są widoczne i nie zasłaniają napisów.
 
-### Etap 9 · Tryb trenera (ok. 45 min)
+### Etap 9 · Tryb trenera (ok. 1,5 h)
 
 Cel: ukryty tryb, w którym broni trener i szybko staje się najtrudniejszym rywalem w grze. Robimy go na końcu, gdy cała reszta działa, więc niczego w zwykłej grze nie zepsuje.
 
 ```text
-ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”.
-1. Tryb trenera jako kolejny obiekt GameMode, bez rozgałęzień „jeśli trener” w scenie. Obiekt COACH w src/data/roster.ts i tabela poziomów trenera w src/config.ts (CONFIG.coach.levels), ze skalowaniem od poziomu 5 i limitami.
-2. Odblokowanie: 5 dotknięć logo na ekranie tytułowym w ciągu 3 s (bez uruchamiania zwykłej gry). Potem przycisk TRENER zostaje w menu, zapis w localStorage. CONFIG.coach.widocznyOdRazu = true pokazuje przycisk od początku.
-3. Przebieg: wybór zawodnika jak zwykle, potem gra od razu z trenerem, bez poziomu 1. Kolejny poziom co 2 trafienia. WYCHYLONY od poziomu 1. Mocniejsza reguła powtórek: fake -35 pkt proc., crossover -40%.
-4. „Rozgryzł cię”: zapamiętuj sposób zdobycia punktów (akcja otwierająca: fake, crossover albo ich kombinacja, plus akcja kończąca: shoot albo drive). Po dwóch trafieniach z rzędu tym samym sposobem przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ!
-5. Logika w src/logic/, bez importów z Phasera. Testy w Vitest dla krzywej trudności trenera i reguły „rozgryzł cię”.
-6. Wynik: mnożnik x2, osobny rekord „z trenerem” dla każdego zawodnika. Poziom 5 trenera = gwiazdka TRENER POKONANY na karcie zawodnika i tekst udostępniania „#7 KUBA: trener pokonany! 64 pkt w Tornado Pumpfake”.
-7. Sprite trenera w istniejącym systemie sprite'ów: wyższy, czarny dres z czerwonymi lampasami i srebrny gwizdek (TEAM.stroje.trener). Wejście na karcie VS (komponent z etapu 8d) z napisem TRENER WCHODZI DO GRY (czeka na tapnięcie, jak baner poziomu) i gwizdkiem z ZzFX.
+ETAP 9: tryb trenera (easter egg) według sekcji „Tryb trenera”. Zasady z „Fundamenty od etapu 6” obowiązują dalej: tylko całkowite pozycje i skala, kolory z TEAM.paleta, odstępy co najmniej 2 px, napisy w skali całkowitej, przy postaciach tylko numer, imię i inicjał. Balans i logika zwykłej gry bez zmian.
+1. Tryb jako dane: kolejny obiekt GameMode, bez rozgałęzień „jeśli trener” w scenie. Zasady gry jak w zwykłej grze (serca, zegar akcji, Money Ball, +1 życie za serię). Różnice: zawsze broni trener, od pierwszego posiadania (bez poziomu nauki); kolejny poziom co 2 trafienia; tabela poziomów w CONFIG.coach.levels (wartości z planu, od poziomu 5 skalowanie z limitami); WYCHYLONY od poziomu 1; mocniejsza reguła powtórek (fake −35 pkt proc., crossover −40%); punkty ×2.
+2. „Rozgryzł cię”: ten sam mechanizm co „obrońca uczy się”, ale od pierwszego posiadania. Po dwóch trafieniach z rzędu tym samym sposobem (akcja otwierająca: fake, crossover albo ich kombinacja, plus kończąca: shoot albo drive) przy kolejnej próbie tego sposobu szansa na nabranie się i opóźnienie trenera spadają o połowę. Napis ROZGRYZŁ CIĘ! (u zwykłych obrońców zostaje PRZEJRZAŁ CIĘ!).
+3. Odblokowanie: 5 dotknięć logo w menu w ciągu 3 s, bez uruchamiania gry. Dotknięcia 1–4 dają znak: logo drga 1 px w dół na ok. 80 ms, a od drugiego dotknięcia słychać cichy gwizdek, coraz głośniejszy (ok. 25, 50 i 75% głośności; przy wyciszeniu zostaje samo drgnięcie). Piąte: pełny gwizdek, plansza TRENER CIĘ WIDZI! na ciemnej tabliczce (ok. 1,5 s albo do dotknięcia) i przycisk TRENER wjeżdża w miejsce zostawione pod GRAJ, obok JAK GRAĆ. Zapis przez moduł storage. CONFIG.coach.widocznyOdRazu = true pokazuje przycisk od początku.
+4. Podpowiedź: gdy najwyższy poziom zwykłej gry z zapisu wynosi co najmniej CONFIG.coach.podpowiedzOdPoziomu (6), tablica LED w menu dokłada do tekstu „PSST! TRENER CZEKA: STUKNIJ 5 RAZY W LOGO”, aż tryb zostanie odblokowany.
+5. Przebieg: TRENER w menu, potem wybór zawodnika jak zwykle (pod tabliczką rekord z trenerem: „TRENER: 64 PKT · POZ 4”, bez gier „TRENER: BRAK GIER”), potem gra. Przed pierwszym posiadaniem karta VS (komponent z etapu 8d) z trenerem, napisem TRENER WCHODZI DO GRY i gwizdkiem; czeka na tapnięcie jak baner poziomu. Przy każdym awansie ta sama karta, pod trenerem podpis POZIOM TRENERA N zamiast NOWY OBROŃCA. Tablica LED w grze: „TORNADO RZESZÓW · BRONI #00 CEZARY P.”.
+6. Postać: obiekt COACH w src/data/roster.ts (id "trener", nr "00" jako tekst, nazwa "CEZARY P.", wzrost 30 px, skóra 1, włosy 0, fryzura domyślna). Wyraźnie wyższy od zawodników: głowa taka sama, dłuższy tułów i nogi. Czarny dres z TEAM.stroje.trener: bluza z długimi rękawami (dłonie w kolorze skóry), długie spodnie z czerwonymi lampasami po bokach aż do butów, numer 00 na piersi w tym samym polu co u zawodników, srebrny gwizdek (1–2 px) na sznurku pod kołnierzem. Wszystkie klatki obrońcy (z mruganiem) plus dwie własne: gwizdek przy ustach (wejście na karcie VS, faul w ataku) i „palec: nie-nie” (2 klatki na zmianę przez ok. 600 ms po bloku). Zapas nad głową i obrys uniesionych dłoni jak u zawodników (w wierszu 0 najwyżej obrys). Sprawdź układ karty VS i boiska przy wzroście 30.
+7. Okrzyki na tablicy LED (CONFIG.coach.okrzyki, listy do edycji, losowane generatorem kosmetycznym, nie planRng ani actionRng), wyświetlane jak hasło SWISH: słowo na środku obu pasów tablicy przez 1,5 s.
+   - start gry: DO ROBOTY! · SKUPIENIE!
+   - blok trenera: ZA WOLNO! · NIE TĘDY! · WYŻEJ!
+   - trener się nabrał: DOBRY ZWÓD! · MASZ MNIE!
+   - ROZGRYZŁ CIĘ!: ZNAM TO! · ZMIEŃ COŚ!
+   - celny rzut bez SWISH: NIEŹLE! · DOBRZE! · ŁADNIE!
+   - pudło: NOGI! · ŁOKIEĆ! · PATRZ NA KOSZ!
+   - faul w ataku: NIE PCHAJ!
+   - koniec zegara akcji: SZYBCIEJ!
+   - utrata życia: GŁOWA DO GÓRY! · DO KOŃCA!
+   Hasła SWISH, ANKLE BREAKER!, MONEY BALL X2 i REKORD POBITY! mają pierwszeństwo. Okrzyk najwyżej co 3 s.
+8. Werdykt trenera na karcie wyniku: zamiast ciekawostki o rywalu mały portret trenera i jego zdanie na ciemnej tabliczce (najwyżej 2 linie, łamane jak w samouczku), zależnie od najwyższego poziomu trenera w tej grze (CONFIG.coach.werdykty):
+   - 1: JUTRO TRENING O 18:30. BEZ SPÓŹNIEŃ!
+   - 2: NOGI I ŁOKIEĆ. JUTRO O 18:30 POPRAWIAMY.
+   - 3: JEST LEPIEJ. JUTRO O 18:30 DOKOŃCZYMY.
+   - 4: DOBRA ROBOTA! TAK TRZYMAJ.
+   - 5–6: BRAWO! TYM RAZEM MNIE POKONAŁEŚ.
+   - 7 i wyżej: NIE MAM PYTAŃ. WIDZĘ CIĘ W PIERWSZEJ PIĄTCE!
+9. Wynik i nagroda: osobny rekord „z trenerem” dla każdego zawodnika (zapis po id zawodnika i id trybu; rekordy zwykłej gry bez zmian). Poziom 5 trenera = gwiazdka TRENER POKONANY: mała złota gwiazdka na kafelku zawodnika i przy nazwie na tabliczce (w obu trybach), zostaje po odświeżeniu. Udostępnianie: z gwiazdką zdobytą w tej grze „#7 LEON K.: trener pokonany! 64 pkt w Tornado Pumpfake”, bez niej „#7 LEON K.: 40 pkt z trenerem w Tornado Pumpfake”. Przycisk ponownej gry w trybie trenera ma napis JESZCZE RAZ i od razu startuje tryb trenera z tym samym zawodnikiem.
+10. Ograniczony ruch: bez drgania logo, wjazdu przycisku i animacji palca; gwizdki, plansza i napisy zostają.
+11. Logika w src/logic/, bez importów z Phasera. Testy: krzywa trudności trenera (wartości z tabeli i limity); reguła „rozgryzł cię”; liczenie dotknięć logo (okno 3 s, reset po przerwie); podpowiedź tylko od poziomu 6 i tylko przed odblokowaniem; każdy okrzyk mieści się w pasie tablicy (ledFlashFits) i ma glify; każdy werdykt mieści się w 2 liniach; układ karty VS i karty wyniku z trenerem (wzrost 30) mieści się w polu z odstępami co najmniej 2 px; gwiazdka i rekord z trenerem zostają po ponownym wczytaniu zapisu; zwykła gra bez zmian (ta sama symulacja daje te same wyniki przy tym samym ziarnie).
 Nie zmieniaj balansu zwykłej gry.
 ```
 
