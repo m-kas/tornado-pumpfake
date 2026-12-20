@@ -66,15 +66,15 @@ describe('ROSTER', () => {
       11: { skora: 0, wlosy: 3 },
       14: { skora: 1, wlosy: 2 },
       15: { skora: 1, wlosy: 2 },
-      18: { skora: 1, wlosy: 2 },
+      18: { skora: 1, wlosy: 1 },
       23: { skora: 1, wlosy: 2 },
       28: { skora: 1, wlosy: 0 },
       29: { skora: 0, wlosy: 4 },
       33: { skora: 1, wlosy: 1 },
       69: { skora: 1, wlosy: 1 },
-      77: { skora: 2, wlosy: 0 },
+      77: { skora: 2, wlosy: 1 },
       87: { skora: 2, wlosy: 0 },
-      99: { skora: 2, wlosy: 0 },
+      99: { skora: 2, wlosy: 1 },
     };
     expect(TEAM.paleta.skora).toHaveLength(4);
     expect(TEAM.paleta.wlosy).toHaveLength(5);
