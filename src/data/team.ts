@@ -15,7 +15,9 @@ export const TEAM = {
     obrecz: '#E46613',
     srebrny: '#C2C1C1',
     skora: ['#F3D2B5', '#E0AC85', '#B97A55', '#7A4A32'],
+    skoraCien: ['#E0AC85', '#B97A55', '#7A4A32', '#5A3524'],
     wlosy: ['#1A1714', '#3B2618', '#6B4426', '#D9B05C', '#A9502C'],
+    wlosyPolysk: ['#2E2A27', '#5A3A22', '#8A5A34', '#F0D08A', '#C8703F'],
   },
   kolory: {
     ciemny: '#141519',

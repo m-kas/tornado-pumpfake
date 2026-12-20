@@ -18,15 +18,27 @@ export type SpritePalette = Record<string, string | null>;
  */
 export function actorPalette(kit: KitId, skin: SkinTone, hair: HairColor): SpritePalette {
   const uniform = TEAM.stroje[kit];
+  const waist = kit === 'domowy' ? TEAM.stroje.domowy.swiatlo : TEAM.stroje.drugi.cien;
   return {
     '.': null,
     o: TEAM.paleta.czarny.obrys,
     h: TEAM.paleta.wlosy[hair],
+    l: TEAM.paleta.wlosyPolysk[hair],
     s: TEAM.paleta.skora[skin],
+    d: TEAM.paleta.skoraCien[skin],
     k: uniform.koszulka,
     p: uniform.paski,
+    t: TEAM.paleta.czerwony.baza,
     w: uniform.spodenki,
+    m: TEAM.paleta.czerwony.baza,
+    u: waist,
     b: TEAM.paleta.czarny.baza,
+    a: TEAM.paleta.czerwony.baza,
+    e: TEAM.paleta.bialy.baza,
+    c: TEAM.paleta.bialy.baza,
+    r: TEAM.paleta.bialy.baza,
+    // White-kit cloth shade. Home kit maps it to jersey so the same grid works.
+    f: kit === 'drugi' ? TEAM.stroje.drugi.cien : uniform.koszulka,
     y: TEAM.paleta.czarny.obrys,
     // Attacker: white digits on black jersey. Defender: black digits on white jersey.
     n: kit === 'domowy' ? TEAM.paleta.bialy.swiatlo : TEAM.paleta.czarny.baza,
@@ -59,11 +71,20 @@ export function worldColors(): readonly string[] {
     p.skora[1],
     p.skora[2],
     p.skora[3],
+    p.skoraCien[0],
+    p.skoraCien[1],
+    p.skoraCien[2],
+    p.skoraCien[3],
     p.wlosy[0],
     p.wlosy[1],
     p.wlosy[2],
     p.wlosy[3],
     p.wlosy[4],
+    p.wlosyPolysk[0],
+    p.wlosyPolysk[1],
+    p.wlosyPolysk[2],
+    p.wlosyPolysk[3],
+    p.wlosyPolysk[4],
     TEAM.stroje.domowy.koszulka,
     TEAM.stroje.domowy.paski,
     TEAM.stroje.domowy.spodenki,

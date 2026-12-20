@@ -308,8 +308,8 @@ function installPeople(scene: Phaser.Scene): void {
   for (const player of people) {
     const look = lookOf(player);
     const height = heightOf(player);
-    const atk = attackerFrames(height, player.nr, handOf(player));
-    const def = defenderFrames(height, player.nr);
+    const atk = attackerFrames(height, player.nr, handOf(player), look.fryzura);
+    const def = defenderFrames(height, player.nr, look.fryzura);
     const atkKey = attackerKey(player.id);
     const defKey = defenderKey(player.id);
     installSheet(scene, atkKey, atk, actorPalette('domowy', look.skin, look.hair));

@@ -7,6 +7,7 @@ import {
   ATK_FRAMES,
   ACTOR_W,
   DEF,
+  TORSO_W,
   attackerFrames,
   ballInHand,
   defenderFrames,
@@ -48,7 +49,7 @@ import {
   RIM_HANDLE,
   RIM_SHADOW,
 } from './props';
-import { countInk } from './grid';
+import { blank, countInk, numberFieldRect, stampNumber } from './grid';
 import { contrastRatio } from '../data/contrast';
 
 const COPY = [
@@ -282,7 +283,7 @@ describe('actors', () => {
       for (let y = 0; y < grid.length; y += 1) {
         const row = grid[y] ?? '';
         for (let x = 0; x < row.length; x += 1) {
-          if (row[x] !== 's') continue;
+          if (row[x] !== 's' && row[x] !== 'd') continue;
           nearest = Math.min(nearest, Math.hypot(x - ballCol, y - ballRow));
         }
       }
@@ -394,6 +395,141 @@ describe('actors', () => {
     // Gather arms sit beside the head — no hand skin in the top-centre columns above the scalp.
     for (const x of [6, 7, 8, 9]) {
       expect(gather[0]?.[x]).not.toBe('s');
+    }
+  });
+
+  it('keeps Etap 8g frames 16 px wide at the same heights, with symmetric stripes', () => {
+    for (const height of [22, 24, 26] as const) {
+      for (const frame of [...attackerFrames(height, 7), ...defenderFrames(height, 8)]) {
+        expect(frame).toHaveLength(height);
+        expect(frame[0]).toHaveLength(ACTOR_W);
+      }
+    }
+    // Narrow number 7 leaves the inner stripe columns free.
+    const grid = attackerFrames(24, 7)[ATK.dribbleA] ?? [];
+    const hy = 1;
+    const ty = hy + 6;
+    const tx = 3;
+    const torsoH = 7;
+    for (let y = ty; y < ty + torsoH; y += 1) {
+      const left = [grid[y]?.[tx], grid[y]?.[tx + 1]];
+      const right = [grid[y]?.[tx + 8], grid[y]?.[tx + 9]];
+      if (y === ty) {
+        expect(left[1], `inner left ${y}`).toBe('p');
+        expect(right[0], `inner right ${y}`).toBe('p');
+        continue;
+      }
+      expect(left, `left stripe ${y}`).toEqual(['p', 'p']);
+      expect(right, `right stripe ${y}`).toEqual(['p', 'p']);
+    }
+  });
+
+  it('puts a sole under every standing shoe and a sock above the upper', () => {
+    const standingAtk = [ATK.dribbleA, ATK.dribbleB, ATK.crossA, ATK.crossB, ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack, ATK.gather, ATK.land, ATK.layupA];
+    const standingDef = [DEF.readyA, DEF.readyB, DEF.slideA, DEF.slideB, DEF.leanL, DEF.leanR, DEF.staggerA, DEF.staggerB];
+    for (const height of [22, 24, 26] as const) {
+      const atk = attackerFrames(height, 7);
+      const def = defenderFrames(height, 8);
+      for (const frame of standingAtk) {
+        const grid = atk[frame] ?? [];
+        const sole = grid[height - 1] ?? '';
+        expect(sole.includes('e'), `atk ${frame} h${height} sole`).toBe(true);
+        expect((grid[height - 3] ?? '').includes('c'), `atk ${frame} h${height} sock`).toBe(true);
+      }
+      for (const frame of standingDef) {
+        const grid = def[frame] ?? [];
+        if (frame === DEF.staggerA || frame === DEF.staggerB) {
+          // One foot is raised; the planted shoe still ends in a sole, with a sock above the upper.
+          expect(grid.some((row) => row.includes('e')), `def stagger ${frame}`).toBe(true);
+          expect(grid.some((row) => row.includes('c')), `def stagger sock ${frame}`).toBe(true);
+          continue;
+        }
+        expect((grid[height - 1] ?? '').includes('e'), `def ${frame} h${height} sole`).toBe(true);
+        expect((grid[height - 3] ?? '').includes('c'), `def ${frame} h${height} sock`).toBe(true);
+      }
+    }
+  });
+
+  it('draws krecone as a solid rounded cap that stays inside the grid', () => {
+    for (const height of [22, 24, 26] as const) {
+      const grid = attackerFrames(height, 11, 'prawa', 'krecone')[0] ?? [];
+      expect(grid).toHaveLength(height);
+      for (const row of grid) expect(row).toHaveLength(ACTOR_W);
+      const hy = 1;
+      const top = grid[hy - 1] ?? '';
+      for (let x = 6; x <= 9; x += 1) {
+        expect(top[x] === 'h' || top[x] === 'l', `krecone top ${x} h${height}`).toBe(true);
+      }
+      expect(top[6]).toBe('l');
+      expect(grid[hy]?.[5]).toBe('l');
+      expect(grid[hy]?.[9]).toBe('l');
+      expect(grid[hy + 1]?.[7]).toBe('l');
+      expect(grid[hy + 1]?.[11]).toBe('l');
+      for (let y = hy; y <= hy + 1; y += 1) {
+        for (let x = 4; x <= 11; x += 1) {
+          const ch = grid[y]?.[x];
+          expect(ch === 'h' || ch === 'l', `krecone mass ${x},${y}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('keeps white-kit shade visible on numbers 7 and 28 without changing digits', () => {
+    for (const nr of [7, 28]) {
+      const grid = defenderFrames(24, nr)[DEF.readyA] ?? [];
+      const hy = 1;
+      const ty = hy + 6;
+      const tx = 3;
+      const torsoH = 6;
+      let shade = 0;
+      for (let y = ty + 1; y < ty + torsoH; y += 1) {
+        if (grid[y]?.[tx + 7] === 'f') shade += 1;
+      }
+      const hem = ty + torsoH - 1;
+      for (let x = tx + 2; x <= tx + 7; x += 1) {
+        if (grid[hem]?.[x] === 'f') shade += 1;
+      }
+      expect(shade, `shade nr ${nr}`).toBeGreaterThan(0);
+      // Expected digit ink comes from stampNumber, before any shade pass.
+      const field = numberFieldRect(nr, tx, ty, TORSO_W, torsoH);
+      expect(field, `field nr ${nr}`).not.toBeNull();
+      const stamped = blank(ACTOR_W, grid.length);
+      if (field) stampNumber(stamped, nr, field);
+      let digits = 0;
+      for (let y = 0; y < stamped.length; y += 1) {
+        for (let x = 0; x < ACTOR_W; x += 1) {
+          if (stamped[y]?.[x] !== 'n') continue;
+          digits += 1;
+          expect(grid[y]?.[x], `digit ${x},${y} nr ${nr}`).toBe('n');
+        }
+      }
+      expect(digits, `digits nr ${nr}`).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps every hairstyle inside the 16 px grid at 22, 24 and 26', () => {
+    const styles = ['krotkie', 'jez', 'krecone', 'opaska'] as const;
+    for (const height of [22, 24, 26] as const) {
+      for (const style of styles) {
+        for (const frame of [...attackerFrames(height, 11, 'prawa', style), ...defenderFrames(height, 11, style)]) {
+          expect(frame).toHaveLength(height);
+          for (const row of frame) expect(row).toHaveLength(ACTOR_W);
+          expect(frame.some((row) => row.includes('h') || row.includes('l') || row.includes('r')), style).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('maps every actorPalette color through team.ts, including the new shades', () => {
+    const allowed = new Set(worldColors().map((hex) => hex.toLowerCase()));
+    expect(TEAM.paleta.skoraCien).toHaveLength(4);
+    expect(TEAM.paleta.wlosyPolysk).toHaveLength(5);
+    for (const hex of TEAM.paleta.skoraCien) expect(allowed.has(hex.toLowerCase())).toBe(true);
+    for (const hex of TEAM.paleta.wlosyPolysk) expect(allowed.has(hex.toLowerCase())).toBe(true);
+    for (const kit of ['domowy', 'drugi'] as const) {
+      for (const hex of Object.values(actorPalette(kit, 2, 3))) {
+        if (hex) expect(allowed.has(hex.toLowerCase()), hex).toBe(true);
+      }
     }
   });
 

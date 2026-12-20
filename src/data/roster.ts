@@ -3,6 +3,8 @@
 export type SkinTone = 0 | 1 | 2 | 3;
 export type HairColor = 0 | 1 | 2 | 3 | 4;
 export type HeightId = 'niski' | 'sredni' | 'wysoki';
+/** Hairstyle. Default short hair, same drawing as before Etap 8g. */
+export type Hairstyle = 'krotkie' | 'jez' | 'krecone' | 'opaska';
 /** Shooting hand. Default right; left mirrors attacker frames. */
 export type HandId = 'prawa' | 'lewa';
 
@@ -14,12 +16,14 @@ export type RosterPlayer = {
   skora?: SkinTone;
   wlosy?: HairColor;
   wzrost?: HeightId;
+  fryzura?: Hairstyle;
   reka?: HandId;
 };
 
 export const DEFAULT_SKIN: SkinTone = 1;
 export const DEFAULT_HAIR: HairColor = 0;
 export const DEFAULT_HEIGHT: HeightId = 'sredni';
+export const DEFAULT_HAIRSTYLE: Hairstyle = 'krotkie';
 export const DEFAULT_HAND: HandId = 'prawa';
 
 /** Shown when the roster has fewer than two players. */
@@ -53,11 +57,13 @@ export function appearanceOf(player: RosterPlayer): {
   skora: SkinTone;
   wlosy: HairColor;
   wzrost: HeightId;
+  fryzura: Hairstyle;
 } {
   return {
     skora: player.skora ?? DEFAULT_SKIN,
     wlosy: player.wlosy ?? DEFAULT_HAIR,
     wzrost: player.wzrost ?? DEFAULT_HEIGHT,
+    fryzura: player.fryzura ?? DEFAULT_HAIRSTYLE,
   };
 }
 
