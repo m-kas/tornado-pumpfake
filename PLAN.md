@@ -1059,17 +1059,17 @@ ETAP 8g: wygląd postaci (src/gfx/actors.ts, src/gfx/palette.ts, src/data/team.t
    - nowe znaczniki w actorPalette: cień skóry, połysk włosów, lamówka, lampas spodenek, pasek w talii, skarpetki, podeszwa, akcent buta, opaska. Pasek w talii: przy stroju domowym stroje.domowy.swiatlo, przy drugim stroje.drugi.cien. Skarpetki, podeszwa i opaska: bialy.baza. Lamówka, lampas i akcent buta: czerwony.baza. Wierzch buta: czarny.baza.
 2. Światło z lewej: prawa strona twarzy (kolumna x 10, wiersze hy+2…hy+4), prawa ręka, prawe kolumny nóg i prawy bark w cieniu skóry; lewe w zwykłym kolorze skóry. U leworęcznych odbicie lustrzane może przenieść cień na lewą stronę, to dopuszczalne.
 3. Głowa: uszy po 1 px w wierszu oczu (x 4 skóra, x 11 cień skóry); szyja 2 px (x 7–8) w wierszu hy+5 w cieniu skóry; oczy jak dziś.
-4. Fryzury: nowe pole wyglądu w składzie, fryzura: 'krotkie' | 'jez' | 'krecone' | 'opaska', domyślnie 'krotkie' (appearanceOf):
+4. Fryzury: nowe pole wyglądu w składzie, fryzura: 'krotkie' | 'jez' | 'krecone' | 'opaska', domyślnie 'krotkie' (appearanceOf). Wygląd konkretnych zawodników (skóra, włosy, wzrost, fryzura) ustawia właściciel w roster.ts, a nie agent:
    - krotkie: jak dziś (2 wiersze włosów i piksele przy skroniach), połysk w (6, hy) i (7, hy);
    - jez: 1 wiersz włosów, piksele włosów w (5, hy+1) i (10, hy+1), połysk w (7, hy);
-   - krecone: 2 wiersze włosów poszerzone o 1 px z obu stron w wierszach hy i hy+1, nad nimi falisty wiersz hy−1 (włosy w x 5, 7, 9), połysk w x 6, 8, 10 wiersza hy;
+   - krecone: zaokrąglona masa włosów, wiersz hy−1 od x 6 do 9, wiersze hy i hy+1 od x 4 do 11, połysk rozrzucony w (6, hy−1), (5, hy), (9, hy), (7, hy+1) i (11, hy+1); bez przerw w górnym wierszu, żeby nie wyglądało jak korona;
    - opaska: 1 wiersz włosów z połyskiem w (6, hy), w wierszu hy+1 biała opaska od x 4 do 11 z czerwonym środkiem (x 7–8).
    Żadna fryzura nie wychodzi poza siatkę przy żadnej wysokości.
 5. Koszulka (bez rękawów):
    - górne rogi koszulki to odsłonięte barki (lewy skóra, prawy cień skóry);
    - czerwona lamówka dekoltu w wierszu ty od tx+3 do tx+6, a w niej wycięcie na szyję tx+4…tx+5 w cieniu skóry;
    - symetryczne czerwone pasy po bokach, po 2 px (tx, tx+1 i tx+8, tx+9), przez całą wysokość koszulki; zastępują dzisiejsze paski co 4 px i boczne lampasy; pole numeru ma pierwszeństwo, gdy szeroki numer zasłania wewnętrzną kolumnę pasa;
-   - biały strój: cień (stroje.drugi.cien) w kolumnie tx+7 od wiersza ty+1 i w dolnym wierszu koszulki od tx+2 do tx+7, poza polem numeru.
+   - biały strój: cień (stroje.drugi.cien) w kolumnie tx+7 od wiersza ty+1 i w dolnym wierszu koszulki od tx+2 do tx+7, także na tle pola numeru (cyfry bez zmian), żeby cień był widoczny przy każdym numerze.
 6. Spodenki: 3 wiersze zamiast 2. Górny wiersz to pasek w talii, czerwony lampas w x 4 i x 11 przez wszystkie wiersze, w dolnym wierszu przerwa 2 px między nogawkami (x 7–8 przezroczyste). Nogi są przez to o 1 px krótsze.
 7. Nogi i buty: lewa kolumna nogi w skórze, prawa w cieniu skóry. Nad butem 1 wiersz białej skarpetki. But: wiersz wierzchu (czarny.baza) z czerwonym akcentem na zewnętrznym pikselu, pod nim biała podeszwa. W pozach w powietrzu skarpetka i wierzch buta z akcentem, bez podeszwy.
 8. Ręce: lewa ręka w skórze, prawa w cieniu skóry. Atakujący ma 1 px białej opaski na nadgarstku ręki rzucającej, w każdej klatce w tym samym miejscu ręki (np. kozioł: x 13, wiersz ty+4; rzut: x 12, wiersz ty−5).
@@ -1088,6 +1088,50 @@ Gotowe, gdy:
 - [ ] Postacie mają cień z lewej, szyję, koszulkę bez rękawów z lamówką i symetrycznymi pasami, wyższe spodenki, skarpetki i buty z białą podeszwą.
 - [ ] Zawodnicy różnią się fryzurą, a nowe pole „fryzura” w składzie działa jak kolor włosów i wzrost.
 - [ ] Animacje, piłka w dłoni i ekran wyboru działają jak przed zmianą.
+
+### Etap 8h · Animacje postaci (ok. 60 min)
+
+Cel: postacie żyją. Na ekranie wyboru zawodnik naprawdę kozłuje, a w grze piłka odbija się od parkietu, zawodnicy mrugają, spod butów leci kurz, nad przewróconym obrońcą krążą gwiazdki, a wejście pod kosz zostawia smugę. Powód: na ekranie wyboru piłka była przyklejona do dłoni, a postać tylko uginała kolana, w grze piłka skakała między dwiema pozycjami przy dłoni i nie dotykała parkietu, a jedyny kurz (po upadku obrońcy) był ciemny na ciemnym parkiecie.
+
+```text
+ETAP 8h: animacje postaci. Zasady z „Fundamenty od etapu 6” obowiązują dalej, w tym „Napisy zawsze w skali całkowitej”. Wszystko w całych pikselach, bez skalowania sprite'ów. Kolory tylko z team.ts. Ograniczony ruch wyłącza efekty z punktów 2–7, chyba że punkt mówi inaczej.
+1. Wspólny ruch kozłowania jako czysta funkcja (np. src/logic/dribbleMotion.ts): dla czasu i długości cyklu zwraca pozycję piłki względem stóp, klatkę zawodnika i znacznik kontaktu z parkietem:
+   - na górze piłka przy dłoni (x ±6, y −13), na dole środek piłki 3 px nad parkietem (x ±6, y −3);
+   - spadanie przez 45% cyklu z przyspieszeniem, odbicie przez 55% ze zwalnianiem;
+   - klatka dribbleB, gdy piłka jest wyżej niż y −9, w przeciwnym razie dribbleA;
+   - kontakt z parkietem raz na cykl; pozycje zaokrąglone do pikseli.
+2. Ekran wyboru zawodnika:
+   - zawodnik kozłuje tą funkcją, cykl ok. 500 ms: piłka od dłoni do parkietu i z powrotem, pod piłką cień na parkiecie, ciemniejszy, gdy piłka jest nisko (przezroczystością, bez skalowania);
+   - co 4 kozłowania crossover: piłka przechodzi przez parkiet między stopami do drugiej ręki (klatki crossA i crossB), 2 kozłowania drugą ręką (klatki dribbleA/B odbite lustrzanie), crossover z powrotem; leworęczni zaczynają lewą ręką;
+   - uginanie kolan zostaje tylko jako zmiana klatek A/B w rytmie kozła, bez osobnego bujania;
+   - bez dźwięku; przy przesuwaniu do innego zawodnika kozłowanie trwa; potwierdzenie wyboru (pompka) jak dziś;
+   - ograniczony ruch: piłka w dłoni bez kozłowania, jak dziś.
+3. W grze i w pokazie w menu: kozłowanie w miejscu tą samą funkcją, w obecnym tempie (cykl ok. 333 ms); stuknięcie piłki gra w chwili kontaktu z parkietem; gdy zaczyna się akcja (zwód, crossover, wejście, rzut), piłka przechodzi do pozycji tej akcji jak dziś. Ograniczony ruch: kozłowanie zostaje, bo to informacja o stanie gry.
+4. Mrugnięcie: atakujący i obrońca w grze, w pokazie i na ekranie wyboru mrugają co 2,5–5 s (losowo, kosmetycznym RNG, każdy osobno); oczy zamknięte przez ok. 120 ms. Zamknięte oczy to piksele oczu w kolorze cienia skóry, w dodatkowych klatkach tylko dla dribbleA/B i readyA/B, dopisanych na końcu arkusza. Mruga tylko w tych pozach.
+5. Kurz spod butów: chmurka 4–6 jasnych pikseli 1 px (TEAM.paleta.parkiet.swiatlo i bialy.cien), które rozjeżdżają się na boki o 3–5 px i znikają w ok. 250 ms:
+   - przy crossoverze pod obiema stopami atakującego;
+   - na starcie wejścia za stopami, przeciwnie do kierunku biegu;
+   - przy lądowaniu po rzucie i po lay-upie;
+   - przy lądowaniu obrońcy po wyskoku i bloku;
+   - przy upadku po ankle breakerze większa: 8 pikseli, dalej; zastępuje dzisiejszy ciemny kurz z ułamkowymi pozycjami;
+   - najwyżej 2 chmurki naraz.
+6. Gwiazdki po ankle breakerze: 3 gwiazdki 5 × 5 w kształcie gwiazdki z tytułu (TEAM.gra.strefaZolta i bialy.swiatlo) krążą nad głową leżącego obrońcy po elipsie ok. 8 × 3 px przez ok. 1,2 s, mrugając (2 klatki), potem znikają. Ograniczony ruch: gwiazdki stoją nieruchomo przez ok. 1 s.
+7. Smuga przy wejściu: w fazie biegu co ok. 60 ms przy bokach sylwetki pojawia się linia 1 px długości 4–6 px (bialy.swiatlo, przezroczystość ok. 0,6), równoległa do kierunku biegu, za zawodnikiem, i znika w ok. 150 ms; najwyżej 4 naraz; bez smugi w fazie lay-upu.
+8. Efekty stoją pod tabliczkami napisów i nie zasłaniają HUD. Przy zamknięciu sceny wszystkie efekty i ich pola są sprzątane (pola ustawione na undefined, jak w etapie 8c).
+9. Testy:
+   - funkcja kozłowania: jeden kontakt z parkietem na cykl, pozycje całkowite, na górze piłka przy dłoni i klatka dribbleB, na dole klatka dribbleA;
+   - harmonogram mrugnięć: odstępy 2,5–5 s, zamknięcie ok. 120 ms, tylko w pozach z klatkami mrugnięcia;
+   - kurz: liczba pikseli, czas życia, najwyżej 2 chmurki naraz;
+   - gwiazdki: pozycje całkowite w każdej klatce, czas ok. 1,2 s;
+   - smuga: tylko w fazie biegu, najwyżej 4 linie;
+   - ograniczony ruch wyłącza efekty z punktów 2 i 4–7, a kozłowanie w grze zostaje.
+```
+
+Gotowe, gdy:
+
+- [ ] Na ekranie wyboru zawodnik kozłuje piłką o parkiet, a co kilka kozłowań robi crossover.
+- [ ] W grze piłka odbija się od parkietu w rytmie stuknięć, a zawodnicy mrugają.
+- [ ] Kurz, gwiazdki po ankle breakerze i smuga przy wejściu są widoczne i nie zasłaniają napisów.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 
