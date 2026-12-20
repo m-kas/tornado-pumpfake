@@ -81,6 +81,7 @@ export class Hud {
   private lastStreak = 0;
   private lastScore = 0;
   private scoreFlashUntil = 0;
+  private streakFlashUntil = 0;
   private lostIndex: number | null = null;
   private lostAt = 0;
   private restoredIndex: number | null = null;
@@ -219,6 +220,10 @@ export class Hud {
     if (showStreak) {
       const value = String(state.streak);
       this.streakValue.setText(value);
+      const streakFlashing = !reduced && now < this.streakFlashUntil;
+      this.streakValue.setTint(
+        tintFor(streakFlashing ? TEAM.gra.strefaZolta : TEXT_PAIRS.hud.fg),
+      );
       this.streakValue.x = HUD_LEFT + measureTextWidth('SERIA') + HUD_LABEL_GAP;
       const mult = streakMultiplier(state.streak);
       if (mult >= 2) {
@@ -332,13 +337,8 @@ export class Hud {
   private pulseStreak(): void {
     this.scene.tweens.killTweensOf(this.streakValue);
     this.streakValue.setScale(1);
-    this.scene.tweens.add({
-      targets: this.streakValue,
-      scale: 1.35,
-      duration: 90,
-      yoyo: true,
-      ease: 'Quad.easeOut',
-    });
+    // Same gold flash as the score, ~150 ms. No scale.
+    this.streakFlashUntil = this.scene.time.now + SCORE_FLASH_MS;
   }
 
   /** Lost heart blinks like today, then splits (Etap 6c / 8e). */

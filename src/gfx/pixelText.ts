@@ -59,6 +59,8 @@ export class PixelPlate {
   readonly root: Phaser.GameObjects.Container;
   private readonly label: Phaser.GameObjects.BitmapText;
   private readonly bg: Phaser.GameObjects.Rectangle;
+  private readonly bgColor: number;
+  private flashTimer?: Phaser.Time.TimerEvent;
 
   constructor(
     scene: Phaser.Scene,
@@ -67,13 +69,8 @@ export class PixelPlate {
     depth: number,
     options: { tint?: number; maxWidth?: number; size?: number; bg?: string } = {},
   ) {
-    this.bg = scene.add.rectangle(
-      0,
-      0,
-      4,
-      4,
-      hexToNumber(options.bg ?? TEAM.kolory.ciemny),
-    );
+    this.bgColor = hexToNumber(options.bg ?? TEAM.kolory.ciemny);
+    this.bg = scene.add.rectangle(0, 0, 4, 4, this.bgColor);
     this.label = pixelText(scene, 0, 0, '', {
       size: options.size,
       origin: [0.5, 0.5],
@@ -97,6 +94,26 @@ export class PixelPlate {
 
   setVisible(on: boolean): void {
     this.root.setVisible(on);
+    if (!on) this.restoreBackground();
+  }
+
+  /**
+   * Short brighter plate flash (~60 ms) in place of a scale pop.
+   * TEAM.kolory.przygaszony differs from the dark plate by ≥50 on every channel.
+   */
+  flashBackground(durationMs = 60): void {
+    this.restoreBackground();
+    this.bg.setFillStyle(hexToNumber(TEAM.kolory.przygaszony));
+    this.flashTimer = this.root.scene.time.delayedCall(durationMs, () => {
+      this.flashTimer = undefined;
+      this.bg.setFillStyle(this.bgColor);
+    });
+  }
+
+  private restoreBackground(): void {
+    this.flashTimer?.remove(false);
+    this.flashTimer = undefined;
+    this.bg.setFillStyle(this.bgColor);
   }
 
   isVisible(): boolean {

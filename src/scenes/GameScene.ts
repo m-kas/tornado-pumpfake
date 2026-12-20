@@ -13,6 +13,10 @@ import { isOpen, type Side } from '../logic/defender';
 import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
+  LABEL_DRIFT_END_DY,
+  LABEL_HOP_PEAK_DY,
+  LABEL_HOP_START_DY,
+  LABEL_PLATE_SCALE,
   MONEY_BALL_CAPTION,
   MONEY_BALL_CAPTION_MS,
   moneyBadgeObstacleRect,
@@ -1359,17 +1363,17 @@ export class GameScene extends Phaser.Scene {
     // Re-home on the free band and finish the fade from there.
     this.tweens.killTweensOf(plate.root);
     plate.root.setY(cy);
-    plate.root.setScale(1);
+    plate.root.setScale(LABEL_PLATE_SCALE);
     plate.root.setAlpha(1);
     this.tweens.add({
       targets: plate.root,
-      y: cy - 8,
+      y: cy + LABEL_DRIFT_END_DY,
       alpha: 0,
       duration: 280,
       delay: 500,
       onComplete: () => {
         plate.root.setY(cy);
-        plate.root.setScale(1);
+        plate.root.setScale(LABEL_PLATE_SCALE);
         plate.setVisible(false);
       },
     });
@@ -1408,31 +1412,30 @@ export class GameScene extends Phaser.Scene {
     plate.setText(message);
     if (tint !== undefined) plate.setTint(tint);
     plate.setVisible(true);
-    // Hop in from slightly below, then fade while drifting up (Etap 7).
-    plate.root.setY(startY + 6);
+    // Hop in from slightly below, then fade while drifting up. Scale stays 1.
+    plate.root.setY(startY + LABEL_HOP_START_DY);
     plate.root.setAlpha(1);
-    plate.root.setScale(1);
+    plate.root.setScale(LABEL_PLATE_SCALE);
+    plate.flashBackground();
     const fade = Math.min(280, holdMs * 0.35);
     const hopMs = 110;
     const hold = Math.max(0, holdMs - fade - hopMs);
     this.tweens.add({
       targets: plate.root,
-      y: startY - 4,
-      scale: 1.12,
+      y: startY + LABEL_HOP_PEAK_DY,
       duration: hopMs,
       ease: 'Quad.easeOut',
       onComplete: () => {
         this.tweens.add({
           targets: plate.root,
           y: endY,
-          scale: 1,
           alpha: 0,
           duration: fade,
           delay: hold,
           ease: 'Quad.easeIn',
           onComplete: () => {
             plate.root.setY(startY);
-            plate.root.setScale(1);
+            plate.root.setScale(LABEL_PLATE_SCALE);
             plate.setVisible(false);
             onDone?.();
           },
