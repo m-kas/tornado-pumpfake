@@ -22,7 +22,8 @@ export const SELECT_STAGE_H = SELECT_STAGE_BOTTOM - SELECT_STAGE_TOP;
 /** Tile grid: 14 players, 5×3, tiles ≥ 32×22. */
 export const SELECT_TILE_COLS = 5;
 export const SELECT_TILE_ROWS = 3;
-export const SELECT_TILE_GAP = SELECT_MIN_GAP;
+/** 3 px so a selected tile’s 2 px shadow and 1 px lift still leave a 1 px gap. */
+export const SELECT_TILE_GAP = 3;
 export const SELECT_TILE_W = 32;
 export const SELECT_TILE_H = 26;
 export const SELECT_TILE_PAD_X = Math.floor(
@@ -102,6 +103,15 @@ export function tileRect(index: number): Rect {
 export function tileCenter(index: number): { x: number; y: number } {
   const r = tileRect(index);
   return { x: r.x + Math.floor(r.w / 2), y: r.y + Math.floor(r.h / 2) };
+}
+
+/** Occupied pixels including shadow, and lift when selected. */
+export function tileVisualRect(index: number, selected: boolean): Rect {
+  const r = tileRect(index);
+  if (selected) {
+    return { x: r.x, y: r.y - 1, w: r.w + 2, h: r.h + 1 + 2 };
+  }
+  return { x: r.x, y: r.y, w: r.w + 1, h: r.h + 1 };
 }
 
 /** Cursor move on the 5×3 grid; clamps to [0, count). */

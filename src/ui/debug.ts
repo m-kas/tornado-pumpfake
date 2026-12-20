@@ -1,9 +1,73 @@
 import Phaser from 'phaser';
 import { GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
+import { FONT_BASE_SIZE } from '../gfx/fontGlyphs';
 import type { DefenderSnapshot } from '../logic/defender';
 import { HUD_BAND_H } from './hud';
 import type { InputEventName } from './input';
+
+/** Effective BitmapText scale: own × containers × fontSize / font base size. */
+export function bitmapEffectiveScale(
+  ownScale: number,
+  containerScales: readonly number[],
+  fontSize: number,
+  baseSize: number,
+): number {
+  const containers = containerScales.reduce((scale, next) => scale * next, 1);
+  const base = baseSize > 0 ? baseSize : FONT_BASE_SIZE;
+  return ownScale * containers * (fontSize / base);
+}
+
+export function isIntegerScale(scale: number): boolean {
+  return Math.abs(scale - Math.round(scale)) < 1e-3;
+}
+
+const warnedLabels = new WeakSet<object>();
+
+/** Debug: warn once per visible BitmapText whose effective scale is not an integer. */
+export function guardBitmapTextScales(game: Phaser.Game): void {
+  if (!isDebugEnabled()) return;
+  for (const scene of game.scene.getScenes(true)) {
+    walkBitmapTexts(scene.children.list, scene.sys.settings.key);
+  }
+}
+
+type VisibleObject = Phaser.GameObjects.GameObject & {
+  visible: boolean;
+  alpha: number;
+  parentContainer: Phaser.GameObjects.Container | null;
+};
+
+function walkBitmapTexts(list: readonly Phaser.GameObjects.GameObject[], sceneName: string): void {
+  for (const raw of list) {
+    const obj = raw as VisibleObject;
+    if (!obj.visible) continue;
+    if (obj instanceof Phaser.GameObjects.Container) {
+      walkBitmapTexts(obj.list, sceneName);
+      continue;
+    }
+    if (!(obj instanceof Phaser.GameObjects.BitmapText)) continue;
+    if (obj.alpha <= 0) continue;
+    const scaleXAxes: number[] = [];
+    const scaleYAxes: number[] = [];
+    let parent = obj.parentContainer;
+    while (parent) {
+      scaleXAxes.push(parent.scaleX);
+      scaleYAxes.push(parent.scaleY);
+      parent = parent.parentContainer;
+    }
+    const base = obj.fontData?.size || FONT_BASE_SIZE;
+    const scaleX = bitmapEffectiveScale(obj.scaleX, scaleXAxes, obj.fontSize, base);
+    const scaleY = bitmapEffectiveScale(obj.scaleY, scaleYAxes, obj.fontSize, base);
+    if (isIntegerScale(scaleX) && isIntegerScale(scaleY)) continue;
+    if (warnedLabels.has(obj)) continue;
+    warnedLabels.add(obj);
+    const text = obj.text.replace(/\s+/g, ' ').trim();
+    console.warn(
+      `BitmapText scale is not integer: scene=${sceneName} text="${text}" scaleX=${scaleX} scaleY=${scaleY}`,
+    );
+  }
+}
 
 export function isDebugEnabled(): boolean {
   return new URLSearchParams(window.location.search).get('debug') === '1';

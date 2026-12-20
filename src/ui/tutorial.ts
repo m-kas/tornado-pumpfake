@@ -182,7 +182,7 @@ function buildGoalBoard(scene: Phaser.Scene, parent: Phaser.GameObjects.Containe
 
     if (line.hearts) {
       const heartY = y + body.height + 3;
-      const step = 7;
+      const step = 9;
       const totalW = line.hearts * step - 2;
       const startX = Math.floor((GAME_WIDTH - totalW) / 2);
       for (let i = 0; i < line.hearts; i += 1) {

@@ -3,7 +3,7 @@
  * No Phaser — shared by GameScene placement and unit tests.
  */
 
-import { GAME_WIDTH } from '../config';
+import { COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { ATK, ballInHand } from '../gfx/actors';
 import { GLYPH_W, measureTextWidth } from '../gfx/fontGlyphs';
 
@@ -147,9 +147,77 @@ export const RESULT_LAYUP_Y = 140;
 
 /**
  * Court-label centre Y candidates (Etap 6d §6 / clearance follow-up):
- * mid court, low wing, above rim (top band keeps plate top ≥ LABEL_MIN_TOP).
+ * mid court, low wing, above rim. A band shifts down when the plate motion
+ * would put the top closer than LABEL_MIN_TOP to the HUD.
  */
 export const LABEL_BANDS_Y = [96, 140, 36] as const;
+
+/** Plate scale stays 1 for the whole hop, hold and fade (Etap 8e r3). */
+export const LABEL_PLATE_SCALE = 1;
+
+/** Hop starts this many px below the chosen centre. */
+export const LABEL_HOP_START_DY = 6;
+
+/** Hop peak: centre sits this many px above the chosen centre. */
+export const LABEL_HOP_PEAK_DY = -4;
+
+/** End of the upward drift (`flashLabel` endY = startY − 8). */
+export const LABEL_DRIFT_END_DY = -8;
+
+/** Plate centre Y at the start, hop peak and end of the upward drift. */
+export function labelPlateCenterY(
+  startY: number,
+  phase: 'start' | 'peak' | 'fade',
+): number {
+  if (phase === 'start') return startY + LABEL_HOP_START_DY;
+  if (phase === 'peak') return startY + LABEL_HOP_PEAK_DY;
+  return startY + LABEL_DRIFT_END_DY;
+}
+
+/** Scale at the start, hop peak and fade. Always 1. */
+export function labelPlateScaleAt(_phase: 'start' | 'peak' | 'fade'): number {
+  return LABEL_PLATE_SCALE;
+}
+
+/**
+ * Union of the plate over its whole motion: from start (startY + 6)
+ * through the hop peak to the end of the upward drift (startY − 8).
+ */
+export function labelMotionRect(
+  startY: number,
+  plate: { w: number; h: number },
+  centerX = GAME_WIDTH / 2,
+): Rect {
+  const top = labelPlateCenterY(startY, 'fade') - plate.h / 2;
+  const bottom = labelPlateCenterY(startY, 'start') + plate.h / 2;
+  return { x: centerX - plate.w / 2, y: top, w: plate.w, h: bottom - top };
+}
+
+/**
+ * Lowest and highest centre Y whose full motion stays ≥ `gap` px
+ * below the HUD (top ≥ LABEL_MIN_TOP) and above the court bottom.
+ */
+export function labelCenterYRange(
+  plate: { h: number },
+  gap = LABEL_CLEARANCE_PX,
+): { min: number; max: number } {
+  const half = plate.h / 2;
+  return {
+    min: LABEL_MIN_TOP - LABEL_DRIFT_END_DY + half,
+    max: COURT_HEIGHT - gap - LABEL_HOP_START_DY - half,
+  };
+}
+
+/** Shift a band centre into the range that keeps the full motion on the court. */
+export function fitLabelCenterY(
+  cy: number,
+  plate: { h: number },
+  gap = LABEL_CLEARANCE_PX,
+): number | null {
+  const range = labelCenterYRange(plate, gap);
+  if (range.min > range.max) return null;
+  return Math.min(range.max, Math.max(cy, range.min));
+}
 
 /** HUD strip used as a label obstacle (matches Hud.HUD_BAND_H). */
 export function hudObstacleRect(width = GAME_WIDTH, height = 20): Rect {
@@ -188,18 +256,17 @@ export function pickLabelCenterY(
   bands: readonly number[] = LABEL_BANDS_Y,
   gap = LABEL_CLEARANCE_PX,
 ): number {
-  for (const cy of bands) {
-    const rect: Rect = {
-      x: centerX - plate.w / 2,
-      y: cy - plate.h / 2,
-      w: plate.w,
-      h: plate.h,
-    };
+  for (const band of bands) {
+    const cy = fitLabelCenterY(band, plate, gap);
+    if (cy === null) continue;
+    const rect = labelMotionRect(cy, plate, centerX);
     if (rect.y < LABEL_MIN_TOP) continue;
+    if (rect.y + rect.h > COURT_HEIGHT - gap) continue;
     if (obstacles.some((o) => rectsTooClose(rect, o, gap))) continue;
     return cy;
   }
-  return bands[0] ?? 96;
+  const fallback = bands[0] ?? 96;
+  return fitLabelCenterY(fallback, plate, gap) ?? fallback;
 }
 
 /**
@@ -219,13 +286,12 @@ export function reflowOrHideResultCenterY(
   }
   const size = { w: plate.w, h: plate.h };
   const cy = pickLabelCenterY(size, obstacles, GAME_WIDTH / 2, LABEL_BANDS_Y, gap);
-  const next: Rect = {
-    x: GAME_WIDTH / 2 - size.w / 2,
-    y: cy - size.h / 2,
-    w: size.w,
-    h: size.h,
-  };
-  if (crowding.some((o) => rectsTooClose(next, o, gap)) || next.y < LABEL_MIN_TOP) {
+  const next = labelMotionRect(cy, size);
+  if (
+    crowding.some((o) => rectsTooClose(next, o, gap)) ||
+    next.y < LABEL_MIN_TOP ||
+    next.y + next.h > COURT_HEIGHT - gap
+  ) {
     return { action: 'hide' };
   }
   return { action: 'move', cy };

@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { isAudioUnlocked, playSfx, prefersReducedMotion } from '../audio/engine';
-import { isMusicMuted, musicLoopPositionSec, MUSIC_BPM } from '../audio/music';
+import { playSfx, prefersReducedMotion } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
@@ -10,11 +9,6 @@ import { ATK, attackerKey } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
-import {
-  pulseActive,
-  pulsePhaseFromClock,
-  pulsePhaseFromMusic,
-} from '../logic/pulsePhase';
 import { createRng, seedFromUrl } from '../logic/rng';
 import { buildSpinPath, pickSpinTarget } from '../logic/selectSpin';
 import { selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
@@ -50,14 +44,22 @@ import {
   tileRect,
 } from '../ui/selectLayout';
 
-const PULSE_MS = 120;
 const SLIDE_MS = 160;
 const PUMP_FAKE_MS = 600;
+const TILE_SHINE_PERIOD_MS = 2500;
+const TILE_SHINE_MS = 300;
+const TILE_SHINE_W = 2;
 
 type TileView = {
   id: string;
   index: number;
-  rect: Phaser.GameObjects.Rectangle;
+  hit: Phaser.GameObjects.Rectangle;
+  chrome: Phaser.GameObjects.Graphics;
+  shine: Phaser.GameObjects.Graphics;
+  numberShadow: Phaser.GameObjects.BitmapText;
+  number: Phaser.GameObjects.BitmapText;
+  restX: number;
+  restY: number;
 };
 
 type Phase = 'idle' | 'spinning' | 'confirming';
@@ -67,7 +69,7 @@ export class SelectScene extends Phaser.Scene {
   private cursorIndex = 0;
   private tiles: TileView[] = [];
   private phase: Phase = 'idle';
-  private pulseClockStart = 0;
+  private tileShineAt = 0;
   private spinTimers: Phaser.Time.TimerEvent[] = [];
   private spinTargetId: string | null = null;
   private runSeed = 0;
@@ -94,7 +96,7 @@ export class SelectScene extends Phaser.Scene {
     this.spinTimers = [];
     this.confirmTimers = [];
     this.spinTargetId = null;
-    this.pulseClockStart = this.time.now;
+    this.tileShineAt = this.time.now + TILE_SHINE_PERIOD_MS;
     this.reduced = prefersReducedMotion();
     this.cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
 
@@ -139,19 +141,7 @@ export class SelectScene extends Phaser.Scene {
   }
 
   update(): void {
-    if (this.phase !== 'idle' || this.reduced) return;
-    const musicPos = musicLoopPositionSec();
-    const useMusic = musicPos !== null && isAudioUnlocked() && !isMusicMuted();
-    const phase = useMusic
-      ? pulsePhaseFromMusic(musicPos, MUSIC_BPM)
-      : pulsePhaseFromClock(this.time.now - this.pulseClockStart, MUSIC_BPM);
-    const on = pulseActive(phase, PULSE_MS, MUSIC_BPM);
-    const accent = hexToNumber(TEAM.kolory.akcent);
-    const white = hexToNumber(TEAM.paleta.bialy.baza);
-    for (const tile of this.tiles) {
-      if (tile.id !== this.selectedId) continue;
-      tile.rect.setStrokeStyle(2, on ? white : accent);
-    }
+    this.updateTileShine();
   }
 
   private drawHeader(): void {
@@ -220,22 +210,46 @@ export class SelectScene extends Phaser.Scene {
   private buildTiles(): void {
     ROSTER.forEach((player, index) => {
       const r = tileRect(index);
-      const cx = r.x + Math.floor(r.w / 2);
-      const cy = r.y + Math.floor(r.h / 2);
-      const rect = this.add
-        .rectangle(cx, cy, SELECT_TILE_W, SELECT_TILE_H, hexToNumber(TEXT_PAIRS.card.bg))
-        .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
+      const hit = this.add
+        .rectangle(
+          r.x + Math.floor(r.w / 2),
+          r.y + Math.floor(r.h / 2),
+          SELECT_TILE_W,
+          SELECT_TILE_H,
+          0x000000,
+          0.001,
+        )
         .setInteractive({ useHandCursor: true })
-        .setDepth(3);
-      pixelText(this, cx, cy, String(player.nr), {
+        .setDepth(6);
+      const chrome = this.add.graphics().setDepth(3);
+      const shine = this.add.graphics().setDepth(4);
+      const numberShadow = pixelText(this, 0, 0, String(player.nr), {
+        size: SELECT_TILE_NUMBER_SIZE,
+        origin: [0.5, 0.5],
+        align: 'center',
+        tint: tintFor(TEAM.paleta.czarny.obrys),
+        depth: 5,
+      });
+      const number = pixelText(this, 0, 0, String(player.nr), {
         size: SELECT_TILE_NUMBER_SIZE,
         origin: [0.5, 0.5],
         align: 'center',
         tint: tintFor(TEXT_PAIRS.card.fg),
-        depth: 4,
+        depth: 5,
       });
-      this.tiles.push({ id: player.id, index, rect });
-      rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      const tile: TileView = {
+        id: player.id,
+        index,
+        hit,
+        chrome,
+        shine,
+        numberShadow,
+        number,
+        restX: r.x,
+        restY: r.y,
+      };
+      this.tiles.push(tile);
+      hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
         if (this.phase === 'spinning') {
           this.finishSpinEarly();
           return;
@@ -244,6 +258,82 @@ export class SelectScene extends Phaser.Scene {
         this.selectIndex(index, index - this.cursorIndex);
       });
     });
+  }
+
+  private tileFaceRect(tile: TileView, selected: boolean): { x: number; y: number; w: number; h: number } {
+    const lift = selected ? 1 : 0;
+    const frame = selected ? 2 : 1;
+    const depth = selected ? 0 : 2;
+    return {
+      x: tile.restX + frame,
+      y: tile.restY - lift + frame,
+      w: SELECT_TILE_W - frame * 2,
+      h: SELECT_TILE_H - frame * 2 - depth,
+    };
+  }
+
+  private drawTile(tile: TileView, selected: boolean): void {
+    const lift = selected ? 1 : 0;
+    const x = tile.restX;
+    const y = tile.restY - lift;
+    const g = tile.chrome;
+    g.clear();
+    const shadow = selected ? 2 : 1;
+    g.fillStyle(hexToNumber(TEAM.paleta.czarny.obrys), 1);
+    g.fillRect(x + shadow, y + SELECT_TILE_H, SELECT_TILE_W, shadow);
+    g.fillRect(x + SELECT_TILE_W, y + shadow, shadow, SELECT_TILE_H);
+
+    if (selected) {
+      g.fillStyle(hexToNumber(TEAM.kolory.akcent), 1);
+      g.fillRect(x, y, SELECT_TILE_W, SELECT_TILE_H);
+      g.fillStyle(hexToNumber(TEAM.paleta.czerwony.cien), 1);
+      g.fillRect(x + 2, y + 2, SELECT_TILE_W - 4, SELECT_TILE_H - 4);
+      g.fillStyle(hexToNumber(TEAM.paleta.czerwony.swiatlo), 1);
+      g.fillRect(x + 2, y + 2, SELECT_TILE_W - 4, 1);
+    } else {
+      g.fillStyle(hexToNumber(TEAM.paleta.czarny.obrys), 1);
+      g.fillRect(x, y, SELECT_TILE_W, SELECT_TILE_H);
+      g.fillStyle(hexToNumber(TEAM.kolory.glowny), 1);
+      g.fillRect(x + 1, y + 1, SELECT_TILE_W - 2, SELECT_TILE_H - 2);
+      g.fillStyle(hexToNumber(TEAM.paleta.czarny.swiatlo), 1);
+      g.fillRect(x + 1, y + 1, SELECT_TILE_W - 2, 1);
+      g.fillStyle(hexToNumber(TEAM.kolory.ciemny), 1);
+      g.fillRect(x + 1, y + SELECT_TILE_H - 3, SELECT_TILE_W - 2, 2);
+    }
+
+    const face = this.tileFaceRect(tile, selected);
+    const nx = face.x + Math.floor(face.w / 2);
+    const ny = face.y + Math.floor(face.h / 2);
+    tile.numberShadow.setPosition(nx + 1, ny + 1);
+    tile.number.setPosition(nx, ny);
+    tile.number.setTint(tintFor(selected ? TEAM.paleta.bialy.swiatlo : TEXT_PAIRS.card.fg));
+  }
+
+  private updateTileShine(): void {
+    for (const tile of this.tiles) tile.shine.clear();
+    if (this.reduced || this.phase === 'spinning') return;
+    const now = this.time.now;
+    const selected = this.tiles.find((tile) => tile.id === this.selectedId);
+    if (!selected) return;
+    if (now < this.tileShineAt) return;
+    const elapsed = now - this.tileShineAt;
+    if (elapsed > TILE_SHINE_MS) {
+      this.tileShineAt = now + TILE_SHINE_PERIOD_MS;
+      return;
+    }
+    const face = this.tileFaceRect(selected, true);
+    const t = elapsed / TILE_SHINE_MS;
+    const travel = face.w + face.h;
+    const pos = Math.round(t * travel);
+    const g = selected.shine;
+    g.fillStyle(hexToNumber(TEAM.paleta.bialy.swiatlo), 0.6);
+    for (let i = 0; i < TILE_SHINE_W; i += 1) {
+      for (let y = 0; y < face.h; y += 1) {
+        const x = pos - y + i;
+        if (x < 0 || x >= face.w) continue;
+        g.fillRect(face.x + x, face.y + y, 1, 1);
+      }
+    }
   }
 
   private drawFooter(): void {
@@ -361,11 +451,8 @@ export class SelectScene extends Phaser.Scene {
   }
 
   private paintTiles(): void {
-    const accent = hexToNumber(TEAM.kolory.akcent);
-    const idle = hexToNumber(TEAM.kolory.linia);
     for (const tile of this.tiles) {
-      const on = tile.id === this.selectedId;
-      tile.rect.setStrokeStyle(on ? 2 : 1, on ? accent : idle);
+      this.drawTile(tile, tile.id === this.selectedId);
     }
   }
 
@@ -483,9 +570,10 @@ export class SelectScene extends Phaser.Scene {
     const tile = this.tiles.find((t) => t.id === targetId);
     if (tile && !this.reduced) {
       const white = hexToNumber(TEAM.paleta.bialy.swiatlo);
-      tile.rect.setFillStyle(white, 1);
+      tile.chrome.fillStyle(white, 1);
+      tile.chrome.fillRect(tile.restX, tile.restY - 1, SELECT_TILE_W, SELECT_TILE_H);
       this.time.delayedCall(80, () => {
-        tile.rect.setFillStyle(hexToNumber(TEXT_PAIRS.card.bg), 1);
+        this.paintTiles();
       });
     }
   }

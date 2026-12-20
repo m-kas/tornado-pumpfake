@@ -13,6 +13,10 @@ import { isOpen, type Side } from '../logic/defender';
 import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
+  LABEL_DRIFT_END_DY,
+  LABEL_HOP_PEAK_DY,
+  LABEL_HOP_START_DY,
+  LABEL_PLATE_SCALE,
   MONEY_BALL_CAPTION,
   MONEY_BALL_CAPTION_MS,
   moneyBadgeObstacleRect,
@@ -58,7 +62,7 @@ import { setMusicDucked, setMusicGameLevel } from '../audio/music';
 import { SfxId } from '../audio/sfx';
 import { playBallFlight, type FlightContact } from '../ui/ballFlight';
 import { BANNER_DISMISS_ARM_MS, bannerKeyCanDismiss, bannerTapCanDismiss } from '../ui/bannerGate';
-import { createActionButtons } from '../ui/buttons';
+import { createActionButtons, type ActionPad } from '../ui/buttons';
 import { CourtActors } from '../ui/courtActors';
 import { drawArena, type Arena } from '../ui/courtView';
 import { debugStartLevel } from '../logic/debugQuery';
@@ -107,6 +111,7 @@ const INPUT_MAP: Partial<Record<InputEventName, PlayerInput>> = {
 
 export class GameScene extends Phaser.Scene {
   private inputController?: GameInput;
+  private actionPad?: ActionPad;
   private debugHud?: DebugHud;
   private hud?: Hud;
   private meter?: ShotMeter;
@@ -181,9 +186,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Snapshot for pause status line. */
-  pauseStatus(): { level: number; score: number } {
+  pauseStatus(): { level: number; score: number; defenderTag: string | null } {
     const snap = this.run.snapshot();
-    return { level: snap.level, score: snap.score };
+    const tag = snap.opponent ? playerTag(snap.opponent) : null;
+    return { level: snap.level, score: snap.score, defenderTag: tag };
   }
 
   /** Open the pause overlay (HUD / P / Esc / tab hidden). */
@@ -312,14 +318,16 @@ export class GameScene extends Phaser.Scene {
     if (this.pres.hud && this.pres.meter && this.pres.buttons) {
       this.hud = new Hud(this, () => this.requestPause());
       this.meter = new ShotMeter(this);
-      const buttons = createActionButtons(this);
-      this.inputController = new GameInput(this, buttons, (event, realMs) =>
+      const pad = createActionButtons(this);
+      this.actionPad = pad;
+      this.inputController = new GameInput(this, pad.buttons, (event, realMs) =>
         this.onInput(event, realMs),
       );
     } else {
       this.hud = undefined;
       this.meter = undefined;
       this.inputController = undefined;
+      this.actionPad = undefined;
       this.demoDriver = new DemoDriver(createRng(seed ^ 0xdec0), {
         tap: (input) => this.onInput(input),
         shootStart: () => this.onInput('shootStart'),
@@ -487,6 +495,7 @@ export class GameScene extends Phaser.Scene {
       this.input.keyboard?.off('keydown-SPACE', onSpace);
       this.inputController?.destroy();
       this.inputController = undefined;
+      this.actionPad = undefined;
       this.meter?.destroy();
       this.meter = undefined;
       this.hud = undefined;
@@ -602,6 +611,8 @@ export class GameScene extends Phaser.Scene {
 
     this.actors?.sync(snap, now);
     this.syncOpenMarker(snap);
+    this.actionPad?.setOpenVisible(!!this.openMarker?.isVisible());
+    this.actionPad?.update(realNow);
     this.debugHud?.setDefender(
       snap.profile
         ? { snapshot: snap.defender, now, blockChance: snap.profile.blockChance }
@@ -655,6 +666,13 @@ export class GameScene extends Phaser.Scene {
   private onInput(event: InputEventName, eventRealMs?: number): void {
     if (this.userPaused || this.tutorial) return;
     this.debugHud?.noteInput(event);
+    if (event === 'fake' || event === 'crossover' || event === 'drive') {
+      this.actionPad?.pressTap(event);
+    } else if (event === 'shootStart') {
+      this.actionPad?.setShootHeld(true);
+    } else if (event === 'shootRelease') {
+      this.actionPad?.setShootHeld(false);
+    }
     const mapped = INPUT_MAP[event];
     if (!mapped) return;
     const realNow = eventRealMs ?? this.time.now;
@@ -949,7 +967,6 @@ export class GameScene extends Phaser.Scene {
       streak: snap.streak,
       clockLow: snap.clockMs <= CONFIG.clockLowMs,
       moneyBall: snap.moneyBall && snap.phase !== 'restart' && snap.phase !== 'banner',
-      matchup: matchupLabel(snap.player, snap.opponent),
     });
   }
 
@@ -1359,17 +1376,17 @@ export class GameScene extends Phaser.Scene {
     // Re-home on the free band and finish the fade from there.
     this.tweens.killTweensOf(plate.root);
     plate.root.setY(cy);
-    plate.root.setScale(1);
+    plate.root.setScale(LABEL_PLATE_SCALE);
     plate.root.setAlpha(1);
     this.tweens.add({
       targets: plate.root,
-      y: cy - 8,
+      y: cy + LABEL_DRIFT_END_DY,
       alpha: 0,
       duration: 280,
       delay: 500,
       onComplete: () => {
         plate.root.setY(cy);
-        plate.root.setScale(1);
+        plate.root.setScale(LABEL_PLATE_SCALE);
         plate.setVisible(false);
       },
     });
@@ -1408,31 +1425,30 @@ export class GameScene extends Phaser.Scene {
     plate.setText(message);
     if (tint !== undefined) plate.setTint(tint);
     plate.setVisible(true);
-    // Hop in from slightly below, then fade while drifting up (Etap 7).
-    plate.root.setY(startY + 6);
+    // Hop in from slightly below, then fade while drifting up. Scale stays 1.
+    plate.root.setY(startY + LABEL_HOP_START_DY);
     plate.root.setAlpha(1);
-    plate.root.setScale(1);
+    plate.root.setScale(LABEL_PLATE_SCALE);
+    plate.flashBackground();
     const fade = Math.min(280, holdMs * 0.35);
     const hopMs = 110;
     const hold = Math.max(0, holdMs - fade - hopMs);
     this.tweens.add({
       targets: plate.root,
-      y: startY - 4,
-      scale: 1.12,
+      y: startY + LABEL_HOP_PEAK_DY,
       duration: hopMs,
       ease: 'Quad.easeOut',
       onComplete: () => {
         this.tweens.add({
           targets: plate.root,
           y: endY,
-          scale: 1,
           alpha: 0,
           duration: fade,
           delay: hold,
           ease: 'Quad.easeIn',
           onComplete: () => {
             plate.root.setY(startY);
-            plate.root.setScale(1);
+            plate.root.setScale(LABEL_PLATE_SCALE);
             plate.setVisible(false);
             onDone?.();
           },
@@ -1497,13 +1513,3 @@ export class GameScene extends Phaser.Scene {
   }
 }
 
-function matchupLabel(
-  player: { nr: number } | null,
-  opponent: { id: string; nr: number } | null,
-): string {
-  const you = player && player.nr > 0 ? `#${player.nr}` : '';
-  const them =
-    opponent && opponent.nr > 0 ? `#${opponent.nr}` : opponent?.id === 'rywal' ? 'RYW' : '';
-  if (you && them) return `${you} · ${them}`;
-  return you;
-}

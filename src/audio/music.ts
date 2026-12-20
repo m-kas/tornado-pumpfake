@@ -2,7 +2,7 @@
  * Etap 7b — background music loop from one-shot ZzFX (same pattern as tools/muzyka-prototyp.mjs).
  */
 
-import { audioContextNeedsResume, isMuted, isAudioUnlocked } from './engine';
+import { audioContextNeedsResume, isAudioUnlocked } from './engine';
 import { loadMusicMuted, saveMusicMuted } from '../storage';
 
 export const MUSIC_BPM = 90;
@@ -384,13 +384,12 @@ export function musicUsesDenseHats(): boolean {
 /** Pure bed gain from mute / duck / board / tab-visibility flags. */
 export function computeMusicTargetGain(flags: {
   unlocked: boolean;
-  speakerMuted: boolean;
   musicMuted: boolean;
   ducked: boolean;
   boardQuiet: boolean;
   documentHidden: boolean;
 }): number {
-  if (!flags.unlocked || flags.speakerMuted || flags.musicMuted || flags.documentHidden) {
+  if (!flags.unlocked || flags.musicMuted || flags.documentHidden) {
     return 0;
   }
   let g = MUSIC_GAIN;
@@ -406,7 +405,6 @@ function documentHidden(): boolean {
 function targetGain(): number {
   return computeMusicTargetGain({
     unlocked: isAudioUnlocked(),
-    speakerMuted: isMuted(),
     musicMuted,
     ducked,
     boardQuiet,

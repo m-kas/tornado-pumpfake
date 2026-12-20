@@ -20,7 +20,9 @@ import {
   PAUSE_RESUME,
   PAUSE_TITLE,
   PAUSE_TITLE_SIZE,
+  formatPauseDefender,
   formatPauseStatus,
+  pauseDefenderY,
   pauseEndButton,
   pauseHowButton,
   pausePrimaryButton,
@@ -36,14 +38,16 @@ export class PauseScene extends Phaser.Scene {
   private endLabel?: Phaser.GameObjects.BitmapText;
   private level = 1;
   private score = 0;
+  private defenderTag: string | null = null;
 
   constructor() {
     super('Pause');
   }
 
-  init(data?: { level?: number; score?: number }): void {
+  init(data?: { level?: number; score?: number; defenderTag?: string | null }): void {
     this.level = data?.level ?? 1;
     this.score = data?.score ?? 0;
+    this.defenderTag = data?.defenderTag ?? null;
     this.endArmedUntil = 0;
     this.tutorial = undefined;
   }
@@ -77,7 +81,14 @@ export class PauseScene extends Phaser.Scene {
       depth: 2,
     });
 
-    attachMuteButton(this, 8);
+    pixelText(this, GAME_WIDTH / 2, pauseDefenderY(), formatPauseDefender(this.level, this.defenderTag), {
+      origin: [0.5, 0],
+      align: 'center',
+      tint: tintFor(TEXT_PAIRS.hud.fg),
+      depth: 2,
+    });
+
+    attachMuteButton(this, 8, { captions: true });
 
     const primary = pausePrimaryButton();
     addPrimaryButton(

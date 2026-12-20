@@ -99,20 +99,111 @@ export const NET_B = [
   '....c..c.c......',
 ];
 
-export const HEART = inkOutline([
-  '.k.k.',
-  'kkkkk',
-  'kkkkk',
-  '.kkk.',
-  '..k..',
-]);
+/**
+ * HUD heart 7×6 (Etap 8e): white highlight top-left, darker red bottom-right.
+ * Shadow is a separate 1 px offset draw (obrys).
+ * Tokens: k baza, w błysk, d cień czerwieni, s gniazdo.
+ */
+export const HEART = [
+  '.kk.kk.',
+  'kwkkkkk',
+  'kkkkkkk',
+  '.kkkkkd',
+  '..kkkd.',
+  '...kk..',
+];
 
+/** Lost-life socket: same silhouette in czarny.swiatlo, no highlight. */
 export const HEART_EMPTY = [
-  '.o.o.',
-  'o...o',
-  'o...o',
-  '.o.o.',
-  '..o..',
+  '.ss.ss.',
+  'sssssss',
+  'sssssss',
+  '.ssssss',
+  '..ssss.',
+  '...ss..',
+];
+
+/** Silhouette used for the 1 px outline-coloured drop shadow. */
+export const HEART_SHADOW = [
+  '.oo.oo.',
+  'ooooooo',
+  'ooooooo',
+  '.oooooo',
+  '..oooo.',
+  '...oo..',
+];
+
+/** Left / right split halves of {@link HEART}. */
+export const HEART_HALF_L = [
+  '.kk....',
+  'kwkk...',
+  'kkkk...',
+  '.kkk...',
+  '..kk...',
+  '...k...',
+];
+
+export const HEART_HALF_R = [
+  '....kk.',
+  '...kkkk',
+  '...kkkk',
+  '...kkkd',
+  '....kd.',
+  '.....k.',
+];
+
+/** Speaker 11×9 with two waves (Etap 8e). `#` = body, `.` empty. */
+export const ICON_SPEAKER = [
+  '.....#.....',
+  '....##..#..',
+  '...###...#.',
+  '######.#.#.',
+  '######.#.#.',
+  '######.#.#.',
+  '...###...#.',
+  '....##..#..',
+  '.....#.....',
+];
+
+/** Muted speaker: gray body, waves replaced by a 3×3 red x. */
+export const ICON_SPEAKER_OFF = [
+  '.....#.....',
+  '....##.....',
+  '...###.....',
+  '######.x.x.',
+  '######..x..',
+  '######.x.x.',
+  '...###.....',
+  '....##.....',
+  '.....#.....',
+];
+
+/** Eighth note 8×10: stem, flag, head. */
+export const ICON_NOTE = [
+  '....##..',
+  '....#.#.',
+  '....#..#',
+  '....#...',
+  '....#...',
+  '....#...',
+  '..###...',
+  '.#####..',
+  '.#####..',
+  '..###...',
+];
+
+/** Muted note 10×10: gray body, 3×3 red x at least 1 px from the head. */
+export const ICON_NOTE_OFF = [
+  '....##....',
+  '....#.#...',
+  '....#..#..',
+  '....#.....',
+  '....#.....',
+  '....#.....',
+  '..###..x.x',
+  '.#####..x.',
+  '.#####.x.x',
+  '..###.....',
 ];
 
 /** Action-button icons: 16×16, no player figures. Tokens: w o d g . */

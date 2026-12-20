@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { installAudioBus } from './audio/bus';
 import { GAME_HEIGHT, GAME_WIDTH } from './config';
 import { TEAM } from './data/team';
+import { guardBitmapTextScales } from './ui/debug';
 import { BootScene } from './scenes/BootScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { GameScene } from './scenes/GameScene';
@@ -53,3 +54,6 @@ const game = new Phaser.Game({
 });
 
 installAudioBus(game);
+game.events.on(Phaser.Core.Events.POST_STEP, () => {
+  guardBitmapTextScales(game);
+});

@@ -403,6 +403,7 @@ Grę budujemy w Phaserze 4 z Vite i TypeScriptem. Po każdym pushu do main GitHu
 - **Postacie wracają na ziemię.** Po każdej akcji (rzut, lay-up, blok, faul) zawodnik ląduje w ciągu 150 ms i opuszcza ręce. Każdy skok idzie po łuku, nikt nie wisi w powietrzu na stałej wysokości, a cień zawsze leży na parkiecie pod postacią.
 - **Komunikat mówi, dlaczego.** Akcja, która kosztuje życie, ma napis z przyczyną (np. „BLOCKED! / rzut bez OPEN”, „FAUL W ATAKU / obrońca stał przed tobą”), a tracone serce miga. Dwa sprzeczne napisy naraz (np. „IDEALNIE” przy bloku) nie pojawiają się.
 - **Efekty mają być widoczne.** Element czekający na animację wejścia jest niewidoczny, dopóki ona się nie zacznie. Błysk i podświetlenie różnią się od podświetlanego elementu o co najmniej 50 na każdym kanale koloru. Nic, co gracz ma przeczytać, nie stoi za tablicą kosza. Litery małych czcionek sprawdza się w docelowej wielkości: N nie może wyglądać jak M, a znak # jak H.
+- **Napisy zawsze w skali całkowitej.** Każdy napis pikselową czcionką rysuje się w skali 1, 2 albo 3, także w trakcie animacji, bo przy skali ułamkowej część kolumn i wierszy glifu się podwaja (N wygląda jak H, O i B są krzywe). Wejście i podskok napisu robi się ruchem, przezroczystością albo kolorem, a nie skalą. Miejsce na napis liczy się z całym zakresem jego ruchu, więc w żadnej klatce nie wchodzi pod HUD. W trybie debug gra co klatkę sprawdza skalę widocznych napisów i ostrzega w konsoli.
 
 **Struktura repozytorium**
 
@@ -987,16 +988,16 @@ ETAP 8e: górny pasek w grze i w menu. Zasady z „Fundamenty od etapu 6” obow
    - punkty przy wzroście świecą na złoto przez ok. 150 ms, potem wracają do bieli; licznik nabija jak dziś.
    Żadna animacja nie wychodzi poza pas y 0–19 ani nie przesuwa innych elementów HUD.
 6. Ikony dźwięku (menu, wybór zawodnika, koniec gry, plansza pauzy):
-   - rysowane piksel po pikselu jak serca, z arkusza pikseli zamiast kształtów Graphics: głośnik 11 × 9 z dwiema falami, nuta 8 × 10 w obecnym kształcie (laska, chorągiewka, główka);
-   - wyłączona ikona jest szara, a w miejscu fal (przy nucie w prawym dolnym rogu) stoi czerwone „x” 3 × 3 (TEAM.paleta.czerwony.swiatlo);
+   - rysowane piksel po pikselu jak serca, z arkusza pikseli zamiast kształtów Graphics: głośnik 11 × 9 z dwiema falami w kształcie pionowych łuków „)”, nie rombów, nuta 8 × 10 w obecnym kształcie (laska, chorągiewka, główka);
+   - wyłączona ikona jest szara, a w miejscu fal (przy nucie w prawym dolnym rogu, z co najmniej 1 px odstępu od główki) stoi czerwone „x” 3 × 3 (TEAM.paleta.czerwony.swiatlo);
    - przełączniki są niezależne: głośnik wycisza efekty i wibracje, nuta tylko muzykę. To zastępuje zasadę z etapów 7 i 7b, w których głośnik wyciszał wszystko. Klawisze M (efekty) i N (muzyka) bez zmian, stany dalej w tpf.v1.dzwiek i tpf.v1.muzyka;
    - jednorazowa migracja: kto miał wyłączony głośnik, ma po aktualizacji wyłączoną także muzykę;
-   - na planszy pauzy pod ikonami podpisy EFEKTY i MUZYKA.
+   - na planszy pauzy ikony stoją jedna pod drugą w prawym górnym rogu, każda z podpisem MUZYKA albo EFEKTY po lewej stronie, na nieprzezroczystym ciemnym tle, żeby przyciemniony HUD nie prześwitywał.
 7. Pasek menu: po lewej „REKORD” i najlepszy wynik na tym urządzeniu (pogrubiony), tylko gdy jakikolwiek wynik jest zapisany. Ikony po prawej jak dziś.
 8. Testy:
    - układ HUD: żadne dwa elementy nie mają mniej niż 2 px odstępu przy 1–4 sercach, z MONEY BALL i bez, z najdłuższymi wartościami (PKT 9999, SERIA 99 x3, POZ 99, zegar 8.0);
    - serca wyśrodkowane na x 90 (±1 px), a w szczycie każdej animacji wszystko zostaje w pasie y 0–19;
-   - pogrubiony glif jest o 1 px szerszy i zawiera wszystkie piksele zwykłego;
+   - pogrubiony glif jest o 1 px szerszy i zawiera wszystkie piksele zwykłego, a pogrubiony napis rysuje się w skali 1 (dane pogrubionej czcionki mają ten sam rozmiar bazowy co zwykłej);
    - głośnik nie wycisza muzyki, nuta nie wycisza efektów, a migracja wyłącza muzykę, gdy głośnik był wyłączony;
    - przy ograniczonym ruchu serca zmieniają się bez animacji.
 ```
@@ -1007,6 +1008,44 @@ Gotowe, gdy:
 - [ ] Utrata i odzyskanie życia są animowane, a ostatnie serce bije.
 - [ ] Ikony efektów i muzyki są czytelne, działają niezależnie i zapamiętują stan po odświeżeniu.
 - [ ] W HUD nie ma numerów zawodników, a plansza pauzy pokazuje obrońcę.
+
+### Etap 8f · Tytuł, kafelki i przyciski z głębią (ok. 45 min)
+
+Cel: trzy najczęściej oglądane elementy wyglądają jak z automatu arcade, a przyciski akcji reagują na każde dotknięcie. Powód: tytuł był cienki, a jego błysk ledwo widoczny, kafelki i przyciski były płaskie, a przyciski akcji w ogóle nie pokazywały wciśnięcia i miały ułamkowe wymiary (77,28 × 49,68 px), przez co ramki mogły rysować się nierówno.
+
+```text
+ETAP 8f: tytuł w menu, kafelki wyboru zawodnika i przyciski akcji. Zasady z „Fundamenty od etapu 6” obowiązują dalej, w tym „Napisy zawsze w skali całkowitej”. Współrzędne w pikselach gry, kolory tylko z team.ts.
+1. Tytuł TORNADO PUMPFAKE w menu:
+   - litery z pogrubionej czcionki w skali 2, przygotowane przy starcie gry jako obrazki (np. generowany arkusz, jak czcionka) i wyświetlane w skali 1;
+   - lico w trzech odcieniach według wierszy glifu przed skalowaniem: wiersze 0–4 TEAM.paleta.bialy.swiatlo, 5–6 bialy.baza, 7–8 bialy.cien;
+   - czerwone wytłoczenie 2 px w dół (TEAM.paleta.czerwony.cien) i obrys 1 px wokół lica i wytłoczenia (TEAM.paleta.czarny.obrys);
+   - odstęp między liniami większy o 3 px; tytuł mieści się w szerokości ekranu z marginesem co najmniej 4 px i nie nachodzi na GRAJ; spadanie liter jak dziś;
+   - błysk co 3,5 s zamiast 5 s: litery po kolei od lewej, ok. 70 ms na literę, druga linia z opóźnieniem jak dziś; bieżąca litera ma złote lico (TEAM.gra.strefaZolta), jej sąsiadki czysto białe (bialy.swiatlo); po przejściu przy prawym górnym rogu ostatniej litery drugiej linii mruga gwiazdka 5 × 5 (krzyżyk z jaśniejszym środkiem, 2 klatki, ok. 250 ms);
+   - ograniczony ruch: bez błysku i gwiazdki.
+2. Kafelki numerów w wyborze zawodnika:
+   - kafelek: obrys 1 px (czarny.obrys), lico TEAM.kolory.glowny, jasna linia 1 px u góry (czarny.swiatlo), 2 px ciemniejszego dołu (TEAM.kolory.ciemny), cień 1 px w prawo i w dół;
+   - numer z cieniem 1 px w prawo i w dół (czarny.obrys), wyśrodkowany na licu bez dolnej głębokości;
+   - wybrany kafelek: lico czerwony.cien, ramka 2 px w czerwieni drużyny, jasna linia 1 px w czerwony.swiatlo u góry, uniesiony o 1 px z cieniem 2 px, numer bialy.swiatlo;
+   - co ok. 2,5 s po licu wybranego kafelka przebiega ukośny błysk szerokości 2 px (bialy.swiatlo, przezroczystość ok. 60%), przycięty do lica, ok. 300 ms; nie przy ograniczonym ruchu i nie w trakcie LOSUJ;
+   - zmiana wyboru (strzałki, dotyk, LOSUJ) przenosi uniesienie, bez skalowania.
+3. Przyciski akcji:
+   - wymiary i pozycje w całych pikselach: FAKE, DRIVE i CROSS 77 × 50, SHOOT 84 × 57, środki jak dziś, zaokrąglone;
+   - wygląd klawisza: obrys 1 px (czarny.obrys), lico jak dziś (TEAM.kolory.glowny, przy SHOOT czerwień drużyny), jasna linia 1 px u góry (czarny.swiatlo, przy SHOOT czerwony.swiatlo), 3 px głębokości u dołu (TEAM.kolory.ciemny, przy SHOOT czerwony.cien); ikona i napis z cieniem 1 px w prawo i w dół, wyśrodkowane na licu bez głębokości;
+   - stan wciśnięcia: lico z ikoną i napisem zjeżdża 2 px w dół, głębokość zostaje 1 px, jasna linia znika, a lico ciemnieje o ok. 18%; FAKE, CROSS i DRIVE wracają po ok. 100 ms od dotknięcia, SHOOT zostaje wciśnięty, dopóki trwa ładowanie rzutu; to samo przy klawiszach; obszar dotyku się nie zmienia; ograniczony ruch nie wyłącza wciśnięcia, bo to informacja, a nie ozdoba;
+   - gdy na boisku świeci znacznik OPEN, ramka SHOOT pulsuje: 1 px w bialy.swiatlo, przezroczystość 0,3 ↔ 1 co ok. 600 ms, gaśnie razem z OPEN; przy ograniczonym ruchu ramka świeci bez pulsowania.
+4. Testy:
+   - wymiary i pozycje przycisków są całkowite, a przyciski mieszczą się w pasie y 200–320 z odstępami co najmniej 2 px;
+   - tytuł z obrysem i wytłoczeniem mieści się w szerokości 180 − 2 × 4 px, a linie nie nachodzą na siebie ani na GRAJ;
+   - kafelki z cieniem i uniesieniem nie nachodzą na siebie (odstęp co najmniej 1 px) ani na przyciski LOSUJ i GRAJ;
+   - po dotknięciu FAKE przycisk jest wciśnięty i wraca po ok. 100 ms; SHOOT jest wciśnięty przez całe ładowanie;
+   - ramka SHOOT świeci wtedy i tylko wtedy, gdy świeci OPEN.
+```
+
+Gotowe, gdy:
+
+- [ ] Tytuł jest pogrubiony, ma czerwone wytłoczenie i wyraźny złoty błysk co 3,5 s.
+- [ ] Kafelki i przyciski wyglądają na wypukłe, a wybrany kafelek wyraźnie się wyróżnia.
+- [ ] Każde dotknięcie przycisku akcji widać jako wciśnięcie, a ramka SHOOT świeci, gdy na boisku jest OPEN.
 
 ### Etap 9 · Tryb trenera (ok. 45 min)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_WIDTH } from '../config';
+import { COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { ATK, ballInHand } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { measureTextWidth } from '../gfx/fontGlyphs';
@@ -11,7 +11,14 @@ import {
   hudObstacleRect,
   LABEL_BANDS_Y,
   LABEL_CLEARANCE_PX,
+  LABEL_DRIFT_END_DY,
+  LABEL_HOP_PEAK_DY,
+  LABEL_HOP_START_DY,
   LABEL_MIN_TOP,
+  LABEL_PLATE_SCALE,
+  labelMotionRect,
+  labelPlateCenterY,
+  labelPlateScaleAt,
   meterCenterY,
   meterRect,
   MONEY_BALL_CAPTION,
@@ -84,16 +91,18 @@ describe('labelLayout', () => {
     // Empty court → mid band.
     expect(pickLabelCenterY(plate, [])).toBe(96);
 
-    const midBlock: Rect = { x: 60, y: 80, w: 60, h: 40 };
+    // Block ends above the low-band motion top (118) with a 2 px gap.
+    const midBlock: Rect = { x: 60, y: 70, w: 60, h: 40 };
     expect(pickLabelCenterY(plate, [midBlock])).toBe(140);
 
     const midAndLow: Rect[] = [
-      { x: 60, y: 80, w: 60, h: 40 },
+      { x: 60, y: 70, w: 60, h: 40 },
       { x: 50, y: 120, w: 80, h: 50 },
     ];
-    expect(pickLabelCenterY(plate, midAndLow)).toBe(36);
-    // Top band keeps the plate under the HUD with ≥2 px gap.
-    expect(36 - plate.h / 2).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    const topCy = pickLabelCenterY(plate, midAndLow);
+    expect(topCy).toBeGreaterThanOrEqual(36);
+    // Top band keeps the whole plate motion under the HUD with ≥2 px gap.
+    expect(labelMotionRect(topCy, plate).y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
 
     // All bands blocked → fall back to the first (mid).
     const allBlocked: Rect[] = [
@@ -106,9 +115,11 @@ describe('labelLayout', () => {
   it('keeps ≥2 px clearance from HUD and rejects bands that clip it', () => {
     const plate = plateSize('CZAS!');
     const hud = hudObstacleRect();
-    // A centre that would put the plate top at y 20 (inside HUD+gap).
+    // A centre that would put the plate top at y 20 is shifted until the
+    // full motion stays ≥2 px under the HUD.
     const tooHigh = pickLabelCenterY(plate, [hud], GAME_WIDTH / 2, [20 + plate.h / 2, 96]);
-    expect(tooHigh).toBe(96);
+    expect(labelMotionRect(tooHigh, plate).y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    expect(rectsTooClose(labelMotionRect(tooHigh, plate), hud, LABEL_CLEARANCE_PX)).toBe(false);
 
     const cy = pickLabelCenterY(plate, [hud]);
     const placed: Rect = {
@@ -218,11 +229,11 @@ describe('labelLayout', () => {
     const midBlock: Rect = { x: 40, y: 80, w: 100, h: 40 };
     const lowBlock: Rect = { x: 40, y: 120, w: 100, h: 50 };
     const topCy = pickLabelCenterY(size, [hudObstacleRect(), midBlock, lowBlock]);
-    expect(topCy).toBe(36);
-    const heldCy = topCy - 4;
+    expect(labelMotionRect(topCy, size).y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+    // A hanging plate whose hold pose crowds the badge by <2 px must move or hide.
     const hanging: Rect = {
       x: GAME_WIDTH / 2 - size.w / 2,
-      y: heldCy - size.h / 2,
+      y: badge.y + badge.h + 1 - size.h,
       w: size.w,
       h: size.h,
     };
@@ -263,5 +274,58 @@ describe('labelLayout', () => {
       RESULT_LINE1_MAX_PX,
     );
     expect(makeBuzz).toBe('LAYUP MIMO OBROŃCY · BUZZER!\n+2');
+  });
+
+  it('keeps court plate scale at 1 on start, hop peak and fade', () => {
+    expect(LABEL_PLATE_SCALE).toBe(1);
+    expect(LABEL_HOP_START_DY).toBe(6);
+    expect(LABEL_HOP_PEAK_DY).toBe(-4);
+    expect(LABEL_DRIFT_END_DY).toBe(-8);
+    for (const phase of ['start', 'peak', 'fade'] as const) {
+      expect(labelPlateScaleAt(phase)).toBe(1);
+    }
+    expect(labelPlateCenterY(96, 'start')).toBe(102);
+    expect(labelPlateCenterY(96, 'peak')).toBe(92);
+    expect(labelPlateCenterY(96, 'fade')).toBe(88);
+  });
+
+  it('keeps every labelLayout band and a two-line plate ≥2 px from HUD and court bottom', () => {
+    const hud = hudObstacleRect();
+    const labels = [
+      plateSize('SWISH\n+3'),
+      plateSize('BLOCKED!\nrzut bez OPEN'),
+      plateSize('FAUL W ATAKU\nobrońca stał przed tobą'),
+    ];
+    const midBlock: Rect = { x: 40, y: 80, w: 100, h: 40 };
+    const lowBlock: Rect = { x: 40, y: 120, w: 100, h: 50 };
+
+    for (const plate of labels) {
+      const placements = [
+        pickLabelCenterY(plate, [hud]),
+        pickLabelCenterY(plate, [hud, midBlock]),
+        pickLabelCenterY(plate, [hud, midBlock, lowBlock]),
+      ];
+      for (const band of LABEL_BANDS_Y) {
+        placements.push(pickLabelCenterY(plate, [hud], GAME_WIDTH / 2, [band]));
+      }
+      for (const cy of placements) {
+        const motion = labelMotionRect(cy, plate);
+        expect(motion.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+        expect(rectsTooClose(motion, hud, LABEL_CLEARANCE_PX)).toBe(false);
+        expect(motion.y + motion.h).toBeLessThanOrEqual(COURT_HEIGHT - LABEL_CLEARANCE_PX);
+        for (const phase of ['start', 'peak', 'fade'] as const) {
+          const center = labelPlateCenterY(cy, phase);
+          const frame: Rect = {
+            x: GAME_WIDTH / 2 - plate.w / 2,
+            y: center - plate.h / 2,
+            w: plate.w,
+            h: plate.h,
+          };
+          expect(frame.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+          expect(frame.y + frame.h).toBeLessThanOrEqual(COURT_HEIGHT - LABEL_CLEARANCE_PX);
+          expect(labelPlateScaleAt(phase)).toBe(1);
+        }
+      }
+    }
   });
 });

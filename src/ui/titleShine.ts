@@ -4,16 +4,19 @@
 
 import { TEAM, hexToNumber } from '../data/team';
 
-/** Title base fill: soft off-white so the white shine reads clearly. */
-export const TITLE_COLOR = TEAM.paleta.bialy.cien;
-/** Shine peak — pure white. */
-export const TITLE_SHINE_COLOR = TEAM.paleta.bialy.swiatlo;
-/** Each letter stays bright this long during the L→R wave. */
-export const TITLE_SHINE_LETTER_MS = 80;
+/** Rest face uses the three white shades; shine peak is gold. */
+export const TITLE_COLOR = TEAM.paleta.bialy.baza;
+export const TITLE_SHINE_COLOR = TEAM.gra.strefaZolta;
+export const TITLE_NEIGHBOR_COLOR = TEAM.paleta.bialy.swiatlo;
+/** Each letter stays gold this long during the L→R wave. */
+export const TITLE_SHINE_LETTER_MS = 70;
 /** Second title line starts this many ms after the first. */
 export const TITLE_SHINE_LINE2_DELAY_MS = 60;
 /** How often the shine wave repeats. */
-export const TITLE_SHINE_PERIOD_MS = 5000;
+export const TITLE_SHINE_PERIOD_MS = 3500;
+/** Star blink after the last letter of line 2. */
+export const TITLE_STAR_MS = 250;
+export const TITLE_STAR_FRAMES = 2;
 
 export type Rgb = { r: number; g: number; b: number };
 
@@ -45,4 +48,33 @@ export function titleShineStartMs(
 ): number {
   const lineDelay = line > 0 ? line2DelayMs : 0;
   return lineDelay + indexInLine * letterMs;
+}
+
+export function titleShineEndMs(
+  line1Len: number,
+  line2Len: number,
+  letterMs = TITLE_SHINE_LETTER_MS,
+  line2DelayMs = TITLE_SHINE_LINE2_DELAY_MS,
+): number {
+  const line1End = line1Len * letterMs;
+  const line2End = line2DelayMs + line2Len * letterMs;
+  return Math.max(line1End, line2End);
+}
+
+export type TitleShineRole = 'rest' | 'gold' | 'white';
+
+/** Role of a letter during a shine that started at t=0. */
+export function titleShineRole(
+  line: number,
+  indexInLine: number,
+  lineLen: number,
+  elapsedMs: number,
+): TitleShineRole {
+  const start = titleShineStartMs(line, indexInLine);
+  if (elapsedMs >= start && elapsedMs < start + TITLE_SHINE_LETTER_MS) return 'gold';
+  const prev = indexInLine > 0 ? titleShineStartMs(line, indexInLine - 1) : -1;
+  const next = indexInLine + 1 < lineLen ? titleShineStartMs(line, indexInLine + 1) : -1;
+  if (prev >= 0 && elapsedMs >= prev && elapsedMs < prev + TITLE_SHINE_LETTER_MS) return 'white';
+  if (next >= 0 && elapsedMs >= next && elapsedMs < next + TITLE_SHINE_LETTER_MS) return 'white';
+  return 'rest';
 }
