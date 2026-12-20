@@ -18,6 +18,5 @@ Zasady pracy:
 - Przed zakończeniem uruchom npm test i npm run build. Oba muszą przejść.
 - Wszystko, co działało przed zmianą, ma działać po niej.
 - Na końcu napisz: co zmieniłeś, jak to przetestować na telefonie i komputerze oraz jakie widzisz ryzyka.
-- Commity tylko jako autor m-kas (Marcin Kasprzyk <marcin.kasprzyk+github@gmail.com>). Bez Co-authored-by i bez innych autorów.
 
 Pełna specyfikacja gry jest w pliku docs/PLAN.md. Trzymaj się jej zasad i wartości.
