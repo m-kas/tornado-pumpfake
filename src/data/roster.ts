@@ -37,20 +37,20 @@ export const GENERIC_RIVAL: RosterPlayer = {
 
 /** Sorted by jersey number. Two JAKUB K. entries are different people (nr 33 and 77). */
 export const ROSTER: readonly RosterPlayer[] = [
-  { id: 'leon-k7', nr: 7, nazwa: 'LEON K.' },
-  { id: 'hubert-r8', nr: 8, nazwa: 'HUBERT R.' },
-  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.' },
-  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.' },
-  { id: 'nikodem-l15', nr: 15, nazwa: 'NIKODEM Ł.' },
-  { id: 'maciej-m18', nr: 18, nazwa: 'MACIEJ M.' },
-  { id: 'oliwier-k23', nr: 23, nazwa: 'OLIWIER K.' },
-  { id: 'jakub-b28', nr: 28, nazwa: 'JAKUB B.' },
-  { id: 'filip-k29', nr: 29, nazwa: 'FILIP K.' },
+  { id: 'leon-k7', nr: 7, nazwa: 'LEON K.', wzrost: 'sredni' },
+  { id: 'hubert-r8', nr: 8, nazwa: 'HUBERT R.', wzrost: 'sredni' },
+  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.', wzrost: 'wysoki' },
+  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.', wzrost: 'sredni' },
+  { id: 'nikodem-l15', nr: 15, nazwa: 'NIKODEM Ł.', wzrost: 'sredni' },
+  { id: 'maciej-m18', nr: 18, nazwa: 'MACIEJ M.', wzrost: 'niski' },
+  { id: 'oliwier-k23', nr: 23, nazwa: 'OLIWIER K.', wzrost: 'sredni' },
+  { id: 'jakub-b28', nr: 28, nazwa: 'JAKUB B.', wzrost: 'niski' },
+  { id: 'filip-k29', nr: 29, nazwa: 'FILIP K.', wzrost: 'niski' },
   { id: 'jakub-k33', nr: 33, nazwa: 'JAKUB K.' },
-  { id: 'kacper-p69', nr: 69, nazwa: 'KACPER P.' },
-  { id: 'jakub-k77', nr: 77, nazwa: 'JAKUB K.' },
-  { id: 'petro-k87', nr: 87, nazwa: 'PETRO K.' },
-  { id: 'maksymilian-c99', nr: 99, nazwa: 'MAKS C.' },
+  { id: 'kacper-p69', nr: 69, nazwa: 'KACPER P.', wzrost: 'niski' },
+  { id: 'jakub-k77', nr: 77, nazwa: 'JAKUB K.', wzrost: 'wysoki' },
+  { id: 'petro-k87', nr: 87, nazwa: 'PETRO K.', wzrost: 'wysoki' },
+  { id: 'maksymilian-c99', nr: 99, nazwa: 'MAKS C.', wzrost: 'wysoki' },
 ];
 
 export function appearanceOf(player: RosterPlayer): {
