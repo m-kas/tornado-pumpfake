@@ -2,7 +2,7 @@
  * Arcade player-select layout (Etap 8b) — pure geometry for tests.
  * 180×320, no scroll, ≥2 px gaps, integer positions.
  *
- * Court y20–104 · feet y96 · name plate from y108 · stats y134 · tiles y150.
+ * Court y20–104 · feet y102 · name plate from y108 · stats y134 · tiles y150.
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
@@ -46,11 +46,21 @@ export const SELECT_BTN_H = 28;
 export const SELECT_BTN_Y = SELECT_FOOTER_TOP + Math.floor(SELECT_FOOTER_H / 2);
 export const SELECT_BTN_PAD = 8;
 
-/** Stage actor: full body ×2. */
-export const SELECT_ACTOR_SCALE = 2;
+/** Stage actor: full body ×3. */
+export const SELECT_ACTOR_SCALE = 3;
 export const SELECT_ACTOR_CX = Math.floor(GAME_WIDTH / 2);
 /** Feet on the court floor. */
-export const SELECT_ACTOR_FEET_Y = 96;
+export const SELECT_ACTOR_FEET_Y = 102;
+
+/** Extra empty row above the head so the outline is not clipped. */
+export const SELECT_ACTOR_HEADROOM = 1;
+
+/** True when a player of this body height, drawn at select scale, stays in the court band. */
+export function selectActorFitsStage(height: number): boolean {
+  const spriteH = (height + SELECT_ACTOR_HEADROOM) * SELECT_ACTOR_SCALE;
+  const top = SELECT_ACTOR_FEET_Y - spriteH;
+  return top >= SELECT_STAGE_TOP && SELECT_ACTOR_FEET_Y <= SELECT_STAGE_BOTTOM;
+}
 
 /** Name plate top (double-size text on dark plate under court). */
 export const SELECT_PLAQUE_TOP = 108;

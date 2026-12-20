@@ -7,8 +7,11 @@ import {
   ATK_FRAMES,
   ACTOR_W,
   DEF,
+  DEF_FRAMES,
   TORSO_W,
+  actorGridHeight,
   attackerFrames,
+  attackerMirrorFrames,
   ballInHand,
   defenderFrames,
   handColumnsAboveHead,
@@ -78,6 +81,54 @@ const COPY = [
 
 function rowInk(grid: readonly string[], y: number): number {
   return countInk([grid[y] ?? '']);
+}
+
+/** 3×5 digit glyphs, same shapes as the jersey stamp. */
+const JERSEY_DIGITS = [
+  ['###', '#.#', '#.#', '#.#', '###'],
+  ['.#.', '.#.', '.#.', '.#.', '.#.'],
+  ['###', '..#', '###', '#..', '###'],
+  ['###', '..#', '###', '..#', '###'],
+  ['#.#', '#.#', '###', '..#', '..#'],
+  ['###', '#..', '###', '..#', '###'],
+  ['###', '#..', '###', '#.#', '###'],
+  ['###', '..#', '..#', '..#', '..#'],
+  ['###', '#.#', '###', '#.#', '###'],
+  ['###', '#.#', '###', '..#', '###'],
+];
+
+/** Digits read left to right from the 'n' ink on the jersey. */
+function jerseyDigits(grid: readonly string[]): string {
+  let minY = grid.length;
+  for (let y = 0; y < grid.length; y += 1) {
+    if ((grid[y] ?? '').includes('n')) minY = Math.min(minY, y);
+  }
+  if (minY >= grid.length) return '';
+  let text = '';
+  let x = 0;
+  while (x <= ACTOR_W - 3) {
+    let found = '';
+    for (let n = 0; n < JERSEY_DIGITS.length; n += 1) {
+      const glyph = JERSEY_DIGITS[n]!;
+      let match = true;
+      let ink = 0;
+      for (let row = 0; row < 5 && match; row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+          const on = grid[minY + row]?.[x + col] === 'n';
+          if (on) ink += 1;
+          if (on !== (glyph[row]![col] === '#')) match = false;
+        }
+      }
+      if (match && ink > 0) found = String(n);
+    }
+    if (found) {
+      text += found;
+      x += 4;
+    } else {
+      x += 1;
+    }
+  }
+  return text;
 }
 
 function halfInk(grid: readonly string[], left: boolean): number {
@@ -248,16 +299,31 @@ describe('actors', () => {
   it('builds every planned pose at 22, 24 and 26 px', () => {
     for (const height of [22, 24, 26] as const) {
       for (const frame of attackerFrames(height, 7)) {
-        expect(frame).toHaveLength(height);
+        expect(frame).toHaveLength(actorGridHeight(height));
         expect(frame[0]).toHaveLength(ACTOR_W);
       }
       for (const frame of defenderFrames(height, 8)) {
-        expect(frame).toHaveLength(height);
+        expect(frame).toHaveLength(actorGridHeight(height));
         expect(frame[0]).toHaveLength(ACTOR_W);
       }
     }
     expect(atk).toHaveLength(ATK_FRAMES);
-    expect(def).toHaveLength(11);
+    expect(def).toHaveLength(DEF_FRAMES);
+  });
+
+  it('appends closed-eye blink frames for dribble and ready poses', () => {
+    const openAtk = atk[ATK.dribbleA] ?? [];
+    const shutAtk = atk[ATK.dribbleABlink] ?? [];
+    expect(shutAtk).toHaveLength(openAtk.length);
+    expect(openAtk.some((row) => row.includes('y'))).toBe(true);
+    expect(shutAtk.some((row) => row.includes('y'))).toBe(false);
+    expect(shutAtk.some((row) => row.includes('d'))).toBe(true);
+    const openDef = def[DEF.readyA] ?? [];
+    const shutDef = def[DEF.readyABlink] ?? [];
+    expect(openDef.some((row) => row.includes('y'))).toBe(true);
+    expect(shutDef.some((row) => row.includes('y'))).toBe(false);
+    expect(atk[ATK.dribbleBBlink]).toHaveLength(atk[ATK.dribbleB]?.length ?? 0);
+    expect(def[DEF.readyBBlink]).toHaveLength(def[DEF.readyB]?.length ?? 0);
   });
 
   it('places the pump-fake ball for set, face, pump and back', () => {
@@ -277,7 +343,7 @@ describe('actors', () => {
     for (const frame of [ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack]) {
       const grid = frames[frame] ?? [];
       const ball = ballInHand(frame)!;
-      const ballRow = Math.round(height + ball.y);
+      const ballRow = Math.round(actorGridHeight(height) + ball.y);
       const ballCol = Math.round((ACTOR_W - 1) / 2 + ball.x);
       let nearest = Infinity;
       for (let y = 0; y < grid.length; y += 1) {
@@ -291,8 +357,8 @@ describe('actors', () => {
     }
     const pumpGrid = frames[ATK.fakePump] ?? [];
     const headTop = headTopRow(pumpGrid);
-    // Feet-anchored: row 0 is at y = −height. Ball must sit above the scalp.
-    expect(pump.y).toBeLessThan(-(height - headTop));
+    // Feet-anchored: row 0 is at y = −grid height. Ball must sit above the scalp.
+    expect(pump.y).toBeLessThan(-(actorGridHeight(height) - headTop));
     const hands = handColumnsAboveHead(pumpGrid);
     expect(hands).not.toBeNull();
     const center = (ACTOR_W - 1) / 2;
@@ -401,13 +467,13 @@ describe('actors', () => {
   it('keeps Etap 8g frames 16 px wide at the same heights, with symmetric stripes', () => {
     for (const height of [22, 24, 26] as const) {
       for (const frame of [...attackerFrames(height, 7), ...defenderFrames(height, 8)]) {
-        expect(frame).toHaveLength(height);
+        expect(frame).toHaveLength(actorGridHeight(height));
         expect(frame[0]).toHaveLength(ACTOR_W);
       }
     }
     // Narrow number 7 leaves the inner stripe columns free.
     const grid = attackerFrames(24, 7)[ATK.dribbleA] ?? [];
-    const hy = 1;
+    const hy = 2;
     const ty = hy + 6;
     const tx = 3;
     const torsoH = 7;
@@ -425,16 +491,16 @@ describe('actors', () => {
   });
 
   it('puts a sole under every standing shoe and a sock above the upper', () => {
-    const standingAtk = [ATK.dribbleA, ATK.dribbleB, ATK.crossA, ATK.crossB, ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack, ATK.gather, ATK.land, ATK.layupA];
-    const standingDef = [DEF.readyA, DEF.readyB, DEF.slideA, DEF.slideB, DEF.leanL, DEF.leanR, DEF.staggerA, DEF.staggerB];
+    const standingAtk = [ATK.dribbleA, ATK.dribbleB, ATK.dribbleABlink, ATK.dribbleBBlink, ATK.crossA, ATK.crossB, ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack, ATK.gather, ATK.land, ATK.layupA];
+    const standingDef = [DEF.readyA, DEF.readyB, DEF.readyABlink, DEF.readyBBlink, DEF.slideA, DEF.slideB, DEF.leanL, DEF.leanR, DEF.staggerA, DEF.staggerB];
     for (const height of [22, 24, 26] as const) {
       const atk = attackerFrames(height, 7);
       const def = defenderFrames(height, 8);
       for (const frame of standingAtk) {
         const grid = atk[frame] ?? [];
-        const sole = grid[height - 1] ?? '';
+        const sole = grid[grid.length - 1] ?? '';
         expect(sole.includes('e'), `atk ${frame} h${height} sole`).toBe(true);
-        expect((grid[height - 3] ?? '').includes('c'), `atk ${frame} h${height} sock`).toBe(true);
+        expect((grid[grid.length - 3] ?? '').includes('c'), `atk ${frame} h${height} sock`).toBe(true);
       }
       for (const frame of standingDef) {
         const grid = def[frame] ?? [];
@@ -444,8 +510,8 @@ describe('actors', () => {
           expect(grid.some((row) => row.includes('c')), `def stagger sock ${frame}`).toBe(true);
           continue;
         }
-        expect((grid[height - 1] ?? '').includes('e'), `def ${frame} h${height} sole`).toBe(true);
-        expect((grid[height - 3] ?? '').includes('c'), `def ${frame} h${height} sock`).toBe(true);
+        expect((grid[grid.length - 1] ?? '').includes('e'), `def ${frame} h${height} sole`).toBe(true);
+        expect((grid[grid.length - 3] ?? '').includes('c'), `def ${frame} h${height} sock`).toBe(true);
       }
     }
   });
@@ -453,9 +519,9 @@ describe('actors', () => {
   it('draws krecone as a solid rounded cap that stays inside the grid', () => {
     for (const height of [22, 24, 26] as const) {
       const grid = attackerFrames(height, 11, 'prawa', 'krecone')[0] ?? [];
-      expect(grid).toHaveLength(height);
+      expect(grid).toHaveLength(actorGridHeight(height));
       for (const row of grid) expect(row).toHaveLength(ACTOR_W);
-      const hy = 1;
+      const hy = 2;
       const top = grid[hy - 1] ?? '';
       for (let x = 6; x <= 9; x += 1) {
         expect(top[x] === 'h' || top[x] === 'l', `krecone top ${x} h${height}`).toBe(true);
@@ -477,7 +543,7 @@ describe('actors', () => {
   it('keeps white-kit shade visible on numbers 7 and 28 without changing digits', () => {
     for (const nr of [7, 28]) {
       const grid = defenderFrames(24, nr)[DEF.readyA] ?? [];
-      const hy = 1;
+      const hy = 2;
       const ty = hy + 6;
       const tx = 3;
       const torsoH = 6;
@@ -512,7 +578,7 @@ describe('actors', () => {
     for (const height of [22, 24, 26] as const) {
       for (const style of styles) {
         for (const frame of [...attackerFrames(height, 11, 'prawa', style), ...defenderFrames(height, 11, style)]) {
-          expect(frame).toHaveLength(height);
+          expect(frame).toHaveLength(actorGridHeight(height));
           for (const row of frame) expect(row).toHaveLength(ACTOR_W);
           expect(frame.some((row) => row.includes('h') || row.includes('l') || row.includes('r')), style).toBe(true);
         }
@@ -533,6 +599,79 @@ describe('actors', () => {
     }
   });
 
+  it('leaves an empty row above the highest head pixel on every character frame', () => {
+    const styles = ['krotkie', 'jez', 'krecone', 'opaska'] as const;
+    const headInk = (ch: string | undefined) =>
+      ch === 'h' || ch === 'l' || ch === 's' || ch === 'd' || ch === 'y' || ch === 'r';
+    for (const height of [22, 24, 26] as const) {
+      for (const style of styles) {
+        const frames = [
+          ...attackerFrames(height, 29, 'prawa', style),
+          ...attackerFrames(height, 29, 'lewa', style),
+          ...defenderFrames(height, 29, style),
+        ];
+        for (const frame of frames) {
+          let headTop = frame.length;
+          for (let y = 0; y < frame.length; y += 1) {
+            const row = frame[y] ?? '';
+            // Hair, or face skin in the centre columns. Raised hands sit outboard.
+            for (let x = 0; x < row.length; x += 1) {
+              const ch = row[x];
+              const hair = ch === 'h' || ch === 'l' || ch === 'r';
+              const face = headInk(ch) && x >= 4 && x <= 11;
+              if (hair || face) headTop = Math.min(headTop, y);
+            }
+          }
+          expect(headTop, `h${height} ${style}`).toBeGreaterThanOrEqual(1);
+          expect(frame[headTop - 1]?.includes('h') || frame[headTop - 1]?.includes('l')).toBeFalsy();
+        }
+      }
+    }
+    // Curly hair used to sit on row 0 with no room for the outline above it.
+    const curly = attackerFrames(22, 29, 'prawa', 'krecone')[ATK.dribbleA] ?? [];
+    expect(curly[0]).toContain('o');
+    expect(curly[1]).toMatch(/[hl]/);
+  });
+
+  it('keeps row 0 of every frame as outline only', () => {
+    const styles = ['krotkie', 'jez', 'krecone', 'opaska'] as const;
+    for (const height of [22, 24, 26] as const) {
+      for (const style of styles) {
+        const frames = [
+          ...attackerFrames(height, 29, 'prawa', style),
+          ...attackerFrames(height, 29, 'lewa', style),
+          ...attackerMirrorFrames(height, 29, 'prawa', style),
+          ...attackerMirrorFrames(height, 29, 'lewa', style),
+          ...defenderFrames(height, 29, style),
+        ];
+        for (const [index, frame] of frames.entries()) {
+          const row = frame[0] ?? '';
+          for (let x = 0; x < row.length; x += 1) {
+            const ch = row[x];
+            expect(ch === '.' || ch === 'o', `h${height} ${style} frame ${index} x${x}=${ch}`).toBe(
+              true,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it('reads mirrored jersey digits left to right as the player number', () => {
+    for (const player of ROSTER) {
+      if (player.nr <= 0) continue;
+      const height = heightOf(player);
+      const frames = attackerMirrorFrames(height, player.nr, 'prawa', 'krotkie');
+      const grid = frames[ATK.dribbleA] ?? [];
+      const digits = jerseyDigits(grid);
+      expect(digits, `${player.id} mirror`).toBe(String(player.nr));
+      const reversed = [...String(player.nr)].reverse().join('');
+      if (reversed !== String(player.nr)) {
+        expect(digits, `${player.id} not reversed`).not.toBe(reversed);
+      }
+    }
+  });
+
   it('makes each defender state a different silhouette', () => {
     const ready = def[DEF.readyA] ?? [];
     const dribble = atk[ATK.dribbleA] ?? [];
@@ -542,9 +681,9 @@ describe('actors', () => {
     const block = def[DEF.block] ?? [];
     expect(ready[4]?.includes('s') || ready[3]?.includes('s')).toBe(true);
     expect(dribble[0]?.includes('s')).toBe(false);
-    expect(rowInk(block, 0)).toBeGreaterThan(rowInk(dribble, 0));
-    expect(rowInk(jump, 22) + rowInk(jump, 23)).toBe(0);
-    expect(rowInk(ready, 23)).toBeGreaterThan(0);
+    expect(rowInk(block, 1)).toBeGreaterThan(rowInk(dribble, 1));
+    expect(rowInk(jump, 23) + rowInk(jump, 24)).toBe(0);
+    expect(rowInk(ready, 24)).toBeGreaterThan(0);
     expect(rowInk(fall, 0) + rowInk(fall, 1) + rowInk(fall, 2)).toBe(0);
     expect(halfInk(lean, true)).toBeGreaterThan(halfInk(lean, false));
   });

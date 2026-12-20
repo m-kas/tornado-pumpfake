@@ -1,12 +1,15 @@
 import Phaser from 'phaser';
 import { playSfx, prefersReducedMotion } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
-import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
-import { playerById, ROSTER } from '../data/roster';
+import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { ATK, attackerKey } from '../gfx/actors';
+import { ATK, attackerBlinkFrame, attackerKey, ballInHand } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
+import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
+import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
+import { dribbleShownY, selectBallShadowAlpha, type DribbleHand } from '../logic/dribbleMotion';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE } from '../logic/modes';
 import { createRng, seedFromUrl } from '../logic/rng';
@@ -43,6 +46,12 @@ import {
   selectPlaqueSize,
   tileRect,
 } from '../ui/selectLayout';
+import {
+  SELECT_CONFIRM_STEPS,
+  selectFacingKey,
+  selectHeldBallOffset,
+  selectSheetFrame,
+} from '../ui/selectPose';
 
 const SLIDE_MS = 160;
 const PUMP_FAKE_MS = 600;
@@ -78,6 +87,10 @@ export class SelectScene extends Phaser.Scene {
   private stageRoot?: Phaser.GameObjects.Container;
   private actor?: Phaser.GameObjects.Sprite;
   private ball?: Phaser.GameObjects.Image;
+  private ballShadow?: Phaser.GameObjects.Image;
+  private dribbleStartedAt = 0;
+  private dribblePrevMs = -1;
+  private blinkClock: BlinkClock = { nextAt: 0, closedUntil: 0 };
   private plaqueBg?: Phaser.GameObjects.Rectangle;
   private plaque?: Phaser.GameObjects.BitmapText;
   private meta?: Phaser.GameObjects.BitmapText;
@@ -99,6 +112,9 @@ export class SelectScene extends Phaser.Scene {
     this.tileShineAt = this.time.now + TILE_SHINE_PERIOD_MS;
     this.reduced = prefersReducedMotion();
     this.cosmeticRng = createRng((Math.random() * 0xffffffff) >>> 0);
+    this.dribbleStartedAt = this.time.now;
+    this.dribblePrevMs = -1;
+    this.blinkClock = startBlinkClock(this.time.now, () => this.cosmeticRng.next());
 
     const ids = ROSTER.map((player) => player.id);
     this.selectedId = loadSelectedPlayerId(ids);
@@ -137,11 +153,17 @@ export class SelectScene extends Phaser.Scene {
       this.clearSpinTimers();
       this.clearConfirmTimers();
       this.slideTween?.stop();
+      this.ballShadow?.destroy();
+      this.ballShadow = undefined;
+      this.ball = undefined;
+      this.actor = undefined;
+      this.stageRoot = undefined;
     });
   }
 
   update(): void {
     this.updateTileShine();
+    this.updateStageActor();
   }
 
   private drawHeader(): void {
@@ -180,11 +202,16 @@ export class SelectScene extends Phaser.Scene {
       .sprite(SELECT_ACTOR_CX, floorY, attackerKey(ROSTER[0]!.id), ATK.dribbleA)
       .setOrigin(0.5, 1)
       .setScale(SELECT_ACTOR_SCALE);
+    this.ballShadow = this.add
+      .image(SELECT_ACTOR_CX + 10, floorY, TEX_SHADOW)
+      .setOrigin(0.5, 0.5)
+      .setScale(SELECT_ACTOR_SCALE)
+      .setAlpha(0.35);
     this.ball = this.add
       .image(SELECT_ACTOR_CX + 10, floorY - 10, TEX_BALL)
       .setOrigin(0.5, 0.5)
       .setScale(SELECT_ACTOR_SCALE);
-    this.stageRoot.add([actorShadow, this.actor, this.ball]);
+    this.stageRoot.add([actorShadow, this.ballShadow, this.actor, this.ball]);
 
     // Dark plate under the court (top at y108); height matches ink so stats at y134 keep 2 px.
     this.plaqueBg = this.add
@@ -463,12 +490,11 @@ export class SelectScene extends Phaser.Scene {
     this.setPlaqueText(label);
     this.meta?.setText(selectRecordLine(record));
 
-    const key = attackerKey(player.id);
     const applyPose = () => {
       if (!this.actor || !this.ball) return;
-      this.actor.setTexture(key, ATK.dribbleA);
-      const anim = `${key}:dribble`;
-      if (this.anims.exists(anim)) this.actor.play(anim);
+      this.actor.anims.stop();
+      this.actor.setFlipX(false);
+      this.applyActorSheet(this.facingKey(this.startHand()), ATK.dribbleA);
       this.stickBall();
     };
 
@@ -506,12 +532,100 @@ export class SelectScene extends Phaser.Scene {
     });
   }
 
+  private startHand(): DribbleHand {
+    const player = playerById(this.selectedId);
+    return handOf(player) === 'lewa' ? -1 : 1;
+  }
+
+  private updateStageActor(): void {
+    if (this.phase === 'confirming') return;
+    if (!this.actor || !this.ball) return;
+    const now = this.time.now;
+    const view = selectDribbleAt(now - this.dribbleStartedAt, this.startHand(), this.reduced);
+    const blink = stepBlink(
+      this.blinkClock,
+      now,
+      () => this.cosmeticRng.next(),
+      !this.reduced && view.phase !== 'cross',
+      this.reduced,
+    );
+    this.blinkClock = blink.clock;
+    this.actor.setFlipX(false);
+    if (this.reduced || view.phase === 'hold') {
+      this.applyActorSheet(this.facingKey(view.hand), ATK.dribbleA);
+      this.stickBall();
+      return;
+    }
+    let frame: number = ATK.dribbleA;
+    if (view.frame === 'dribbleB') frame = ATK.dribbleB;
+    else if (view.frame === 'crossA') frame = ATK.crossA;
+    else if (view.frame === 'crossB') frame = ATK.crossB;
+    if (blink.closed && (frame === ATK.dribbleA || frame === ATK.dribbleB)) {
+      frame = attackerBlinkFrame(frame, true);
+    }
+    this.applyActorSheet(this.facingKey(view.hand), frame);
+    const scale = SELECT_ACTOR_SCALE;
+    const elapsed = now - this.dribbleStartedAt;
+    let ballY = view.y;
+    const local = selectDribbleLocalMs(elapsed, this.reduced);
+    if (local !== null) {
+      const prevLocal = selectDribbleLocalMs(this.dribblePrevMs, this.reduced);
+      const prev = prevLocal !== null && local >= prevLocal ? prevLocal : -1;
+      ballY = dribbleShownY(prev, local, CONFIG.fx.dribbleSelectCycleMs, view.hand);
+    }
+    this.dribblePrevMs = elapsed;
+    this.ball.setPosition(
+      Math.round(this.actor.x + view.x * scale),
+      Math.round(this.actor.y + ballY * scale),
+    );
+    if (this.ballShadow) {
+      const floorY = SELECT_ACTOR_FEET_Y;
+      this.ballShadow.setPosition(this.ball.x, floorY);
+      this.ballShadow.setAlpha(selectBallShadowAlpha(ballY));
+      this.ballShadow.setVisible(true);
+    }
+  }
+
+  /** Left hand uses the mirrored sheet so the number stays readable. */
+  private facingKey(hand: DribbleHand): string {
+    const player = playerById(this.selectedId) ?? ROSTER[0]!;
+    return selectFacingKey(player.id, handOf(player), hand);
+  }
+
+  /** Switch sheets without resetting the current frame to 0. */
+  private applyActorSheet(key: string, frame: number): void {
+    if (!this.actor) return;
+    const next = selectSheetFrame(frame, key);
+    if (this.actor.texture.key !== next.key) this.actor.setTexture(next.key, next.frame);
+    else if (Number(this.actor.frame.name) !== next.frame) this.actor.setFrame(next.frame);
+  }
+
   private stickBall(): void {
     if (!this.actor || !this.ball) return;
-    this.ball.setPosition(
-      Math.round(this.actor.x + 6 * SELECT_ACTOR_SCALE),
-      Math.round(this.actor.y - 8 * SELECT_ACTOR_SCALE),
-    );
+    if (!this.reduced && this.phase !== 'confirming') {
+      this.updateStageActor();
+      return;
+    }
+    this.actor.setFlipX(false);
+    const current = Number(this.actor.frame.name);
+    const frame = Number.isFinite(current) ? current : ATK.dribbleA;
+    this.applyActorSheet(this.facingKey(this.startHand()), frame);
+    const scale = SELECT_ACTOR_SCALE;
+    if (this.phase === 'confirming') {
+      const player = playerById(this.selectedId) ?? ROSTER[0]!;
+      const offset = ballInHand(frame, handOf(player)) ?? { x: this.startHand() * 6, y: -8 };
+      this.ball.setPosition(
+        Math.round(this.actor.x + offset.x * scale),
+        Math.round(this.actor.y + offset.y * scale),
+      );
+    } else {
+      const held = selectHeldBallOffset(this.startHand(), scale);
+      this.ball.setPosition(
+        Math.round(this.actor.x + held.x),
+        Math.round(this.actor.y + held.y),
+      );
+    }
+    this.ballShadow?.setVisible(false);
   }
 
   private setPlaqueText(text: string): void {
@@ -597,7 +711,6 @@ export class SelectScene extends Phaser.Scene {
     this.runSeed = seedFromUrl();
 
     const player = playerById(this.selectedId) ?? ROSTER[0]!;
-    const key = attackerKey(player.id);
 
     // Etap 8d: skip the pre-match VS screen — go straight into Game on level 1.
     const goGame = () => {
@@ -610,20 +723,13 @@ export class SelectScene extends Phaser.Scene {
     }
 
     this.actor.stop();
-    this.actor.setTexture(key, ATK.fakeSet);
+    this.applyActorSheet(this.facingKey(this.startHand()), ATK.fakeSet);
     this.stickBall();
-    const frames: Array<{ frame: number; at: number }> = [
-      { frame: ATK.fakeSet, at: 0 },
-      { frame: ATK.fakeFace, at: 100 },
-      { frame: ATK.fakePump, at: 200 },
-      { frame: ATK.release, at: 320 },
-      { frame: ATK.fakeFace, at: 440 },
-      { frame: ATK.fakeBack, at: 520 },
-    ];
-    for (const step of frames) {
+    for (const step of SELECT_CONFIRM_STEPS) {
       this.confirmTimers.push(
         this.time.delayedCall(step.at, () => {
-          this.actor?.setFrame(step.frame);
+          if (!this.actor) return;
+          this.applyActorSheet(this.facingKey(this.startHand()), step.frame);
           this.stickBall();
         }),
       );
