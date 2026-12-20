@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceOf, pickOtherPlayer, playerTag, ROSTER } from './roster';
+import { appearanceOf, pickOtherPlayer, playerTag, ROSTER, type HeightId } from './roster';
 
 describe('ROSTER', () => {
   it('lists the team sorted by number, with stable ids and short names', () => {
@@ -16,12 +16,23 @@ describe('ROSTER', () => {
   });
 
   it('uses appearance defaults when optional fields are omitted', () => {
-    const defaults = { skora: 1, wlosy: 0, wzrost: 'sredni', fryzura: 'krotkie' };
+    const lookDefaults = { skora: 1, wlosy: 0, fryzura: 'krotkie' };
     for (const player of ROSTER) {
-      expect(player).toEqual({ id: player.id, nr: player.nr, nazwa: player.nazwa });
-      expect(appearanceOf(player)).toEqual(defaults);
+      expect(player.skora).toBeUndefined();
+      expect(player.wlosy).toBeUndefined();
+      expect(player.fryzura).toBeUndefined();
+      const look = appearanceOf(player);
+      expect({ skora: look.skora, wlosy: look.wlosy, fryzura: look.fryzura }).toEqual(lookDefaults);
+      if (player.wzrost === undefined) {
+        expect(look.wzrost).toBe('sredni');
+      }
     }
-    expect(appearanceOf({ id: 'x', nr: 1, nazwa: 'X' }).fryzura).toBe('krotkie');
+    expect(appearanceOf({ id: 'x', nr: 1, nazwa: 'X' })).toEqual({
+      skora: 1,
+      wlosy: 0,
+      wzrost: 'sredni',
+      fryzura: 'krotkie',
+    });
     const dressed = {
       id: 'test-look',
       nr: 4,
@@ -32,6 +43,30 @@ describe('ROSTER', () => {
       fryzura: 'krecone' as const,
     };
     expect(appearanceOf(dressed)).toEqual({ skora: 3, wlosy: 4, wzrost: 'wysoki', fryzura: 'krecone' });
+  });
+
+  it('maps assigned jersey numbers to roster heights', () => {
+    const expected: Record<number, HeightId> = {
+      7: 'sredni',
+      8: 'sredni',
+      11: 'wysoki',
+      14: 'sredni',
+      15: 'sredni',
+      18: 'niski',
+      23: 'sredni',
+      28: 'niski',
+      29: 'niski',
+      69: 'niski',
+      77: 'wysoki',
+      87: 'wysoki',
+      99: 'wysoki',
+    };
+    for (const [nr, height] of Object.entries(expected)) {
+      const player = ROSTER.find((entry) => entry.nr === Number(nr));
+      expect(player, `nr ${nr}`).toBeDefined();
+      expect(player?.wzrost, `nr ${nr}`).toBe(height);
+      expect(appearanceOf(player!).wzrost, `nr ${nr}`).toBe(height);
+    }
   });
 
   it('LOSUJ skips the player who is already selected', () => {
