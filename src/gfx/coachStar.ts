@@ -1,5 +1,5 @@
 /**
- * Gold five-point star for TRENER POKONANY. 7×7, dark outline, no scaling.
+ * Gold five-point star for TRENER POKONANY. 7×7, no outline, no scaling.
  * Colors come from TEAM via the install palette.
  */
 
@@ -9,20 +9,19 @@ export const COACH_STAR_PX = 7;
 
 export const COACH_STAR_KEY = 'px-coach-star';
 
-/** o outline, g gold, w highlight. */
+/** g gold, w highlight. Dots are transparent. */
 export const COACH_STAR_GRID: readonly string[] = [
-  '...o...',
-  '..ogo..',
-  'oogogoo',
-  'ogwwwgo',
-  '.ogogo.',
-  'ogo.ogo',
-  'oo...oo',
+  '...g...',
+  '..ggg..',
+  'gggwggg',
+  '.ggggg.',
+  '..ggg..',
+  '.gg.gg.',
+  '.g...g.',
 ];
 
 export const COACH_STAR_PALETTE: Record<string, string | null> = {
   '.': null,
-  o: TEAM.paleta.czarny.obrys,
   g: TEAM.gra.strefaZolta,
   w: TEAM.paleta.bialy.swiatlo,
 };

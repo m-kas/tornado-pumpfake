@@ -23,8 +23,9 @@ import {
 import {
   SELECT_MIN_GAP,
   selectPlaqueStarRect,
-  selectTileDigitRect,
   selectTileStarRect,
+  starOverlapsTileDigits,
+  tileStarDigitGap,
   statsLineFits,
   tileRect,
 } from './selectLayout';
@@ -135,19 +136,22 @@ describe('coach copy and layout', () => {
       for (const selected of [false, true]) {
         const drawn = selected ? { ...tile, y: tile.y - 1 } : tile;
         const star = selectTileStarRect(drawn, player.nr, selected);
-        const digits = selectTileDigitRect(drawn, player.nr, selected);
-        const overlap =
-          star.x < digits.x + digits.w &&
-          star.x + star.w > digits.x &&
-          star.y < digits.y + digits.h &&
-          star.y + star.h > digits.y;
         expect(star.w, String(player.nr)).toBe(7);
         expect(star.h, String(player.nr)).toBe(7);
-        expect(star.x, String(player.nr)).toBeGreaterThanOrEqual(drawn.x);
-        expect(star.y, String(player.nr)).toBeGreaterThanOrEqual(drawn.y);
-        expect(star.x + star.w, String(player.nr)).toBeLessThanOrEqual(drawn.x + drawn.w);
-        expect(star.y + star.h, String(player.nr)).toBeLessThanOrEqual(drawn.y + drawn.h);
-        expect(overlap, `${player.nr} selected=${selected}`).toBe(false);
+        expect(star.x, `${player.nr} selected=${selected}`).toBe(drawn.x + drawn.w - 1 - 7);
+        expect(star.y, `${player.nr} selected=${selected}`).toBe(drawn.y + drawn.h - 1 - 7);
+        expect(star.x, String(player.nr)).toBeGreaterThanOrEqual(drawn.x + 1);
+        expect(star.y, String(player.nr)).toBeGreaterThanOrEqual(drawn.y + 1);
+        expect(star.x + star.w, String(player.nr)).toBeLessThanOrEqual(drawn.x + drawn.w - 1);
+        expect(star.y + star.h, String(player.nr)).toBeLessThanOrEqual(drawn.y + drawn.h - 1);
+        expect(
+          starOverlapsTileDigits(drawn, player.nr, selected, star),
+          `${player.nr} selected=${selected}`,
+        ).toBe(false);
+        expect(
+          tileStarDigitGap(drawn, player.nr, selected, star),
+          `${player.nr} selected=${selected}`,
+        ).toBeGreaterThanOrEqual(2);
       }
     }
     for (const player of ROSTER) {
