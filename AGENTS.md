@@ -20,4 +20,4 @@ Zasady pracy:
 - Na końcu napisz: co zmieniłeś, jak to przetestować na telefonie i komputerze oraz jakie widzisz ryzyka.
 - Commity tylko jako autor m-kas (Marcin Kasprzyk <marcin.kasprzyk+github@gmail.com>). Bez Co-authored-by i bez innych autorów.
 
-Pełna specyfikacja gry jest w pliku PLAN.md. Trzymaj się jej zasad i wartości.
+Pełna specyfikacja gry jest w pliku docs/PLAN.md. Trzymaj się jej zasad i wartości.

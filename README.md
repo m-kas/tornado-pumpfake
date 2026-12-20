@@ -19,4 +19,4 @@ Pixel-art 1v1 basketball pump-fake game for a local team. Built with Phaser 4, V
 
 ## Docs
 
-See `PLAN.md` (full design) and `AGENTS.md` (agent brief). Stage-by-stage work; do not skip ahead.
+See `docs/PLAN.md` (full design) and `AGENTS.md` (agent brief). Stage-by-stage work; do not skip ahead.

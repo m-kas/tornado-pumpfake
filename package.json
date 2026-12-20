@@ -12,7 +12,6 @@
     "balance": "vitest run src/logic/balance.report.test.ts --reporter=verbose"
   },
   "devDependencies": {
-    "playwright": "^1.66.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
     "vitest": "^4.1.12"
