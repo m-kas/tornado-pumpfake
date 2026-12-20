@@ -327,7 +327,7 @@ Ten sam układ działa na telefonie i na komputerze: cztery duże przyciski pod 
 **Telefon (ekran pionowy)**
 
 - Górne ok. 65% ekranu zajmuje boisko, dolne ok. 35% siatka 2 × 2 przycisków.
-- Lewa ręka przygotowuje akcję, prawa ją kończy. Lewa kolumna: FAKE (góra), CROSS (dół). Prawa kolumna: DRIVE (góra), SHOOT (dół).
+- Lewa ręka przygotowuje akcję, prawa ją kończy, a górny rząd to ruch, dolny rzut. Lewa kolumna: CROSS (góra), FAKE (dół). Prawa kolumna: DRIVE (góra), SHOOT (dół).
 - SHOOT jest największy i leży pod prawym kciukiem. Każdy przycisk ma co najmniej 64 × 64 px, ikonę i podpis.
 - SHOOT działa na przytrzymanie: naciśnięcie uruchamia pasek nad graczem, puszczenie oddaje rzut. Przyciski rysuje Phaser, który obsługuje dotyk, mysz i kilka palców naraz.
 - Bez zoomu, przewijania i menu kontekstowego: `touch-action: none`, meta viewport bez skalowania, `user-select: none`.
@@ -913,7 +913,7 @@ Cel: nowa osoba wie, co robić, a dobry wynik łatwo wysłać na grupę drużyny
 ETAP 8c: samouczek, udostępnianie, pauza i powrót do menu. Zasady z „Fundamenty od etapu 6” obowiązują dalej. Opis odpowiada wersji po dwóch rundach dopracowania.
 1. Samouczek „Jak grać”, 3 plansze w jednym stylu: nieprzezroczysta karta na cały ekran, ramka 1 px w czerwieni, POMIŃ w lewym górnym rogu, u dołu kropki stron i podpowiedź („DOTKNIJ, ABY PRZEJŚĆ DALEJ”, na ostatniej planszy „DOTKNIJ, ABY ZAGRAĆ” w grze albo „DOTKNIJ, ABY ZAMKNĄĆ” z menu).
    - „CEL GRY”: „Ogrywaj obrońcę i trafiaj do kosza.”, „Co 3 kosze nowy poziom i lepszy obrońca.”, „Pudło, blok, strata albo koniec czasu zabierają serce. Masz 4.” z 4 sercami jak w HUD, „Poziom 1 to rozgrzewka bez obrońcy.”
-   - „PRZYCISKI”: miniatury przycisków jak w grze i polecenia: FAKE „Udaj rzut. Obrońca może wyskoczyć.”, DRIVE „Wejdź pod kosz, gdy droga wolna.”, CROSS „Zmień stronę. Obrońca musi gonić.”, SHOOT „Trzymaj i puść w zielonym.” Pod spodem „Najpierw ogrywasz, potem rzucasz.”
+   - „PRZYCISKI”: miniatury przycisków jak w grze i polecenia: CROSS „Zmień stronę. Obrońca musi gonić.”, DRIVE „Wejdź pod kosz, gdy droga wolna.”, FAKE „Udaj rzut. Obrońca może wyskoczyć.”, SHOOT „Trzymaj i puść w zielonym.” Pod spodem „Najpierw ogrywasz, potem rzucasz.”
    - „KIEDY RZUCAĆ”: prawdziwe elementy gry obok tekstu: znacznik OPEN „Świeci OPEN? Obrońca nie zablokuje.”, mały pasek rzutu „Puść SHOOT, gdy pasek jest w zielonym polu.”, piłka Money Ball „Biało-czerwona piłka to MONEY BALL: punkty x2.”, obrońca w ruchu „Obrońca biegnie? Rzucaj, nie wchodź.” (w biegu obrońcy rzut jest otwarty, a wejście trafia rzadziej)
    - Pierwsza gra (brak tpf.v1.samouczek) zaczyna się od plansz, z zatrzymanym zegarem. Potem otwiera je JAK GRAĆ w menu i w pauzie.
    - Każdy punkt najwyżej 2 linie: podział na granicy zdań albo na możliwie równe połowy, nigdy jedno słowo w linii, tylko znaki z czcionki gry.
