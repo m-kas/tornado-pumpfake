@@ -7,6 +7,7 @@ import {
   ATK_FRAMES,
   ACTOR_W,
   DEF,
+  DEF_FRAMES,
   TORSO_W,
   attackerFrames,
   ballInHand,
@@ -257,7 +258,22 @@ describe('actors', () => {
       }
     }
     expect(atk).toHaveLength(ATK_FRAMES);
-    expect(def).toHaveLength(11);
+    expect(def).toHaveLength(DEF_FRAMES);
+  });
+
+  it('appends closed-eye blink frames for dribble and ready poses', () => {
+    const openAtk = atk[ATK.dribbleA] ?? [];
+    const shutAtk = atk[ATK.dribbleABlink] ?? [];
+    expect(shutAtk).toHaveLength(openAtk.length);
+    expect(openAtk.some((row) => row.includes('y'))).toBe(true);
+    expect(shutAtk.some((row) => row.includes('y'))).toBe(false);
+    expect(shutAtk.some((row) => row.includes('d'))).toBe(true);
+    const openDef = def[DEF.readyA] ?? [];
+    const shutDef = def[DEF.readyABlink] ?? [];
+    expect(openDef.some((row) => row.includes('y'))).toBe(true);
+    expect(shutDef.some((row) => row.includes('y'))).toBe(false);
+    expect(atk[ATK.dribbleBBlink]).toHaveLength(atk[ATK.dribbleB]?.length ?? 0);
+    expect(def[DEF.readyBBlink]).toHaveLength(def[DEF.readyB]?.length ?? 0);
   });
 
   it('places the pump-fake ball for set, face, pump and back', () => {
@@ -425,8 +441,8 @@ describe('actors', () => {
   });
 
   it('puts a sole under every standing shoe and a sock above the upper', () => {
-    const standingAtk = [ATK.dribbleA, ATK.dribbleB, ATK.crossA, ATK.crossB, ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack, ATK.gather, ATK.land, ATK.layupA];
-    const standingDef = [DEF.readyA, DEF.readyB, DEF.slideA, DEF.slideB, DEF.leanL, DEF.leanR, DEF.staggerA, DEF.staggerB];
+    const standingAtk = [ATK.dribbleA, ATK.dribbleB, ATK.dribbleABlink, ATK.dribbleBBlink, ATK.crossA, ATK.crossB, ATK.fakeSet, ATK.fakeFace, ATK.fakePump, ATK.fakeBack, ATK.gather, ATK.land, ATK.layupA];
+    const standingDef = [DEF.readyA, DEF.readyB, DEF.readyABlink, DEF.readyBBlink, DEF.slideA, DEF.slideB, DEF.leanL, DEF.leanR, DEF.staggerA, DEF.staggerB];
     for (const height of [22, 24, 26] as const) {
       const atk = attackerFrames(height, 7);
       const def = defenderFrames(height, 8);

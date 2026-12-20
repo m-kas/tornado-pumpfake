@@ -51,7 +51,7 @@ import {
   wouldBeatHighScore,
 } from '../storage';
 import { emitAudioContact } from '../audio/bus';
-import { AudioContact } from '../audio/contact';
+import { AudioContact, playContact } from '../audio/contact';
 import {
   playSfx,
   prefersReducedMotion,
@@ -236,7 +236,8 @@ export class GameScene extends Phaser.Scene {
     this.demoDim?.destroy();
     this.demoDim = undefined;
     this.clearLevelBanner();
-    this.actors?.destroyTweens();
+    this.actors?.destroy();
+    this.actors = undefined;
     this.tweens.timeScale = 1;
     this.anims.globalTimeScale = 1;
 
@@ -336,8 +337,12 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.actors?.setDribbleContactHandler(() => {
-      if (!this.pres.sfx) return;
-      emitAudioContact(this.game, { kind: AudioContact.Dribble });
+      if (this.pres.sfx) {
+        emitAudioContact(this.game, { kind: AudioContact.Dribble });
+        return;
+      }
+      // Attract mode keeps other effects silent; the floor tap still plays (Etap 8h §3).
+      if (this.pres.demo) playContact({ kind: AudioContact.Dribble });
     });
     setDribbleGate(false);
     setPitchScale(1);
@@ -506,6 +511,7 @@ export class GameScene extends Phaser.Scene {
       this.sparks = undefined;
       this.arena?.led.destroy();
       this.arena = undefined;
+      this.actors?.destroy();
       this.actors = undefined;
       this.openMarker = undefined;
       this.tipText = undefined;

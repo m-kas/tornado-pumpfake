@@ -1,13 +1,46 @@
 import Phaser from 'phaser';
+import { prefersReducedMotion } from '../audio/engine';
 import { CONFIG } from '../config';
 import { handOf, type HandId, type RosterPlayer } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { ATK, ballInHand, attackerKey, defenderKey } from '../gfx/actors';
+import {
+  ATK,
+  DEF,
+  attackerBlinkFrame,
+  ballInHand,
+  attackerKey,
+  defenderBlinkFrame,
+  defenderKey,
+} from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SHADOW } from '../gfx/install';
+import { titleStarTextureKey } from '../gfx/titleLetters';
+import {
+  blinkAllowed,
+  startBlinkClock,
+  stepBlink,
+  type BlinkClock,
+} from '../logic/blinkSchedule';
+import {
+  capClouds,
+  capTrail,
+  dustEnabled,
+  dustPixelAt,
+  makeDustCloud,
+  starPoses,
+  starsEnabled,
+  trailDue,
+  trailLengthPx,
+  trailLineAt,
+  trailAlive,
+  type DustPixel,
+  type TrailLine,
+} from '../logic/charFx';
+import { dribbleMotion, type DribbleHand } from '../logic/dribbleMotion';
 import type { DefenderStateName, Side } from '../logic/defender';
 import { meterCenterY } from '../logic/labelLayout';
 import type { RunSnapshot } from '../logic/possession';
+import { createRng, type Rng } from '../logic/rng';
 
 type Pose =
   | 'dribble'
@@ -46,10 +79,19 @@ function lerp2(
 const DEPTH = {
   shadow: 4,
   ballShadow: 5,
+  dust: 15,
+  trail: 13,
   defender: 11,
   player: 14,
+  stars: 16,
   ball: 60,
 } as const;
+
+type DustCloud = {
+  bornAt: number;
+  pixels: DustPixel[];
+  rects: Phaser.GameObjects.Rectangle[];
+};
 
 /**
  * Player and defender sprites. Positions follow the possession; the pixels do not
@@ -87,7 +129,22 @@ export class CourtActors {
   private driveFrom = { x: 0, y: 0 };
   private driveTo = { x: 0, y: 0 };
   private fallen = false;
-  private dust: Phaser.GameObjects.Rectangle[] = [];
+  private dustClouds: DustCloud[] | undefined = [];
+  private stars: Phaser.GameObjects.Image[] | undefined = [];
+  private starsStartedAt = -1;
+  private trail: Array<TrailLine & { rect: Phaser.GameObjects.Rectangle }> | undefined = [];
+  private trailLastSpawnAt = -1;
+  private reduced = false;
+  private fxRng: Rng = createRng(1);
+  private atkBlinkRng: Rng = createRng(2);
+  private defBlinkRng: Rng = createRng(3);
+  private atkBlink: BlinkClock = { nextAt: 0, closedUntil: 0 };
+  private defBlink: BlinkClock = { nextAt: 0, closedUntil: 0 };
+  private dribbleEpoch = 0;
+  private dribbleHand: DribbleHand = 1;
+  private lastDribbleContactCycle = -1;
+  private playerWasLand = false;
+  private layer?: Phaser.GameObjects.Container;
   /** Defender was in W_POWIETRZU last sync — used to start the land squat. */
   private defenderWasAir = false;
   /** Hold a one-frame squat after the air arc lands (Etap 6d §3). */
@@ -95,14 +152,21 @@ export class CourtActors {
   /** Peak jump height for the W_POWIETRZU parabola (px). */
   private static readonly AIR_JUMP_PX = 12;
   private static readonly LAND_SQUAT_MS = 80;
-  /** Last dribble frame index — emit floor tup when it flips. */
-  private lastDribbleFrame = -1;
   private onDribbleContact: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
+    this.layer = layer;
     this.atkKey = attackerKey(player.id);
     this.hand = handOf(player);
+    this.dribbleHand = this.hand === 'lewa' ? -1 : 1;
+    this.reduced = prefersReducedMotion();
+    const seed = (Math.random() * 0xffffffff) >>> 0;
+    this.fxRng = createRng(seed ^ 0xa11);
+    this.atkBlinkRng = createRng(seed ^ 0xb12);
+    this.defBlinkRng = createRng(seed ^ 0xc13);
+    this.atkBlink = startBlinkClock(0, () => this.atkBlinkRng.next());
+    this.defBlink = startBlinkClock(0, () => this.defBlinkRng.next());
     this.playerShadow = scene.add.image(COURT.sideLeft, COURT.playerFeetY, TEX_SHADOW).setDepth(DEPTH.shadow);
     this.defenderShadow = scene.add.image(COURT.sideLeft, COURT.defenderFeetY, TEX_SHADOW).setDepth(DEPTH.shadow);
     this.ballShadow = scene.add
@@ -129,7 +193,8 @@ export class CourtActors {
         this.ball,
       ]);
     }
-    this.playPlayer('dribble');
+    this.player.anims.stop();
+    this.setPlayerFrame(ATK.dribbleA);
   }
 
   destroyTweens(): void {
@@ -137,11 +202,31 @@ export class CourtActors {
     this.scene.tweens.killTweensOf(this.defender);
   }
 
+  /** Scene shutdown: drop every effect object and clear the fields (Etap 8h §8). */
+  destroy(): void {
+    this.destroyTweens();
+    this.clearDust();
+    this.clearStars();
+    this.clearTrail();
+    this.onDribbleContact = null;
+    this.dustClouds = undefined;
+    this.stars = undefined;
+    this.trail = undefined;
+    this.starsStartedAt = -1;
+    this.trailLastSpawnAt = -1;
+    this.layer = undefined;
+  }
+
   placeOpening(side: Side): void {
     this.destroyTweens();
     this.blockJump = false;
     this.fallen = false;
     this.clearDust();
+    this.clearStars();
+    this.clearTrail();
+    this.dribbleEpoch = -1;
+    this.lastDribbleContactCycle = -1;
+    this.playerWasLand = false;
     this.defenderWasAir = false;
     this.defenderLandSquatUntil = 0;
     this.pose = 'dribble';
@@ -159,7 +244,6 @@ export class CourtActors {
     this.playerGroundY = COURT.playerFeetY;
     this.player.setPosition(sideX(side), COURT.playerFeetY);
     this.setPlayerFrame(ATK.dribbleA);
-    this.playPlayer('dribble', true);
     this.stickBall();
   }
 
@@ -174,6 +258,7 @@ export class CourtActors {
     this.defenderWasAir = false;
     this.defenderLandSquatUntil = 0;
     this.clearDust();
+    this.clearStars();
     this.defenderGroundY = COURT.defenderFeetY;
     this.defender.setPosition(sideX(side), COURT.defenderFeetY);
     this.playDefender('ready');
@@ -200,6 +285,7 @@ export class CourtActors {
   slideTo(side: Side): void {
     this.pose = 'crossover';
     this.showBall = true;
+    this.spawnDust('normal', this.player.x, this.playerGroundY - 1);
     this.playPlayer('crossover', true);
     this.scene.tweens.add({
       targets: this.player,
@@ -224,6 +310,15 @@ export class CourtActors {
     this.showBall = true;
     this.playerGroundY = COURT.playerFeetY;
     this.scene.tweens.killTweensOf(this.player);
+    this.trailLastSpawnAt = -1;
+    const dx = this.driveTo.x - this.driveFrom.x;
+    const dy = this.driveTo.y - this.driveFrom.y;
+    const len = Math.hypot(dx, dy) || 1;
+    this.spawnDust(
+      'normal',
+      Math.round(this.player.x - (dx / len) * 6),
+      Math.round(this.playerGroundY - 1),
+    );
     this.playPlayer('dribble', true);
   }
 
@@ -268,6 +363,7 @@ export class CourtActors {
       yoyo: true,
       onComplete: () => {
         this.blockJump = false;
+        this.spawnDust('normal', this.defender.x, this.defenderGroundY - 1);
       },
     });
   }
@@ -288,6 +384,9 @@ export class CourtActors {
     this.setPlayerFrame(ATK.land);
     this.ball.setVisible(false);
     this.ballShadow.setVisible(false);
+    this.clearTrail();
+    this.spawnDust('normal', this.player.x, this.playerGroundY - 1);
+    this.playerWasLand = true;
   }
 
   /**
@@ -304,7 +403,8 @@ export class CourtActors {
     this.showBall = false;
     this.playerGroundY = COURT.playerFeetY;
     this.player.setY(this.playerGroundY);
-    this.playPlayer('dribble', true);
+    this.player.anims.stop();
+    this.setPlayerFrame(ATK.dribbleA);
     this.ball.setVisible(false);
     this.ballShadow.setVisible(false);
   }
@@ -316,7 +416,8 @@ export class CourtActors {
     this.playDefender('fall');
     this.defenderGroundY = COURT.fallenFeetY + 4;
     this.defender.setY(this.defenderGroundY);
-    this.spawnDust(this.defender.x, this.defenderGroundY - 2);
+    this.spawnDust('fall', this.defender.x, this.defenderGroundY - 2);
+    this.spawnStars();
   }
 
   meterPoint(): { x: number; y: number } {
@@ -378,6 +479,9 @@ export class CourtActors {
 
   /** Ball stuck to the current attack frame (lay-up hand, gather, etc.). */
   heldBallPoint(): { x: number; y: number } | null {
+    if (this.pose === 'dribble' && this.ball.visible) {
+      return { x: this.ball.x, y: this.ball.y };
+    }
     const frame = Number(this.player.frame.name);
     const offset = ballInHand(Number.isFinite(frame) ? frame : ATK.layupB, this.hand);
     if (!offset) return null;
@@ -387,12 +491,17 @@ export class CourtActors {
   sync(snap: RunSnapshot, now: number): void {
     this.syncNow = now;
     this.followPhase(snap, now);
+    if (this.pose === 'dribble' && snap.phase !== 'restart') this.applyStandingDribble(now);
     this.applyShotJump(snap, now);
     this.applyDriveMotion(now);
     this.syncDefender(snap, now);
     this.maybeFakeDefenderHop(snap, now);
     this.stickBall();
     this.stickShadows();
+    this.applyBlinks(now);
+    this.updateDust(now);
+    this.updateStars(now);
+    this.updateTrail(now);
   }
 
   private followPhase(snap: RunSnapshot, now: number): void {
@@ -453,6 +562,15 @@ export class CourtActors {
 
     const changed = next !== this.pose;
     this.pose = next;
+    if (changed && next === 'dribble') {
+      this.dribbleEpoch = now;
+      this.lastDribbleContactCycle = -1;
+    }
+    if (changed && next === 'land' && !this.playerWasLand) {
+      this.spawnDust('normal', this.player.x, this.playerGroundY - 1);
+      this.playerWasLand = true;
+    }
+    if (next !== 'land') this.playerWasLand = false;
     if (!this.holdShotBall) {
       this.showBall =
         next !== 'release' && next !== 'followThrough' && next !== 'land';
@@ -470,20 +588,35 @@ export class CourtActors {
     } else if (next === 'gather') {
       this.setPlayerFrame(ATK.gather);
     } else if (next === 'driveRun') {
-      // Two-frame run: alternate dribble frames.
+      // Two-frame run: alternate dribble frames. Ball stays in the hand.
       const frame =
         Math.floor(now / 80) % 2 === 0 ? ATK.dribbleA : ATK.dribbleB;
       this.setPlayerFrame(frame);
-      this.noteDribbleFrame(frame);
     } else if (next === 'layup') {
       this.setPlayerFrame(ATK.layupB);
+      this.clearTrail();
+    } else if (next === 'dribble') {
+      // Frame and floor contact are applied in sync, including banner holds.
     } else {
-      this.playPlayer(next === 'crossover' ? 'crossover' : 'dribble', changed);
-      if (next === 'dribble') {
-        this.noteDribbleFrame(Number(this.player.frame.name));
-      } else {
-        this.lastDribbleFrame = -1;
-      }
+      this.playPlayer('crossover', changed);
+    }
+  }
+
+  /** Standing dribble: ball path, A/B frames, floor contact once per cycle. */
+  private applyStandingDribble(now: number): void {
+    const cycle = CONFIG.fx.dribbleGameCycleMs;
+    if (this.dribbleEpoch < 0) this.dribbleEpoch = now;
+    const local = Math.max(0, now - this.dribbleEpoch);
+    const sample = dribbleMotion(local, cycle, this.dribbleHand);
+    const frame = sample.frame === 'dribbleB' ? ATK.dribbleB : ATK.dribbleA;
+    this.setPlayerFrame(frame);
+    const cycleIndex = Math.floor(local / cycle);
+    const phase = local - cycleIndex * cycle;
+    // Floor dwell is only ~8 ms, shorter than a 60 fps frame, so fire on the
+    // first sample at or after the bounce rather than only while y is −3.
+    if (phase >= cycle * CONFIG.fx.dribbleFallShare && cycleIndex !== this.lastDribbleContactCycle) {
+      this.lastDribbleContactCycle = cycleIndex;
+      this.onDribbleContact?.();
     }
   }
 
@@ -542,15 +675,6 @@ export class CourtActors {
     this.onDribbleContact = handler;
   }
 
-  private noteDribbleFrame(frame: number): void {
-    if (frame !== ATK.dribbleA && frame !== ATK.dribbleB) return;
-    if (frame === this.lastDribbleFrame) return;
-    const prev = this.lastDribbleFrame;
-    this.lastDribbleFrame = frame;
-    // Fire on the down beat (A) after we have seen a prior frame.
-    if (prev >= 0 && frame === ATK.dribbleA) this.onDribbleContact?.();
-  }
-
   private playPlayer(pose: 'dribble' | 'crossover' | 'fake', force = false): void {
     const key = `${this.atkKey}:${pose}`;
     if (!this.scene.anims.exists(key)) return;
@@ -600,6 +724,7 @@ export class CourtActors {
       if (this.defenderWasAir) {
         this.defenderLandSquatUntil = now + CourtActors.LAND_SQUAT_MS;
         this.defenderWasAir = false;
+        this.spawnDust('normal', this.defender.x, this.defenderGroundY - 1);
       }
       if (now < this.defenderLandSquatUntil) {
         // One squat frame: feet planted, body 1 px into the floor.
@@ -670,28 +795,207 @@ export class CourtActors {
     this.defender.play(key);
   }
 
-  private spawnDust(x: number, y: number): void {
-    this.clearDust();
-    const color = hexToNumber(TEAM.paleta.parkiet.cien);
-    for (let i = 0; i < 4; i += 1) {
-      const px = this.scene.add
-        .rectangle(x + (i - 1.5) * 3, y - (i % 2), 1, 1, color)
-        .setDepth(DEPTH.defender + 1);
-      this.dust.push(px);
-      this.scene.tweens.add({
-        targets: px,
-        x: px.x + (i - 1.5) * 4,
-        y: px.y - 3 - (i % 2),
-        alpha: 0,
-        duration: 280,
-        onComplete: () => px.destroy(),
-      });
+  private addFx<T extends Phaser.GameObjects.GameObject>(obj: T): T {
+    this.layer?.add(obj);
+    return obj;
+  }
+
+  private spawnDust(kind: 'normal' | 'fall', x: number, y: number): void {
+    if (!dustEnabled(this.reduced) || !this.dustClouds) return;
+    while (this.dustClouds.length >= CONFIG.fx.dustMaxClouds) {
+      const oldest = this.dustClouds.shift();
+      if (!oldest) break;
+      for (const rect of oldest.rects) rect.destroy();
     }
+    const pixels = makeDustCloud(kind, Math.round(x), Math.round(y), () => this.fxRng.next());
+    const rects = pixels.map((pixel) => {
+      const color = hexToNumber(
+        pixel.tone === 'floor' ? TEAM.paleta.parkiet.swiatlo : TEAM.paleta.bialy.cien,
+      );
+      return this.addFx(
+        this.scene.add
+          .rectangle(pixel.x, pixel.y, 1, 1, color)
+          .setOrigin(0, 0)
+          .setDepth(DEPTH.dust),
+      );
+    });
+    this.dustClouds = capClouds([...this.dustClouds, { bornAt: this.syncNow, pixels, rects }]);
+  }
+
+  private updateDust(now: number): void {
+    if (!this.dustClouds) return;
+    const live: DustCloud[] = [];
+    for (const cloud of this.dustClouds) {
+      const age = now - cloud.bornAt;
+      let any = false;
+      cloud.pixels.forEach((pixel, i) => {
+        const at = dustPixelAt(pixel, age);
+        const rect = cloud.rects[i];
+        if (!rect) return;
+        if (!at.alive) {
+          rect.setVisible(false);
+          return;
+        }
+        any = true;
+        rect.setVisible(true);
+        rect.setPosition(at.x, at.y);
+      });
+      if (any) live.push(cloud);
+      else for (const rect of cloud.rects) rect.destroy();
+    }
+    this.dustClouds = live;
   }
 
   private clearDust(): void {
-    for (const d of this.dust) d.destroy();
-    this.dust = [];
+    if (!this.dustClouds) return;
+    for (const cloud of this.dustClouds) {
+      for (const rect of cloud.rects) rect.destroy();
+    }
+    this.dustClouds = [];
+  }
+
+  private spawnStars(): void {
+    if (!starsEnabled(this.reduced) || !this.stars) return;
+    this.clearStars();
+    this.starsStartedAt = this.syncNow;
+    for (let i = 0; i < CONFIG.fx.starCount; i += 1) {
+      const star = this.addFx(
+        this.scene.add
+          .image(this.defender.x, this.defender.y - this.defender.height - 4, titleStarTextureKey(0))
+          .setDepth(DEPTH.stars),
+      );
+      this.stars.push(star);
+    }
+    this.updateStars(this.syncNow);
+  }
+
+  private updateStars(now: number): void {
+    if (!this.stars || this.starsStartedAt < 0 || this.stars.length === 0) return;
+    const cx = Math.round(this.defender.x);
+    const cy = Math.round(this.defender.y - this.defender.height - 4);
+    const poses = starPoses(now - this.starsStartedAt, cx, cy, this.reduced);
+    if (!poses) {
+      this.clearStars();
+      return;
+    }
+    poses.forEach((pose, i) => {
+      const star = this.stars?.[i];
+      if (!star) return;
+      star.setTexture(titleStarTextureKey(pose.frame));
+      star.setPosition(pose.x, pose.y);
+      star.setVisible(true);
+    });
+  }
+
+  private clearStars(): void {
+    if (this.stars) {
+      for (const star of this.stars) star.destroy();
+      this.stars = [];
+    }
+    this.starsStartedAt = -1;
+  }
+
+  private updateTrail(now: number): void {
+    if (!this.trail) return;
+    if (this.pose === 'driveRun' && this.driveDuration > 0) {
+      const elapsed = Math.max(0, now - this.driveStartedAt);
+      if (trailDue(elapsed, this.driveDuration, this.trailLastSpawnAt, now, this.reduced)) {
+        const line = trailLineAt(
+          this.player.x,
+          this.player.y,
+          this.driveTo.x - this.driveFrom.x,
+          this.driveTo.y - this.driveFrom.y,
+          trailLengthPx(() => this.fxRng.next()),
+        );
+        const rect = this.addFx(
+          this.scene.add
+            .rectangle(line.x, line.y, line.w, line.h, hexToNumber(TEAM.paleta.bialy.swiatlo), CONFIG.fx.trailAlpha)
+            .setOrigin(0, 0)
+            .setDepth(DEPTH.trail),
+        );
+        this.trail.push({ ...line, bornAt: now, rect });
+        this.trailLastSpawnAt = now;
+        const kept = capTrail(this.trail);
+        const drop = this.trail.length - kept.length;
+        for (let i = 0; i < drop; i += 1) this.trail[i]?.rect.destroy();
+        this.trail = this.trail.slice(drop);
+      }
+    }
+    const live: Array<TrailLine & { rect: Phaser.GameObjects.Rectangle }> = [];
+    for (const line of this.trail) {
+      if (!trailAlive(line.bornAt, now)) {
+        line.rect.destroy();
+        continue;
+      }
+      const age = now - line.bornAt;
+      line.rect.setAlpha(CONFIG.fx.trailAlpha * (1 - age / CONFIG.fx.trailLifeMs));
+      live.push(line);
+    }
+    this.trail = live;
+  }
+
+  private clearTrail(): void {
+    if (this.trail) {
+      for (const line of this.trail) line.rect.destroy();
+      this.trail = [];
+    }
+    this.trailLastSpawnAt = -1;
+  }
+
+  private applyBlinks(now: number): void {
+    const atkFrame = Number(this.player.frame.name);
+    const atkPose =
+      atkFrame === ATK.dribbleB || atkFrame === ATK.dribbleBBlink ? 'dribbleB' : 'dribbleA';
+    const atkAllows =
+      (this.pose === 'dribble' || this.pose === 'driveRun') &&
+      blinkAllowed(atkPose) &&
+      (atkFrame === ATK.dribbleA ||
+        atkFrame === ATK.dribbleB ||
+        atkFrame === ATK.dribbleABlink ||
+        atkFrame === ATK.dribbleBBlink);
+    const atkStep = stepBlink(
+      this.atkBlink,
+      now,
+      () => this.atkBlinkRng.next(),
+      atkAllows && this.pose === 'dribble',
+      this.reduced,
+    );
+    this.atkBlink = atkStep.clock;
+    if (this.pose === 'dribble') {
+      const base = atkStep.closed
+        ? attackerBlinkFrame(atkFrame === ATK.dribbleB || atkFrame === ATK.dribbleBBlink ? ATK.dribbleB : ATK.dribbleA, true)
+        : atkFrame === ATK.dribbleB || atkFrame === ATK.dribbleBBlink
+          ? ATK.dribbleB
+          : ATK.dribbleA;
+      this.setPlayerFrame(base);
+    }
+
+    if (!this.defender.visible) return;
+    const defFrame = Number(this.defender.frame.name);
+    const ready =
+      !this.fallen &&
+      (defFrame === DEF.readyA ||
+        defFrame === DEF.readyB ||
+        defFrame === DEF.readyABlink ||
+        defFrame === DEF.readyBBlink);
+    const defPose = defFrame === DEF.readyB || defFrame === DEF.readyBBlink ? 'readyB' : 'readyA';
+    const defStep = stepBlink(
+      this.defBlink,
+      now,
+      () => this.defBlinkRng.next(),
+      ready && blinkAllowed(defPose),
+      this.reduced,
+    );
+    this.defBlink = defStep.clock;
+    if (!ready) return;
+    const open = defFrame === DEF.readyB || defFrame === DEF.readyBBlink ? DEF.readyB : DEF.readyA;
+    if (defStep.closed) {
+      if (this.defender.anims.isPlaying) this.defender.anims.stop();
+      this.defender.setFrame(defenderBlinkFrame(open, true));
+    } else if (Number(this.defender.frame.name) === DEF.readyABlink || Number(this.defender.frame.name) === DEF.readyBBlink) {
+      this.defender.setFrame(open);
+      this.playDefender('ready');
+    }
   }
 
   /**
@@ -771,7 +1075,14 @@ export class CourtActors {
       return;
     }
     let offset: { x: number; y: number } | null = null;
-    if (this.pose === 'fake' && this.fakeStartedAt > 0) {
+    if (this.pose === 'dribble') {
+      const sample = dribbleMotion(
+        Math.max(0, this.syncNow - this.dribbleEpoch),
+        CONFIG.fx.dribbleGameCycleMs,
+        this.dribbleHand,
+      );
+      offset = { x: sample.x, y: sample.y };
+    } else if (this.pose === 'fake' && this.fakeStartedAt > 0) {
       const phase = this.fakePhase(this.syncNow || this.fakeStartedAt);
       offset = phase?.offset ?? null;
       if (phase) this.applyFakeFrame(this.syncNow || this.fakeStartedAt);
@@ -787,7 +1098,10 @@ export class CourtActors {
     this.ball.setVisible(true);
     this.ball.setDepth(DEPTH.ball);
     this.player.setDepth(DEPTH.player);
-    this.ball.setPosition(this.player.x + offset.x, this.player.y + offset.y);
+    this.ball.setPosition(
+      Math.round(this.player.x + offset.x),
+      Math.round(this.player.y + offset.y),
+    );
     const lift = Math.max(0, this.playerGroundY - (this.player.y + offset.y));
     this.ballShadow.setVisible(true);
     this.ballShadow.setPosition(this.player.x + offset.x, this.playerGroundY - 1);

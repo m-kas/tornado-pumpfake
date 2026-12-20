@@ -38,6 +38,9 @@ export const ATK = {
   land: 11,
   layupA: 12,
   layupB: 13,
+  /** Closed-eye copies, appended at the end of the sheet (Etap 8h). */
+  dribbleABlink: 14,
+  dribbleBBlink: 15,
 } as const;
 
 export const DEF = {
@@ -52,10 +55,13 @@ export const DEF = {
   staggerA: 8,
   staggerB: 9,
   fall: 10,
+  /** Closed-eye copies, appended at the end of the sheet (Etap 8h). */
+  readyABlink: 11,
+  readyBBlink: 12,
 } as const;
 
-export const ATK_FRAMES = 14;
-export const DEF_FRAMES = 11;
+export const ATK_FRAMES = 16;
+export const DEF_FRAMES = 13;
 
 type Arms =
   | 'down'
@@ -492,6 +498,11 @@ export function mirrorGrid(grid: readonly string[]): string[] {
   return grid.map((row) => [...row].reverse().join(''));
 }
 
+/** Closed eyes: the open-eye pixels painted in skin shadow. */
+export function closeEyes(grid: readonly string[]): string[] {
+  return grid.map((row) => row.replaceAll('y', 'd'));
+}
+
 export function attackerFrames(
   height: number,
   nr: number,
@@ -499,6 +510,7 @@ export function attackerFrames(
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
   const frames = ATK_POSES.map((pose) => drawPose(pose, height, nr, fryzura, true));
+  frames.push(closeEyes(frames[ATK.dribbleA] ?? []), closeEyes(frames[ATK.dribbleB] ?? []));
   if (hand === 'lewa') return frames.map(mirrorGrid);
   return frames;
 }
@@ -508,7 +520,32 @@ export function defenderFrames(
   nr: number,
   fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
-  return DEF_POSES.map((pose) => drawPose(pose, height, nr, fryzura, false));
+  const frames = DEF_POSES.map((pose) => drawPose(pose, height, nr, fryzura, false));
+  frames.push(closeEyes(frames[DEF.readyA] ?? []), closeEyes(frames[DEF.readyB] ?? []));
+  return frames;
+}
+
+export function attackerBlinkFrame(frame: number, closed: boolean): number {
+  if (!closed) return frame;
+  if (frame === ATK.dribbleA || frame === ATK.dribbleABlink) return ATK.dribbleABlink;
+  if (frame === ATK.dribbleB || frame === ATK.dribbleBBlink) return ATK.dribbleBBlink;
+  return frame;
+}
+
+export function defenderBlinkFrame(frame: number, closed: boolean): number {
+  if (!closed) return frame;
+  if (frame === DEF.readyA || frame === DEF.readyABlink) return DEF.readyABlink;
+  if (frame === DEF.readyB || frame === DEF.readyBBlink) return DEF.readyBBlink;
+  return frame;
+}
+
+export function isAttackerDribbleFrame(frame: number): boolean {
+  return (
+    frame === ATK.dribbleA ||
+    frame === ATK.dribbleB ||
+    frame === ATK.dribbleABlink ||
+    frame === ATK.dribbleBBlink
+  );
 }
 
 /** Head and shoulders, same pixels as the standing frame. */
@@ -550,9 +587,11 @@ export function ballInHand(
   let offset: { x: number; y: number } | null;
   switch (frame) {
     case ATK.dribbleA:
+    case ATK.dribbleABlink:
       offset = { x: 6, y: -9 };
       break;
     case ATK.dribbleB:
+    case ATK.dribbleBBlink:
       offset = { x: 6, y: -14 };
       break;
     case ATK.crossA:
