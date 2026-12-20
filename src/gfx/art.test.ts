@@ -7,6 +7,7 @@ import {
   ATK_FRAMES,
   ACTOR_W,
   DEF,
+  TORSO_W,
   attackerFrames,
   ballInHand,
   defenderFrames,
@@ -48,7 +49,7 @@ import {
   RIM_HANDLE,
   RIM_SHADOW,
 } from './props';
-import { countInk } from './grid';
+import { blank, countInk, numberFieldRect, stampNumber } from './grid';
 import { contrastRatio } from '../data/contrast';
 
 const COPY = [
@@ -446,6 +447,63 @@ describe('actors', () => {
         expect((grid[height - 1] ?? '').includes('e'), `def ${frame} h${height} sole`).toBe(true);
         expect((grid[height - 3] ?? '').includes('c'), `def ${frame} h${height} sock`).toBe(true);
       }
+    }
+  });
+
+  it('draws krecone as a solid rounded cap that stays inside the grid', () => {
+    for (const height of [22, 24, 26] as const) {
+      const grid = attackerFrames(height, 11, 'prawa', 'krecone')[0] ?? [];
+      expect(grid).toHaveLength(height);
+      for (const row of grid) expect(row).toHaveLength(ACTOR_W);
+      const hy = 1;
+      const top = grid[hy - 1] ?? '';
+      for (let x = 6; x <= 9; x += 1) {
+        expect(top[x] === 'h' || top[x] === 'l', `krecone top ${x} h${height}`).toBe(true);
+      }
+      expect(top[6]).toBe('l');
+      expect(grid[hy]?.[5]).toBe('l');
+      expect(grid[hy]?.[9]).toBe('l');
+      expect(grid[hy + 1]?.[7]).toBe('l');
+      expect(grid[hy + 1]?.[11]).toBe('l');
+      for (let y = hy; y <= hy + 1; y += 1) {
+        for (let x = 4; x <= 11; x += 1) {
+          const ch = grid[y]?.[x];
+          expect(ch === 'h' || ch === 'l', `krecone mass ${x},${y}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('keeps white-kit shade visible on numbers 7 and 28 without changing digits', () => {
+    for (const nr of [7, 28]) {
+      const grid = defenderFrames(24, nr)[DEF.readyA] ?? [];
+      const hy = 1;
+      const ty = hy + 6;
+      const tx = 3;
+      const torsoH = 6;
+      let shade = 0;
+      for (let y = ty + 1; y < ty + torsoH; y += 1) {
+        if (grid[y]?.[tx + 7] === 'f') shade += 1;
+      }
+      const hem = ty + torsoH - 1;
+      for (let x = tx + 2; x <= tx + 7; x += 1) {
+        if (grid[hem]?.[x] === 'f') shade += 1;
+      }
+      expect(shade, `shade nr ${nr}`).toBeGreaterThan(0);
+      // Expected digit ink comes from stampNumber, before any shade pass.
+      const field = numberFieldRect(nr, tx, ty, TORSO_W, torsoH);
+      expect(field, `field nr ${nr}`).not.toBeNull();
+      const stamped = blank(ACTOR_W, grid.length);
+      if (field) stampNumber(stamped, nr, field);
+      let digits = 0;
+      for (let y = 0; y < stamped.length; y += 1) {
+        for (let x = 0; x < ACTOR_W; x += 1) {
+          if (stamped[y]?.[x] !== 'n') continue;
+          digits += 1;
+          expect(grid[y]?.[x], `digit ${x},${y} nr ${nr}`).toBe('n');
+        }
+      }
+      expect(digits, `digits nr ${nr}`).toBeGreaterThan(0);
     }
   });
 

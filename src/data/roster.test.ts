@@ -16,8 +16,22 @@ describe('ROSTER', () => {
   });
 
   it('uses appearance defaults when optional fields are omitted', () => {
-    expect(appearanceOf(ROSTER[0])).toEqual({ skora: 1, wlosy: 0, wzrost: 'sredni', fryzura: 'krotkie' });
+    const defaults = { skora: 1, wlosy: 0, wzrost: 'sredni', fryzura: 'krotkie' };
+    for (const player of ROSTER) {
+      expect(player).toEqual({ id: player.id, nr: player.nr, nazwa: player.nazwa });
+      expect(appearanceOf(player)).toEqual(defaults);
+    }
     expect(appearanceOf({ id: 'x', nr: 1, nazwa: 'X' }).fryzura).toBe('krotkie');
+    const dressed = {
+      id: 'test-look',
+      nr: 4,
+      nazwa: 'TEST',
+      skora: 3 as const,
+      wlosy: 4 as const,
+      wzrost: 'wysoki' as const,
+      fryzura: 'krecone' as const,
+    };
+    expect(appearanceOf(dressed)).toEqual({ skora: 3, wlosy: 4, wzrost: 'wysoki', fryzura: 'krecone' });
   });
 
   it('LOSUJ skips the player who is already selected', () => {

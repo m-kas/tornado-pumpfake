@@ -266,13 +266,14 @@ function drawHair(grid: string[], style: Hairstyle, headLean: number, hy: number
     return;
   }
   if (style === 'krecone') {
+    // Rounded mass: solid cap on hy−1, then two full rows. Shine sits on the lit pixels.
+    hLine(grid, 6 + headLean, hy - 1, 4, 'h');
     fillRect(grid, 4 + headLean, hy, 8, 2, 'h');
-    plot(grid, 5 + headLean, hy - 1, 'h');
-    plot(grid, 7 + headLean, hy - 1, 'h');
-    plot(grid, 9 + headLean, hy - 1, 'h');
-    plot(grid, 6 + headLean, hy, 'l');
-    plot(grid, 8 + headLean, hy, 'l');
-    plot(grid, 10 + headLean, hy, 'l');
+    plot(grid, 6 + headLean, hy - 1, 'l');
+    plot(grid, 5 + headLean, hy, 'l');
+    plot(grid, 9 + headLean, hy, 'l');
+    plot(grid, 7 + headLean, hy + 1, 'l');
+    plot(grid, 11 + headLean, hy + 1, 'l');
     return;
   }
   if (style === 'opaska') {
@@ -322,16 +323,14 @@ function drawJerseyDetails(
       if (ch === 'k' || ch === 'p' || ch === 'f' || ch === 't') plot(grid, x, y, 'p');
     }
   }
-  // White-kit cloth shade (home kit palette paints this as jersey).
-  for (let y = ty + 1; y < ty + torsoH; y += 1) {
-    if (inNumberField(field, tx + 7, y)) continue;
-    if (grid[y]?.[tx + 7] === 'k') plot(grid, tx + 7, y, 'f');
-  }
+  // White-kit cloth shade, including the number-field cloth. Digits stay 'n'.
+  // Home kit palette paints 'f' as the jersey color.
+  const shadeCloth = (x: number, y: number) => {
+    if (grid[y]?.[x] === 'k') plot(grid, x, y, 'f');
+  };
+  for (let y = ty + 1; y < ty + torsoH; y += 1) shadeCloth(tx + 7, y);
   const hem = ty + torsoH - 1;
-  for (let x = tx + 2; x <= tx + 7; x += 1) {
-    if (inNumberField(field, x, hem)) continue;
-    if (grid[hem]?.[x] === 'k') plot(grid, x, hem, 'f');
-  }
+  for (let x = tx + 2; x <= tx + 7; x += 1) shadeCloth(x, hem);
 }
 
 function drawShorts(grid: string[], lean: number, sy: number): void {
