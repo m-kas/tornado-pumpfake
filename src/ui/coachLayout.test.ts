@@ -147,7 +147,13 @@ describe('coach copy and layout', () => {
     expect(ready.includes('p')).toBe(true);
     const pantsToShoes = frames[0]![frames[0]!.length - 3] ?? '';
     expect(pantsToShoes.includes('c')).toBe(false);
-    expect(pantsToShoes.includes('k') || pantsToShoes.includes('p')).toBe(true);
+    expect(pantsToShoes.includes('k')).toBe(true);
+    expect(pantsToShoes.includes('p')).toBe(true);
+    // Each leg is mostly black cloth, with one red stripe pixel.
+    const black = [...pantsToShoes].filter((ch) => ch === 'k').length;
+    const stripe = [...pantsToShoes].filter((ch) => ch === 'p').length;
+    expect(black).toBeGreaterThan(stripe);
+    expect(black).toBeGreaterThanOrEqual(6);
   });
 
   it('keeps the unlock plate between the title and GRAJ with ≥2 px gaps', () => {

@@ -151,28 +151,27 @@ function drawCoachPants(
     return;
   }
   const spread = stance === 'knees' || stance === 'sit';
-  let leftX = spread ? 3 : 5;
-  let rightX = spread ? 11 : 9;
+  // Four pixels per leg so the black cloth reads wider than the red side stripe.
+  const legW = 4;
+  let leftX = spread ? 2 : 3;
+  let rightX = spread ? 10 : 9;
   if (outerLeg > 0 && lean < 0) leftX = Math.max(0, leftX - outerLeg);
-  if (outerLeg > 0 && lean > 0) rightX = Math.min(ACTOR_W - 2, rightX + outerLeg);
+  if (outerLeg > 0 && lean > 0) rightX = Math.min(ACTOR_W - legW, rightX + outerLeg);
   const leftDrop = step < 0 ? 0 : step > 0 ? 2 : 0;
   const rightDrop = step > 0 ? 0 : step < 0 ? 2 : 0;
   const leftSock = foot - 2 - leftDrop;
   const rightSock = foot - 2 - rightDrop;
   const paintLeg = (x: number, from: number, sock: number, outerLeft: boolean) => {
-    const len = Math.max(1, sock - from);
-    vLine(grid, x, from, len, 'k');
-    vLine(grid, x + 1, from, len, 'k');
-    plot(grid, outerLeft ? x : x + 1, from, 'p');
-    for (let y = from; y < sock; y += 1) plot(grid, outerLeft ? x : x + 1, y, 'p');
-    // Pants run to the shoes: no white sock row, stripe stays on the outer edge.
-    plot(grid, x, sock, 'k');
-    plot(grid, x + 1, sock, 'k');
-    plot(grid, outerLeft ? x : x + 1, sock, 'p');
-    plot(grid, x, sock + 1, outerLeft ? 'a' : 'b');
-    plot(grid, x + 1, sock + 1, outerLeft ? 'b' : 'a');
-    plot(grid, x, sock + 2, 'e');
-    plot(grid, x + 1, sock + 2, 'e');
+    const stripeX = outerLeft ? x : x + legW - 1;
+    for (let y = from; y <= sock; y += 1) {
+      for (let dx = 0; dx < legW; dx += 1) plot(grid, x + dx, y, 'k');
+      plot(grid, stripeX, y, 'p');
+    }
+    for (let dx = 0; dx < legW; dx += 1) {
+      plot(grid, x + dx, sock + 1, 'b');
+      plot(grid, x + dx, sock + 2, 'e');
+    }
+    plot(grid, outerLeft ? x : x + legW - 1, sock + 1, 'a');
   };
   paintLeg(leftX, pantsY + leftDrop, leftSock, true);
   paintLeg(rightX, pantsY + rightDrop, rightSock, false);
