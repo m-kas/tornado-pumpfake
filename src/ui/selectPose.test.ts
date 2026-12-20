@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ATK, attackerFrames, attackerKey, heightOf, lookOf, matchAttackerKey } from '../gfx/actors';
+import {
+  ATK,
+  attackerFrames,
+  attackerKey,
+  ballInHand,
+  heightOf,
+  lookOf,
+  matchAttackerKey,
+} from '../gfx/actors';
 import { handOf, type RosterPlayer } from '../data/roster';
 import {
   SELECT_CONFIRM_STEPS,
@@ -23,6 +31,8 @@ describe('select pose', () => {
     expect(frames).toContain(ATK.fakeSet);
     expect(frames).toContain(ATK.fakePump);
     expect(frames).toContain(ATK.release);
+    const pump = ballInHand(ATK.fakePump);
+    expect(pump).toEqual({ x: 0, y: -25 });
   });
 
   it('puts a left-handed held ball on the left of the sprite', () => {

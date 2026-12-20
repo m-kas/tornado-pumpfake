@@ -5,7 +5,7 @@ import { CONFIG, GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
-import { ATK, attackerBlinkFrame, attackerKey } from '../gfx/actors';
+import { ATK, attackerBlinkFrame, attackerKey, ballInHand } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
 import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
 import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
@@ -608,12 +608,23 @@ export class SelectScene extends Phaser.Scene {
     }
     this.actor.setFlipX(false);
     const current = Number(this.actor.frame.name);
-    this.applyActorSheet(this.facingKey(this.startHand()), Number.isFinite(current) ? current : ATK.dribbleA);
-    const held = selectHeldBallOffset(this.startHand(), SELECT_ACTOR_SCALE);
-    this.ball.setPosition(
-      Math.round(this.actor.x + held.x),
-      Math.round(this.actor.y + held.y),
-    );
+    const frame = Number.isFinite(current) ? current : ATK.dribbleA;
+    this.applyActorSheet(this.facingKey(this.startHand()), frame);
+    const scale = SELECT_ACTOR_SCALE;
+    if (this.phase === 'confirming') {
+      const player = playerById(this.selectedId) ?? ROSTER[0]!;
+      const offset = ballInHand(frame, handOf(player)) ?? { x: this.startHand() * 6, y: -8 };
+      this.ball.setPosition(
+        Math.round(this.actor.x + offset.x * scale),
+        Math.round(this.actor.y + offset.y * scale),
+      );
+    } else {
+      const held = selectHeldBallOffset(this.startHand(), scale);
+      this.ball.setPosition(
+        Math.round(this.actor.x + held.x),
+        Math.round(this.actor.y + held.y),
+      );
+    }
     this.ballShadow?.setVisible(false);
   }
 
