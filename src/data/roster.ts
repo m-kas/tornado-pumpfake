@@ -37,18 +37,18 @@ export const GENERIC_RIVAL: RosterPlayer = {
 
 /** Sorted by jersey number. Two JAKUB K. entries are different people (nr 33 and 77). */
 export const ROSTER: readonly RosterPlayer[] = [
-  { id: 'leon-k7', nr: 7, nazwa: 'LEON K.', skora: 1, wlosy: 3, wzrost: 'sredni' },
-  { id: 'hubert-r8', nr: 8, nazwa: 'HUBERT R.', skora: 1, wlosy: 2, wzrost: 'sredni' },
-  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.', skora: 0, wlosy: 3, wzrost: 'wysoki' },
-  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.', skora: 1, wlosy: 3, wzrost: 'sredni' },
+  { id: 'leon-k7', nr: 7, nazwa: 'LEON K.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'krotkie' },
+  { id: 'hubert-r8', nr: 8, nazwa: 'HUBERT R.', skora: 1, wlosy: 2, wzrost: 'sredni', fryzura: 'krotkie' },
+  { id: 'jan-k11', nr: 11, nazwa: 'JAN K.', skora: 0, wlosy: 2, wzrost: 'wysoki' },
+  { id: 'oskar-s14', nr: 14, nazwa: 'OSKAR Ś.', skora: 1, wlosy: 3, wzrost: 'sredni', fryzura: 'krecone' },
   { id: 'nikodem-l15', nr: 15, nazwa: 'NIKODEM Ł.', skora: 1, wlosy: 2, wzrost: 'sredni' },
-  { id: 'maciej-m18', nr: 18, nazwa: 'MACIEJ M.', skora: 1, wlosy: 2, wzrost: 'niski' },
+  { id: 'maciej-m18', nr: 18, nazwa: 'MACIEJ M.', skora: 1, wlosy: 2, wzrost: 'niski', fryzura: 'jez' },
   { id: 'oliwier-k23', nr: 23, nazwa: 'OLIWIER K.', skora: 1, wlosy: 2, wzrost: 'sredni' },
   { id: 'jakub-b28', nr: 28, nazwa: 'JAKUB B.', skora: 1, wlosy: 0, wzrost: 'niski' },
-  { id: 'filip-k29', nr: 29, nazwa: 'FILIP K.', skora: 0, wlosy: 4, wzrost: 'niski' },
+  { id: 'filip-k29', nr: 29, nazwa: 'FILIP K.', skora: 0, wlosy: 4, wzrost: 'niski', fryzura: 'krecone' },
   { id: 'jakub-k33', nr: 33, nazwa: 'JAKUB K.', skora: 1, wlosy: 1 },
   { id: 'kacper-p69', nr: 69, nazwa: 'KACPER P.', skora: 1, wlosy: 1, wzrost: 'niski' },
-  { id: 'jakub-k77', nr: 77, nazwa: 'JAKUB K.', skora: 2, wlosy: 0, wzrost: 'wysoki' },
+  { id: 'jakub-k77', nr: 77, nazwa: 'JAKUB K.', skora: 2, wlosy: 0, wzrost: 'wysoki', fryzura: 'opaska' },
   { id: 'petro-k87', nr: 87, nazwa: 'PETRO K.', skora: 2, wlosy: 0, wzrost: 'wysoki' },
   { id: 'maksymilian-c99', nr: 99, nazwa: 'MAKS C.', skora: 2, wlosy: 0, wzrost: 'wysoki' },
 ];

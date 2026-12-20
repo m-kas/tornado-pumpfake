@@ -5,6 +5,7 @@ import {
   playerTag,
   ROSTER,
   type HairColor,
+  type Hairstyle,
   type HeightId,
   type SkinTone,
 } from './roster';
@@ -26,9 +27,10 @@ describe('ROSTER', () => {
 
   it('uses appearance defaults when optional fields are omitted', () => {
     for (const player of ROSTER) {
-      expect(player.fryzura).toBeUndefined();
       const look = appearanceOf(player);
-      expect(look.fryzura).toBe('krotkie');
+      if (player.fryzura === undefined) {
+        expect(look.fryzura, `nr ${player.nr}`).toBe('krotkie');
+      }
       if (player.skora === undefined) {
         expect(look.skora).toBe(1);
       }
@@ -59,9 +61,9 @@ describe('ROSTER', () => {
 
   it('maps assigned jersey numbers to roster skin and hair', () => {
     const expected: Record<number, { skora: SkinTone; wlosy: HairColor }> = {
-      7: { skora: 1, wlosy: 3 },
+      7: { skora: 1, wlosy: 2 },
       8: { skora: 1, wlosy: 2 },
-      11: { skora: 0, wlosy: 3 },
+      11: { skora: 0, wlosy: 2 },
       14: { skora: 1, wlosy: 3 },
       15: { skora: 1, wlosy: 2 },
       18: { skora: 1, wlosy: 2 },
@@ -86,6 +88,31 @@ describe('ROSTER', () => {
       expect(look.wlosy, `nr ${nr}`).toBe(colors.wlosy);
       expect(TEAM.paleta.skora[look.skora], `nr ${nr} skin`).toBeDefined();
       expect(TEAM.paleta.wlosy[look.wlosy], `nr ${nr} hair`).toBeDefined();
+    }
+  });
+
+  it('maps assigned jersey numbers to roster hairstyles', () => {
+    const expected: Record<number, Hairstyle | undefined> = {
+      7: 'krotkie',
+      8: 'krotkie',
+      11: undefined,
+      14: 'krecone',
+      15: undefined,
+      18: 'jez',
+      23: undefined,
+      28: undefined,
+      29: 'krecone',
+      33: undefined,
+      69: undefined,
+      77: 'opaska',
+      87: undefined,
+      99: undefined,
+    };
+    for (const [nr, fryzura] of Object.entries(expected)) {
+      const player = ROSTER.find((entry) => entry.nr === Number(nr));
+      expect(player, `nr ${nr}`).toBeDefined();
+      expect(player?.fryzura, `nr ${nr}`).toBe(fryzura);
+      expect(appearanceOf(player!).fryzura, `nr ${nr}`).toBe(fryzura ?? 'krotkie');
     }
   });
 
