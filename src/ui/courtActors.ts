@@ -12,6 +12,12 @@ import {
   matchAttackerKey,
   defenderKey,
 } from '../gfx/actors';
+import {
+  gameCrossoverBall,
+  gameDribbleSheetKey,
+  naturalDribbleHand,
+  otherDribbleHand,
+} from '../logic/gameCrossover';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SHADOW } from '../gfx/install';
 import { titleStarTextureKey } from '../gfx/titleLetters';
@@ -104,7 +110,9 @@ export class CourtActors {
   private readonly defenderShadow: Phaser.GameObjects.Image;
   private readonly ball: Phaser.GameObjects.Image;
   private readonly ballShadow: Phaser.GameObjects.Image;
-  private readonly atkKey: string;
+  private atkKey: string;
+  private readonly playerId: string;
+  private readonly naturalHand: DribbleHand;
   private readonly hand: HandId;
   private pose: Pose = 'dribble';
   private fakeStartedAt = 0;
@@ -142,6 +150,8 @@ export class CourtActors {
   private defBlink: BlinkClock = { nextAt: 0, closedUntil: 0 };
   private dribbleEpoch = 0;
   private dribbleHand: DribbleHand = 1;
+  private crossFromHand: DribbleHand = 1;
+  private crossStartedAt = 0;
   private lastDribbleContactCycle = -1;
   private dribblePrevLocal = -1;
   private playerWasLand = false;
@@ -158,9 +168,12 @@ export class CourtActors {
   constructor(scene: Phaser.Scene, player: RosterPlayer, layer?: Phaser.GameObjects.Container) {
     this.scene = scene;
     this.layer = layer;
+    this.playerId = player.id;
     this.hand = handOf(player);
+    this.naturalHand = naturalDribbleHand(this.hand);
     this.atkKey = matchAttackerKey(player.id);
-    this.dribbleHand = this.hand === 'lewa' ? -1 : 1;
+    this.dribbleHand = this.naturalHand;
+    this.crossFromHand = this.naturalHand;
     this.reduced = prefersReducedMotion();
     const seed = (Math.random() * 0xffffffff) >>> 0;
     this.fxRng = createRng(seed ^ 0xa11);
@@ -245,6 +258,10 @@ export class CourtActors {
     this.showBall = true;
     this.playerGroundY = COURT.playerFeetY;
     this.player.setPosition(sideX(side), COURT.playerFeetY);
+    this.dribbleHand = this.naturalHand;
+    this.crossFromHand = this.naturalHand;
+    this.crossStartedAt = 0;
+    this.applyDribbleSheet();
     this.setPlayerFrame(ATK.dribbleA);
     this.stickBall();
   }
@@ -280,6 +297,7 @@ export class CourtActors {
     this.showBall = true;
     this.playerGroundY = COURT.playerFeetY;
     this.player.setY(this.playerGroundY);
+    this.applyNaturalSheet();
     this.playPlayer('fake', true);
     this.setPlayerFrame(ATK.fakeSet);
   }
@@ -287,6 +305,9 @@ export class CourtActors {
   slideTo(side: Side): void {
     this.pose = 'crossover';
     this.showBall = true;
+    this.crossFromHand = this.dribbleHand;
+    this.crossStartedAt = this.syncNow || this.scene.time.now;
+    this.applyDribbleSheet();
     this.spawnDust('normal', this.player.x, this.playerGroundY - 1);
     this.playPlayer('crossover', true);
     this.scene.tweens.add({
@@ -321,12 +342,14 @@ export class CourtActors {
       Math.round(this.player.x - (dx / len) * 6),
       Math.round(this.playerGroundY - 1),
     );
+    this.applyNaturalSheet();
     this.playPlayer('dribble', true);
   }
 
   beginShot(): void {
     this.pose = 'gather';
     this.showBall = true;
+    this.applyNaturalSheet();
     this.setPlayerFrame(ATK.gather);
   }
 
@@ -562,12 +585,17 @@ export class CourtActors {
       this.driveKind = null;
     }
 
+    const prev = this.pose;
     const changed = next !== this.pose;
     this.pose = next;
+    if (changed && prev === 'crossover' && next === 'dribble') {
+      this.dribbleHand = otherDribbleHand(this.crossFromHand);
+    }
     if (changed && next === 'dribble') {
       this.dribbleEpoch = now;
       this.dribblePrevLocal = -1;
       this.lastDribbleContactCycle = -1;
+      this.applyDribbleSheet();
     }
     if (changed && next === 'land' && !this.playerWasLand) {
       this.spawnDust('normal', this.player.x, this.playerGroundY - 1);
@@ -579,28 +607,36 @@ export class CourtActors {
         next !== 'release' && next !== 'followThrough' && next !== 'land';
     }
     if (next === 'fake') {
+      this.applyNaturalSheet();
       if (changed) this.playPlayer('fake', true);
       this.player.setY(this.playerGroundY);
       this.applyFakeFrame(now);
     } else if (next === 'release') {
+      this.applyNaturalSheet();
       this.setPlayerFrame(ATK.release);
     } else if (next === 'followThrough') {
+      this.applyNaturalSheet();
       this.setPlayerFrame(ATK.followThrough);
     } else if (next === 'land') {
+      this.applyNaturalSheet();
       this.setPlayerFrame(ATK.land);
     } else if (next === 'gather') {
+      this.applyNaturalSheet();
       this.setPlayerFrame(ATK.gather);
     } else if (next === 'driveRun') {
+      this.applyNaturalSheet();
       // Two-frame run: alternate dribble frames. Ball stays in the hand.
       const frame =
         Math.floor(now / 80) % 2 === 0 ? ATK.dribbleA : ATK.dribbleB;
       this.setPlayerFrame(frame);
     } else if (next === 'layup') {
+      this.applyNaturalSheet();
       this.setPlayerFrame(ATK.layupB);
       this.clearTrail();
     } else if (next === 'dribble') {
       // Frame and floor contact are applied in sync, including banner holds.
     } else {
+      this.applyDribbleSheet();
       this.playPlayer('crossover', changed);
     }
   }
@@ -613,6 +649,7 @@ export class CourtActors {
       this.dribblePrevLocal = -1;
     }
     const local = Math.max(0, now - this.dribbleEpoch);
+    this.applyDribbleSheet();
     const sample = dribbleMotion(local, cycle, this.dribbleHand);
     const frame = sample.frame === 'dribbleB' ? ATK.dribbleB : ATK.dribbleA;
     this.setPlayerFrame(frame);
@@ -679,6 +716,21 @@ export class CourtActors {
   /** Optional callback for quiet dribble “tup” on the ball-down frame. */
   setDribbleContactHandler(handler: (() => void) | null): void {
     this.onDribbleContact = handler;
+  }
+
+  private applyNaturalSheet(): void {
+    this.applySheet(matchAttackerKey(this.playerId));
+  }
+
+  private applyDribbleSheet(): void {
+    this.applySheet(gameDribbleSheetKey(this.playerId, this.naturalHand, this.dribbleHand));
+  }
+
+  private applySheet(key: string): void {
+    this.atkKey = key;
+    if (this.player.texture.key === key) return;
+    const frame = Number(this.player.frame.name);
+    this.player.setTexture(key, Number.isFinite(frame) ? frame : ATK.dribbleA);
   }
 
   private playPlayer(pose: 'dribble' | 'crossover' | 'fake', force = false): void {
@@ -1096,6 +1148,10 @@ export class CourtActors {
       const phase = this.fakePhase(this.syncNow || this.fakeStartedAt);
       offset = phase?.offset ?? null;
       if (phase) this.applyFakeFrame(this.syncNow || this.fakeStartedAt);
+    } else if (this.pose === 'crossover') {
+      const local = Math.max(0, (this.syncNow || this.scene.time.now) - this.crossStartedAt);
+      const ball = gameCrossoverBall(local, CONFIG.crossoverAnimMs, this.crossFromHand);
+      offset = { x: ball.x, y: ball.y };
     } else {
       const frame = Number(this.player.frame.name);
       offset = ballInHand(Number.isFinite(frame) ? frame : 0, this.hand);
