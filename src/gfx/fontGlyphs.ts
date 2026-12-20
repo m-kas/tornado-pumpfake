@@ -5,8 +5,20 @@
 
 export const GLYPH_W = 5;
 export const GLYPH_H = 11;
+/** Regular atlas cell width (glyph + 1 px gap). Bold cells are 1 px wider. */
+export const FONT_CELL_W = GLYPH_W + 1;
+/**
+ * BitmapText base size. RetroFont.Parse stores the atlas cell width as data.size;
+ * bold cells are 7 px, so install resets data.size to this so default size 6 draws at scale 1.
+ */
+export const FONT_BASE_SIZE = FONT_CELL_W;
 /** BitmapText line height matching the 5×11 cell (+1 px). */
 export const FONT_LINE_HEIGHT = 12;
+
+/** Base size written into bitmap-font data after RetroFont.Parse. Same for regular and bold. */
+export function bitmapFontDataSize(_parsedCellWidth: number): number {
+  return FONT_BASE_SIZE;
+}
 /** Extra pixels between wrapped lines on banners, cards and the result screen. */
 export const FONT_LINE_GAP = 2;
 

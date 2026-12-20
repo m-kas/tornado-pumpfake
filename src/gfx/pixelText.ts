@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { TEAM, hexToNumber } from '../data/team';
-import { FONT_LINE_GAP } from './fontGlyphs';
+import { FONT_BASE_SIZE, FONT_LINE_GAP } from './fontGlyphs';
 import { FONT_DARK, FONT_LIGHT, FONT_LIGHT_BOLD, PIXEL } from './install';
 
 export type PixelTextOptions = {
@@ -34,7 +34,7 @@ export function pixelText(
     y,
     font,
     text,
-    options.size ?? PIXEL,
+    options.size ?? FONT_BASE_SIZE,
     ALIGN[options.align ?? 'left'],
   );
   const origin = options.origin ?? [0, 0];

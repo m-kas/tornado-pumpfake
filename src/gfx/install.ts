@@ -17,10 +17,13 @@ import {
 } from './actors';
 import { COURT, type CourtInk, courtPixel } from './court';
 import {
+  FONT_BASE_SIZE,
+  FONT_CELL_W,
   FONT_CHAR_ORDER,
   FONT_LINE_HEIGHT,
   GLYPH_H,
   GLYPH_W,
+  bitmapFontDataSize,
   boldenGlyphRows,
   glyphAdvance,
   glyphRows,
@@ -59,7 +62,7 @@ export const FONT_LIGHT = 'tpf-5x9';
 export const FONT_DARK = 'tpf-5x9-dark';
 export const FONT_LIGHT_BOLD = 'tpf-5x9-bold';
 /** BitmapText size that draws the 5×11 glyphs at 1:1 width (cell is 6 px). Multiples stay crisp. */
-export const PIXEL = 6;
+export const PIXEL = FONT_BASE_SIZE;
 
 export const TEX_COURT = 'px-court';
 export const TEX_MARK = 'px-mark-floor';
@@ -93,7 +96,7 @@ export function iconKey(action: keyof typeof ICON_KEYS): string {
   return ICON_KEYS[action];
 }
 
-const CELL_W = GLYPH_W + 1;
+const CELL_W = FONT_CELL_W;
 const BOLD_GLYPH_W = GLYPH_W + 1;
 const BOLD_CELL_W = BOLD_GLYPH_W + 1;
 const CELL_H = FONT_LINE_HEIGHT;
@@ -133,10 +136,13 @@ function installFont(scene: Phaser.Scene, key: string, color: string, bold = fal
     charsPerRow: FONT_COLS,
     spacing: { x: 0, y: 0 },
   }) as unknown as {
-    data: { chars: Record<number, { xAdvance: number; xOffset: number }> };
+    data: { size: number; chars: Record<number, { xAdvance: number; xOffset: number }> };
     frame: null;
     texture: string;
   };
+  // Parse sets data.size to the cell width (7 for bold). Default BitmapText size is 6,
+  // so a bold face would otherwise render at 6/7. Keep the regular base size.
+  parsed.data.size = bitmapFontDataSize(cellW);
   // Proportional metrics: xOffset skips leading empties; xAdvance = ink width + gap.
   for (const ch of chars) {
     const entry = parsed.data.chars[ch.charCodeAt(0)];

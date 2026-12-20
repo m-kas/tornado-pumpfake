@@ -10,8 +10,6 @@ export const SOUND_BTN_W = 16;
 export const SOUND_BTN_H = 14;
 export const SOUND_BTN_MARGIN = 4;
 export const SOUND_BTN_GAP = 2;
-/** Captions stay ≥ this many px inside the screen and from each other. */
-export const PAUSE_CAPTION_GAP = 2;
 const PAUSE_CAPTION_EDGE = 2;
 
 export const PAUSE_TITLE = 'PAUZA';
@@ -46,7 +44,7 @@ export function formatPauseDefender(
   return `OBROŃCA: ${defenderTag}`;
 }
 
-/** Speaker control — rightmost top button. */
+/** Speaker control — rightmost top button on menu / select / game over. */
 export function soundSpeakerHit(y = 8): { x: number; y: number; w: number; h: number } {
   return {
     x: GAME_WIDTH - SOUND_BTN_W - SOUND_BTN_MARGIN,
@@ -56,7 +54,7 @@ export function soundSpeakerHit(y = 8): { x: number; y: number; w: number; h: nu
   };
 }
 
-/** Note control — left of the speaker. */
+/** Note control — left of the speaker on menu / select / game over. */
 export function soundNoteHit(y = 8): { x: number; y: number; w: number; h: number } {
   return {
     x: GAME_WIDTH - SOUND_BTN_W * 2 - SOUND_BTN_MARGIN - SOUND_BTN_GAP,
@@ -66,64 +64,76 @@ export function soundNoteHit(y = 8): { x: number; y: number; w: number; h: numbe
   };
 }
 
+/** Pause sound column: both buttons at x 162–177. */
+export const PAUSE_SOUND_BTN_X = 162;
+/** Caption right edge sits 4 px left of the pause buttons. */
+export const PAUSE_CAPTION_RIGHT = 158;
+/** Opaque plate so the dimmed HUD does not show through the pause sound corner. */
+export const PAUSE_SOUND_PANEL = { x: 118, y: 0, w: 62, h: 33 } as const;
+
+export function pauseNoteHit(): { x: number; y: number; w: number; h: number } {
+  return { x: PAUSE_SOUND_BTN_X, y: 1, w: SOUND_BTN_W, h: SOUND_BTN_H };
+}
+
+export function pauseSpeakerHit(): { x: number; y: number; w: number; h: number } {
+  return { x: PAUSE_SOUND_BTN_X, y: 17, w: SOUND_BTN_W, h: SOUND_BTN_H };
+}
+
 export type PauseCaptionBox = { x: number; y: number; w: number; h: number };
 
-function clampCaptionX(center: number, w: number): number {
-  const raw = Math.round(center - w / 2);
-  return Math.max(PAUSE_CAPTION_EDGE, Math.min(raw, GAME_WIDTH - PAUSE_CAPTION_EDGE - w));
+function captionBeside(button: { y: number; h: number }, w: number): PauseCaptionBox {
+  const centerY = button.y + button.h / 2;
+  return {
+    x: PAUSE_CAPTION_RIGHT - w,
+    y: centerY - FONT_LINE_HEIGHT / 2,
+    w,
+    h: FONT_LINE_HEIGHT,
+  };
 }
 
 /**
- * Pause captions sit under their own icons.
- * MUZYKA and EFEKTY are each wider than a 16 px button, so they stack:
- * MUZYKA on the row under the note, EFEKTY on the next row under the speaker.
+ * Pause captions sit left of their own button, right edge at x 158,
+ * vertically centred on that button.
  */
 export function pauseSoundCaptions(
-  buttonY = 8,
   widths: { efekty: number; muzyka: number } = {
     efekty: measureTextWidth('EFEKTY'),
     muzyka: measureTextWidth('MUZYKA'),
   },
 ): { muzyka: PauseCaptionBox; efekty: PauseCaptionBox } {
-  const note = soundNoteHit(buttonY);
-  const speaker = soundSpeakerHit(buttonY);
-  const row1 = buttonY + SOUND_BTN_H / 2 + PAUSE_CAPTION_GAP;
-  // BitmapText cell is FONT_LINE_HEIGHT tall; keep ≥2 px between the two rows.
-  const row2 = row1 + FONT_LINE_HEIGHT + PAUSE_CAPTION_GAP;
   return {
-    muzyka: {
-      x: clampCaptionX(note.x + note.w / 2, widths.muzyka),
-      y: row1,
-      w: widths.muzyka,
-      h: FONT_LINE_HEIGHT,
-    },
-    efekty: {
-      x: clampCaptionX(speaker.x + speaker.w / 2, widths.efekty),
-      y: row2,
-      w: widths.efekty,
-      h: FONT_LINE_HEIGHT,
-    },
+    muzyka: captionBeside(pauseNoteHit(), widths.muzyka),
+    efekty: captionBeside(pauseSpeakerHit(), widths.efekty),
   };
 }
 
-/** Caption boxes stay on screen, ≥2 px apart, and each nearer its own icon. */
-export function pauseSoundCaptionsOk(buttonY = 8): boolean {
-  const { muzyka, efekty } = pauseSoundCaptions(buttonY);
-  const note = soundNoteHit(buttonY);
-  const speaker = soundSpeakerHit(buttonY);
+function boxesOverlap(a: PauseCaptionBox, b: PauseCaptionBox): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function sameRow(caption: PauseCaptionBox, button: { y: number; h: number }): boolean {
+  return caption.y + caption.h / 2 === button.y + button.h / 2;
+}
+
+/** Caption and its button share a row; the two captions do not overlap. */
+export function pauseSoundCaptionsOk(): boolean {
+  const { muzyka, efekty } = pauseSoundCaptions();
+  const note = pauseNoteHit();
+  const speaker = pauseSpeakerHit();
   const onScreen = (box: PauseCaptionBox) =>
-    box.x >= PAUSE_CAPTION_EDGE && box.x + box.w <= GAME_WIDTH - PAUSE_CAPTION_EDGE;
-  const verticalGap = efekty.y - (muzyka.y + muzyka.h);
-  const muzykaMid = muzyka.x + muzyka.w / 2;
-  const efektyMid = efekty.x + efekty.w / 2;
-  const noteMid = note.x + note.w / 2;
-  const speakerMid = speaker.x + speaker.w / 2;
+    box.x >= PAUSE_CAPTION_EDGE && box.x + box.w <= PAUSE_CAPTION_RIGHT;
   return (
+    note.x === PAUSE_SOUND_BTN_X &&
+    speaker.x === PAUSE_SOUND_BTN_X &&
+    note.y === 1 &&
+    speaker.y === 17 &&
     onScreen(muzyka) &&
     onScreen(efekty) &&
-    verticalGap >= PAUSE_CAPTION_GAP &&
-    Math.abs(muzykaMid - noteMid) < Math.abs(muzykaMid - speakerMid) &&
-    Math.abs(efektyMid - speakerMid) < Math.abs(efektyMid - noteMid)
+    muzyka.x + muzyka.w === PAUSE_CAPTION_RIGHT &&
+    efekty.x + efekty.w === PAUSE_CAPTION_RIGHT &&
+    sameRow(muzyka, note) &&
+    sameRow(efekty, speaker) &&
+    !boxesOverlap(muzyka, efekty)
   );
 }
 

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BELOW_BASELINE,
+  FONT_BASE_SIZE,
+  FONT_CELL_W,
   FONT_CHAR_ORDER,
   GLYPH_W,
+  bitmapFontDataSize,
   boldenGlyphRows,
   glyphBodyBottom,
   glyphBodyTop,
@@ -120,6 +123,14 @@ describe('font glyph cell layout (5×11)', () => {
     for (const ch of FONT_CHAR_ORDER) {
       expect(glyphRows(ch), ch).toBeDefined();
     }
+  });
+
+  it('keeps regular and bold bitmap base size equal to the default draw size', () => {
+    // RetroFont.Parse stores the atlas cell width: 6 regular, 7 bold.
+    expect(bitmapFontDataSize(FONT_CELL_W)).toBe(FONT_BASE_SIZE);
+    expect(bitmapFontDataSize(FONT_CELL_W + 1)).toBe(FONT_BASE_SIZE);
+    expect(FONT_BASE_SIZE).toBe(FONT_CELL_W);
+    expect(FONT_BASE_SIZE).toBe(6);
   });
 
   it('makes a bold glyph 1 px wider and keeps every regular pixel', () => {

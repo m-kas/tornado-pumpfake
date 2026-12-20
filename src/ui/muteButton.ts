@@ -11,9 +11,13 @@ import {
   TEX_SPEAKER_OFF,
 } from '../gfx/install';
 import {
+  PAUSE_CAPTION_RIGHT,
+  PAUSE_SOUND_PANEL,
   SOUND_BTN_H,
   SOUND_BTN_W,
+  pauseNoteHit,
   pauseSoundCaptions,
+  pauseSpeakerHit,
   soundNoteHit,
   soundSpeakerHit,
 } from './pauseLayout';
@@ -57,21 +61,36 @@ export function attachMuteButton(
   y = 8,
   options: { captions?: boolean } = {},
 ): Phaser.GameObjects.Container {
-  const muteHit = muteButtonHit(y);
-  const musicHit = musicButtonHit(y);
+  const pauseCluster = Boolean(options.captions);
+  const muteHit = pauseCluster ? pauseSpeakerHit() : muteButtonHit(y);
+  const musicHit = pauseCluster ? pauseNoteHit() : musicButtonHit(y);
 
-  const makeBtn = (cx: number) => {
+  if (pauseCluster) {
+    scene.add
+      .rectangle(
+        PAUSE_SOUND_PANEL.x,
+        PAUSE_SOUND_PANEL.y,
+        PAUSE_SOUND_PANEL.w,
+        PAUSE_SOUND_PANEL.h,
+        hexToNumber(TEAM.kolory.ciemny),
+      )
+      .setOrigin(0, 0)
+      .setDepth(DEPTH - 1)
+      .setScrollFactor(0);
+  }
+
+  const makeBtn = (cx: number, cy: number) => {
     const bg = scene.add
       .rectangle(0, 0, SOUND_BTN_W, SOUND_BTN_H, hexToNumber(TEAM.kolory.ciemny))
       .setStrokeStyle(1, hexToNumber(TEAM.kolory.linia))
       .setInteractive({ useHandCursor: true });
     const icon = scene.add.image(0, 0, TEX_SPEAKER).setOrigin(0.5, 0.5);
-    const root = scene.add.container(cx, y, [bg, icon]).setDepth(DEPTH).setScrollFactor(0);
+    const root = scene.add.container(cx, cy, [bg, icon]).setDepth(DEPTH).setScrollFactor(0);
     return { bg, icon, root };
   };
 
-  const speaker = makeBtn(muteHit.x + SOUND_BTN_W / 2);
-  const note = makeBtn(musicHit.x + SOUND_BTN_W / 2);
+  const speaker = makeBtn(muteHit.x + SOUND_BTN_W / 2, muteHit.y + SOUND_BTN_H / 2);
+  const note = makeBtn(musicHit.x + SOUND_BTN_W / 2, musicHit.y + SOUND_BTN_H / 2);
   note.icon.setTexture(TEX_NOTE);
 
   const paint = () => {
@@ -98,15 +117,16 @@ export function attachMuteButton(
     const efekty = pixelText(scene, 0, 0, PAUSE_SFX_CAPTION, {
       tint: tintFor(TEXT_PAIRS.hudMuted.fg),
       depth: DEPTH,
+      origin: [1, 0.5],
     });
     const muzyka = pixelText(scene, 0, 0, PAUSE_MUSIC_CAPTION, {
       tint: tintFor(TEXT_PAIRS.hudMuted.fg),
       depth: DEPTH,
+      origin: [1, 0.5],
     });
-    // Place from the drawn width so each caption stays under its own icon.
-    const layout = pauseSoundCaptions(y, { efekty: efekty.width, muzyka: muzyka.width });
-    efekty.setPosition(layout.efekty.x, layout.efekty.y);
-    muzyka.setPosition(layout.muzyka.x, layout.muzyka.y);
+    const layout = pauseSoundCaptions({ efekty: efekty.width, muzyka: muzyka.width });
+    efekty.setPosition(PAUSE_CAPTION_RIGHT, layout.efekty.y + layout.efekty.h / 2);
+    muzyka.setPosition(PAUSE_CAPTION_RIGHT, layout.muzyka.y + layout.muzyka.h / 2);
   }
 
   const keyboard = scene.input.keyboard;

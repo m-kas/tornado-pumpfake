@@ -65,10 +65,11 @@ describe('pause layout', () => {
     expect(how.w).toBeGreaterThanOrEqual(measureTextWidth('JAK GRAĆ') + PAUSE_BTN_PAD * 2);
   });
 
-  it('puts MUZYKA under the note and EFEKTY under the speaker with ≥2 px gap', () => {
+  it('puts each pause caption on the same row as its button, without overlap', () => {
     const caps = pauseSoundCaptions();
-    expect(caps.muzyka.y).toBeLessThan(caps.efekty.y);
-    expect(caps.efekty.y - (caps.muzyka.y + caps.muzyka.h)).toBeGreaterThanOrEqual(2);
+    expect(caps.muzyka.x + caps.muzyka.w).toBe(158);
+    expect(caps.efekty.x + caps.efekty.w).toBe(158);
+    expect(caps.muzyka.y + caps.muzyka.h).toBeLessThanOrEqual(caps.efekty.y);
     expect(pauseSoundCaptionsOk()).toBe(true);
   });
 
