@@ -53,6 +53,9 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(gitShortSha()),
   },
   base: '/tornado-pumpfake/',
+  build: {
+    chunkSizeWarningLimit: 2000,
+  },
   server: {
     // With a non-root base, open the repo path so assets resolve locally.
     open: '/tornado-pumpfake/',

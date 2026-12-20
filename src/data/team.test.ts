@@ -37,7 +37,7 @@ describe('TEAM', () => {
     expect(manifest.start_url).toBe('./');
     expect(manifest.scope).toBe('./');
     expect(manifest.description).toBe(PAGE_DESCRIPTION);
-    expect(manifest.icons.map((icon) => icon.src)).toContain(TEAM.logo.pelne);
+    expect(manifest.icons.map((icon) => icon.src)).not.toContain(TEAM.logo.pelne);
     expect(manifest.icons.filter((icon) => icon.src === 'team/icon-192.png')).toEqual([
       expect.objectContaining({ sizes: '192x192', purpose: 'any' }),
     ]);
