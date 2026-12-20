@@ -1,8 +1,7 @@
-import type { HairColor, HandId, RosterPlayer, SkinTone } from '../data/roster';
-import { appearanceOf } from '../data/roster';
+import type { HairColor, Hairstyle, HandId, RosterPlayer, SkinTone } from '../data/roster';
+import { DEFAULT_HAIRSTYLE, appearanceOf } from '../data/roster';
 import { HEIGHT_PX, type KitId } from './palette';
 import {
-  applyStripes,
   blank,
   fillRect,
   hLine,
@@ -133,113 +132,233 @@ const DEF_POSES: Pose[] = [
 
 function drawArms(grid: string[], arms: Arms, lean: number, shoulderY: number): void {
   const y = shoulderY;
+  const left = 's';
+  const right = 'd';
   if (arms === 'down') {
-    vLine(grid, 2 + lean, y, 5, 's');
-    vLine(grid, 13 + lean, y, 5, 's');
-    plot(grid, 2 + lean, y + 5, 's');
-    plot(grid, 13 + lean, y + 5, 's');
+    vLine(grid, 2 + lean, y, 5, left);
+    vLine(grid, 13 + lean, y, 5, right);
+    plot(grid, 2 + lean, y + 5, left);
+    plot(grid, 13 + lean, y + 5, right);
   } else if (arms === 'guard') {
-    vLine(grid, 1 + lean, y - 4, 5, 's');
-    vLine(grid, 14 + lean, y - 4, 5, 's');
-    plot(grid, 0 + lean, y - 4, 's');
-    plot(grid, 15 + lean, y - 4, 's');
+    vLine(grid, 1 + lean, y - 4, 5, left);
+    vLine(grid, 14 + lean, y - 4, 5, right);
+    plot(grid, 0 + lean, y - 4, left);
+    plot(grid, 15 + lean, y - 4, right);
   } else if (arms === 'up') {
-    vLine(grid, 3 + lean, y - 6, 6, 's');
-    vLine(grid, 12 + lean, y - 6, 6, 's');
-    plot(grid, 3 + lean, y - 7, 's');
-    plot(grid, 12 + lean, y - 7, 's');
+    vLine(grid, 3 + lean, y - 6, 6, left);
+    vLine(grid, 12 + lean, y - 6, 6, right);
+    plot(grid, 3 + lean, y - 7, left);
+    plot(grid, 12 + lean, y - 7, right);
   } else if (arms === 'chest') {
     // Pump-fake set/back: forearms tuck in; hands meet above the jersey number.
-    vLine(grid, 3 + lean, y - 1, 4, 's');
-    vLine(grid, 12 + lean, y - 1, 4, 's');
-    plot(grid, 5 + lean, y - 1, 's');
-    plot(grid, 10 + lean, y - 1, 's');
-    plot(grid, 6 + lean, y - 1, 's');
-    plot(grid, 9 + lean, y - 1, 's');
+    vLine(grid, 3 + lean, y - 1, 4, left);
+    vLine(grid, 12 + lean, y - 1, 4, right);
+    plot(grid, 5 + lean, y - 1, left);
+    plot(grid, 10 + lean, y - 1, right);
+    plot(grid, 6 + lean, y - 1, left);
+    plot(grid, 9 + lean, y - 1, right);
   } else if (arms === 'face') {
     // Mid pump-fake: hands at face height so the rising ball stays ≤2 px away.
-    vLine(grid, 3 + lean, y - 4, 4, 's');
-    vLine(grid, 12 + lean, y - 4, 4, 's');
-    plot(grid, 5 + lean, y - 5, 's');
-    plot(grid, 10 + lean, y - 5, 's');
-    plot(grid, 6 + lean, y - 5, 's');
-    plot(grid, 9 + lean, y - 5, 's');
+    vLine(grid, 3 + lean, y - 4, 4, left);
+    vLine(grid, 12 + lean, y - 4, 4, right);
+    plot(grid, 5 + lean, y - 5, left);
+    plot(grid, 10 + lean, y - 5, right);
+    plot(grid, 6 + lean, y - 5, left);
+    plot(grid, 9 + lean, y - 5, right);
   } else if (arms === 'pump') {
     // Pump-fake peak: elbows bent, hands above the head — ball between them.
-    vLine(grid, 4 + lean, y - 1, 3, 's');
-    vLine(grid, 11 + lean, y - 1, 3, 's');
-    vLine(grid, 3 + lean, y - 6, 4, 's');
-    vLine(grid, 12 + lean, y - 6, 4, 's');
-    plot(grid, 5 + lean, y - 7, 's');
-    plot(grid, 10 + lean, y - 7, 's');
-    plot(grid, 6 + lean, y - 7, 's');
-    plot(grid, 9 + lean, y - 7, 's');
+    vLine(grid, 4 + lean, y - 1, 3, left);
+    vLine(grid, 11 + lean, y - 1, 3, right);
+    vLine(grid, 3 + lean, y - 6, 4, left);
+    vLine(grid, 12 + lean, y - 6, 4, right);
+    plot(grid, 5 + lean, y - 7, left);
+    plot(grid, 10 + lean, y - 7, right);
+    plot(grid, 6 + lean, y - 7, left);
+    plot(grid, 9 + lean, y - 7, right);
   } else if (arms === 'set') {
     // Shot gather: hands beside the head, ball sits above (see ballInHand).
-    vLine(grid, 2 + lean, y - 5, 5, 's');
-    vLine(grid, 13 + lean, y - 5, 5, 's');
-    plot(grid, 2 + lean, y - 6, 's');
-    plot(grid, 13 + lean, y - 6, 's');
+    vLine(grid, 2 + lean, y - 5, 5, left);
+    vLine(grid, 13 + lean, y - 5, 5, right);
+    plot(grid, 2 + lean, y - 6, left);
+    plot(grid, 13 + lean, y - 6, right);
   } else if (arms === 'shoot' || arms === 'swan') {
     // Release / follow / land: throwing arm up with a 2 px swan-neck hook;
     // guide hand beside the head.
-    vLine(grid, 12 + lean, y - 7, 8, 's');
-    plot(grid, 13 + lean, y - 7, 's');
-    plot(grid, 14 + lean, y - 7, 's');
-    vLine(grid, 2 + lean, y - 4, 4, 's');
-    plot(grid, 2 + lean, y - 5, 's');
+    vLine(grid, 12 + lean, y - 7, 8, right);
+    plot(grid, 13 + lean, y - 7, right);
+    plot(grid, 14 + lean, y - 7, right);
+    vLine(grid, 2 + lean, y - 4, 4, left);
+    plot(grid, 2 + lean, y - 5, left);
   } else if (arms === 'leanArms') {
     // Inner arm low across body, outer arm raised (lean sign decides which).
     if (lean < 0) {
       // Leaning left: left = outer (up), right = inner (low across).
-      vLine(grid, 1 + lean, y - 6, 6, 's');
-      plot(grid, 0 + lean, y - 6, 's');
-      hLine(grid, 5 + lean, y + 2, 5, 's');
-      plot(grid, 10 + lean, y + 2, 's');
+      vLine(grid, 1 + lean, y - 6, 6, left);
+      plot(grid, 0 + lean, y - 6, left);
+      hLine(grid, 5 + lean, y + 2, 5, right);
+      plot(grid, 10 + lean, y + 2, right);
     } else {
-      vLine(grid, 14 + lean, y - 6, 6, 's');
-      plot(grid, 15 + lean, y - 6, 's');
-      hLine(grid, 6 + lean, y + 2, 5, 's');
-      plot(grid, 5 + lean, y + 2, 's');
+      vLine(grid, 14 + lean, y - 6, 6, right);
+      plot(grid, 15 + lean, y - 6, right);
+      hLine(grid, 6 + lean, y + 2, 5, left);
+      plot(grid, 5 + lean, y + 2, left);
     }
   } else if (arms === 'windmill') {
-    vLine(grid, 1 + lean, y - 6, 5, 's');
-    plot(grid, 0 + lean, y - 6, 's');
-    vLine(grid, 14 + lean, y + 1, 4, 's');
-    plot(grid, 15 + lean, y + 4, 's');
+    vLine(grid, 1 + lean, y - 6, 5, left);
+    plot(grid, 0 + lean, y - 6, left);
+    vLine(grid, 14 + lean, y + 1, 4, right);
+    plot(grid, 15 + lean, y + 4, right);
   } else if (arms === 'windmill2') {
-    vLine(grid, 14 + lean, y - 6, 5, 's');
-    plot(grid, 15 + lean, y - 6, 's');
-    vLine(grid, 1 + lean, y + 1, 4, 's');
-    plot(grid, 0 + lean, y + 4, 's');
+    vLine(grid, 14 + lean, y - 6, 5, right);
+    plot(grid, 15 + lean, y - 6, right);
+    vLine(grid, 1 + lean, y + 1, 4, left);
+    plot(grid, 0 + lean, y + 4, left);
   } else if (arms === 'prop') {
     // Hands propped behind the hips while sitting.
-    vLine(grid, 1 + lean, y + 1, 3, 's');
-    plot(grid, 0 + lean, y + 3, 's');
-    vLine(grid, 14 + lean, y + 1, 3, 's');
-    plot(grid, 15 + lean, y + 3, 's');
+    vLine(grid, 1 + lean, y + 1, 3, left);
+    plot(grid, 0 + lean, y + 3, left);
+    vLine(grid, 14 + lean, y + 1, 3, right);
+    plot(grid, 15 + lean, y + 3, right);
   } else if (arms === 'reach') {
     // Defender block: two separate arms straight up, open palms, no bar.
-    vLine(grid, 2 + lean, y - 8, 8, 's');
-    vLine(grid, 13 + lean, y - 8, 8, 's');
-    plot(grid, 1 + lean, y - 8, 's');
-    plot(grid, 3 + lean, y - 8, 's');
-    plot(grid, 12 + lean, y - 8, 's');
-    plot(grid, 14 + lean, y - 8, 's');
+    vLine(grid, 2 + lean, y - 8, 8, left);
+    vLine(grid, 13 + lean, y - 8, 8, right);
+    plot(grid, 1 + lean, y - 8, left);
+    plot(grid, 3 + lean, y - 8, left);
+    plot(grid, 12 + lean, y - 8, right);
+    plot(grid, 14 + lean, y - 8, right);
   } else if (arms === 'one') {
-    vLine(grid, 13 + lean, y - 8, 8, 's');
-    plot(grid, 14 + lean, y - 8, 's');
-    vLine(grid, 2 + lean, y, 4, 's');
+    vLine(grid, 13 + lean, y - 8, 8, right);
+    plot(grid, 14 + lean, y - 8, right);
+    vLine(grid, 2 + lean, y, 4, left);
   } else if (arms === 'flail') {
-    vLine(grid, 1 + lean, y - 5, 4, 's');
-    vLine(grid, 14 + lean, y + 1, 4, 's');
-    plot(grid, 0 + lean, y - 5, 's');
+    vLine(grid, 1 + lean, y - 5, 4, left);
+    vLine(grid, 14 + lean, y + 1, 4, right);
+    plot(grid, 0 + lean, y - 5, left);
   } else {
     // Crossover: arms swing beside the torso, never across the jersey number.
-    vLine(grid, 1 + lean, y - 1, 4, 's');
-    plot(grid, 0 + lean, y + 2, 's');
-    vLine(grid, 14 + lean, y, 4, 's');
-    plot(grid, 15 + lean, y + 3, 's');
+    vLine(grid, 1 + lean, y - 1, 4, left);
+    plot(grid, 0 + lean, y + 2, left);
+    vLine(grid, 14 + lean, y, 4, right);
+    plot(grid, 15 + lean, y + 3, right);
+  }
+}
+
+/** Wrist of the throwing arm, same place on that arm in every attacker frame. */
+function throwingWrist(arms: Arms, lean: number, ty: number): { x: number; y: number } {
+  if (arms === 'down') return { x: 13 + lean, y: ty + 4 };
+  if (arms === 'cross') return { x: 14 + lean, y: ty + 2 };
+  if (arms === 'chest') return { x: 12 + lean, y: ty + 1 };
+  if (arms === 'face') return { x: 12 + lean, y: ty - 2 };
+  if (arms === 'pump') return { x: 12 + lean, y: ty - 4 };
+  if (arms === 'set') return { x: 13 + lean, y: ty - 2 };
+  if (arms === 'shoot' || arms === 'swan') return { x: 12 + lean, y: ty - 5 };
+  if (arms === 'one') return { x: 13 + lean, y: ty - 5 };
+  return { x: 13 + lean, y: ty + 4 };
+}
+
+function drawHair(grid: string[], style: Hairstyle, headLean: number, hy: number): void {
+  if (style === 'jez') {
+    fillRect(grid, 5 + headLean, hy, 6, 1, 'h');
+    plot(grid, 5 + headLean, hy + 1, 'h');
+    plot(grid, 10 + headLean, hy + 1, 'h');
+    plot(grid, 7 + headLean, hy, 'l');
+    return;
+  }
+  if (style === 'krecone') {
+    fillRect(grid, 4 + headLean, hy, 8, 2, 'h');
+    plot(grid, 5 + headLean, hy - 1, 'h');
+    plot(grid, 7 + headLean, hy - 1, 'h');
+    plot(grid, 9 + headLean, hy - 1, 'h');
+    plot(grid, 6 + headLean, hy, 'l');
+    plot(grid, 8 + headLean, hy, 'l');
+    plot(grid, 10 + headLean, hy, 'l');
+    return;
+  }
+  if (style === 'opaska') {
+    fillRect(grid, 5 + headLean, hy, 6, 1, 'h');
+    plot(grid, 6 + headLean, hy, 'l');
+    hLine(grid, 4 + headLean, hy + 1, 8, 'r');
+    plot(grid, 7 + headLean, hy + 1, 't');
+    plot(grid, 8 + headLean, hy + 1, 't');
+    return;
+  }
+  // krotkie: 2 hair rows and temple pixels, as before.
+  fillRect(grid, 5 + headLean, hy, 6, 2, 'h');
+  plot(grid, 4 + headLean, hy + 1, 'h');
+  plot(grid, 11 + headLean, hy + 1, 'h');
+  plot(grid, 6 + headLean, hy, 'l');
+  plot(grid, 7 + headLean, hy, 'l');
+}
+
+function inNumberField(
+  field: { x: number; y: number; w: number; h: number } | null,
+  x: number,
+  y: number,
+): boolean {
+  return !!field && x >= field.x && x < field.x + field.w && y >= field.y && y < field.y + field.h;
+}
+
+function drawJerseyDetails(
+  grid: string[],
+  tx: number,
+  ty: number,
+  torsoH: number,
+  field: ReturnType<typeof numberFieldRect>,
+): void {
+  // Sleeveless: top corners are bare shoulders.
+  plot(grid, tx, ty, 's');
+  plot(grid, tx + TORSO_W - 1, ty, 'd');
+  // Neckline trim with a 2 px neck cut-out.
+  for (let x = tx + 3; x <= tx + 6; x += 1) plot(grid, x, ty, 't');
+  plot(grid, tx + 4, ty, 'd');
+  plot(grid, tx + 5, ty, 'd');
+  // Symmetric 2 px side stripes; the number field wins on the inner column.
+  for (let y = ty; y < ty + torsoH; y += 1) {
+    for (const x of [tx, tx + 1, tx + 8, tx + 9]) {
+      if (y === ty && (x === tx || x === tx + 9)) continue;
+      if (inNumberField(field, x, y)) continue;
+      const ch = grid[y]?.[x];
+      if (ch === 'k' || ch === 'p' || ch === 'f' || ch === 't') plot(grid, x, y, 'p');
+    }
+  }
+  // White-kit cloth shade (home kit palette paints this as jersey).
+  for (let y = ty + 1; y < ty + torsoH; y += 1) {
+    if (inNumberField(field, tx + 7, y)) continue;
+    if (grid[y]?.[tx + 7] === 'k') plot(grid, tx + 7, y, 'f');
+  }
+  const hem = ty + torsoH - 1;
+  for (let x = tx + 2; x <= tx + 7; x += 1) {
+    if (inNumberField(field, x, hem)) continue;
+    if (grid[hem]?.[x] === 'k') plot(grid, x, hem, 'f');
+  }
+}
+
+function drawShorts(grid: string[], lean: number, sy: number): void {
+  const x0 = 4 + lean;
+  fillRect(grid, x0, sy, 8, 3, 'w');
+  hLine(grid, x0, sy, 8, 'u');
+  vLine(grid, x0, sy, 3, 'm');
+  vLine(grid, x0 + 7, sy, 3, 'm');
+  plot(grid, 7 + lean, sy + 2, '.');
+  plot(grid, 8 + lean, sy + 2, '.');
+}
+
+function drawFoot(
+  grid: string[],
+  x: number,
+  sockY: number,
+  outerLeft: boolean,
+  sole: boolean,
+): void {
+  plot(grid, x, sockY, 'c');
+  plot(grid, x + 1, sockY, 'c');
+  const upperY = sockY + 1;
+  plot(grid, x, upperY, outerLeft ? 'a' : 'b');
+  plot(grid, x + 1, upperY, outerLeft ? 'b' : 'a');
+  if (sole) {
+    plot(grid, x, upperY + 1, 'e');
+    plot(grid, x + 1, upperY + 1, 'e');
   }
 }
 
@@ -252,33 +371,45 @@ function drawLegs(
   outerLeg = 0,
   lean = 0,
 ): void {
-  const y = shortsY + 2;
+  const y = shortsY + 3;
   const foot = height - 1;
   if (stance === 'sitCam') {
     // Sitting facing camera: thighs foreshortened, soles of both shoes toward viewer.
     fillRect(grid, 4, Math.min(y, foot - 5), 8, 2, 's');
-    fillRect(grid, 3, foot - 3, 4, 3, 'b');
-    fillRect(grid, 9, foot - 3, 4, 3, 'b');
-    // Sole highlight
-    plot(grid, 4, foot - 2, 'w');
-    plot(grid, 10, foot - 2, 'w');
+    plot(grid, 4, Math.min(y, foot - 5), 's');
+    plot(grid, 11, Math.min(y, foot - 5), 'd');
+    fillRect(grid, 3, foot - 3, 4, 2, 'b');
+    fillRect(grid, 9, foot - 3, 4, 2, 'b');
+    plot(grid, 3, foot - 3, 'a');
+    plot(grid, 12, foot - 3, 'a');
+    hLine(grid, 3, foot - 1, 4, 'e');
+    hLine(grid, 9, foot - 1, 4, 'e');
     return;
   }
   if (stance === 'sit') {
     hLine(grid, 2, Math.min(y, foot - 3), 12, 's');
     hLine(grid, 2, Math.min(y + 1, foot - 2), 12, 's');
-    fillRect(grid, 2, foot - 1, 3, 2, 'b');
-    fillRect(grid, 11, foot - 1, 3, 2, 'b');
+    fillRect(grid, 2, foot - 2, 3, 1, 'c');
+    fillRect(grid, 11, foot - 2, 3, 1, 'c');
+    fillRect(grid, 2, foot - 1, 3, 1, 'b');
+    fillRect(grid, 11, foot - 1, 3, 1, 'b');
+    plot(grid, 2, foot - 1, 'a');
+    plot(grid, 13, foot - 1, 'a');
+    hLine(grid, 2, foot, 3, 'e');
+    hLine(grid, 11, foot, 3, 'e');
     return;
   }
   if (stance === 'air') {
-    const knee = Math.min(y + 1, foot - 4);
-    fillRect(grid, 4, knee, 2, 3, 's');
-    fillRect(grid, 10, knee, 2, 3, 's');
-    plot(grid, 4, knee + 3, 'b');
-    plot(grid, 5, knee + 3, 'b');
-    plot(grid, 10, knee + 3, 'b');
-    plot(grid, 11, knee + 3, 'b');
+    // Same airborne shoe row as the old 2 px shorts (legs used to start at shortsY+2).
+    const knee = Math.min(shortsY + 3, foot - 4);
+    // Sock then upper, no sole; lowest shoe pixel stays at knee+3.
+    const sockY = knee + 2;
+    vLine(grid, 4, knee, Math.max(1, sockY - knee), 's');
+    vLine(grid, 5, knee, Math.max(1, sockY - knee), 'd');
+    vLine(grid, 10, knee, Math.max(1, sockY - knee), 's');
+    vLine(grid, 11, knee, Math.max(1, sockY - knee), 'd');
+    drawFoot(grid, 4, sockY, true, false);
+    drawFoot(grid, 10, sockY, false, false);
     return;
   }
   const spread = stance === 'knees';
@@ -290,17 +421,25 @@ function drawLegs(
   // Raised foot for stagger (step points at the planted side).
   const leftDrop = step < 0 ? 0 : step > 0 ? 2 : 0;
   const rightDrop = step > 0 ? 0 : step < 0 ? 2 : 0;
-  const leftLen = Math.max(2, foot - 1 - (y + leftDrop));
-  const rightLen = Math.max(2, foot - 1 - (y + rightDrop));
+  const leftSock = foot - 2 - leftDrop;
+  const rightSock = foot - 2 - rightDrop;
+  const leftLen = Math.max(1, leftSock - (y + leftDrop));
+  const rightLen = Math.max(1, rightSock - (y + rightDrop));
   vLine(grid, leftX, y + leftDrop, leftLen, 's');
-  vLine(grid, leftX + 1, y + leftDrop, leftLen, 's');
+  vLine(grid, leftX + 1, y + leftDrop, leftLen, 'd');
   vLine(grid, rightX, y + rightDrop, rightLen, 's');
-  vLine(grid, rightX + 1, y + rightDrop, rightLen, 's');
-  fillRect(grid, leftX, Math.min(foot - 1, y + leftDrop + leftLen - 1), 2, 2, 'b');
-  fillRect(grid, rightX, Math.min(foot - 1, y + rightDrop + rightLen - 1), 2, 2, 'b');
+  vLine(grid, rightX + 1, y + rightDrop, rightLen, 'd');
+  drawFoot(grid, leftX, leftSock, true, true);
+  drawFoot(grid, rightX, rightSock, false, true);
 }
 
-export function drawPose(pose: Pose, height: number, nr: number): string[] {
+export function drawPose(
+  pose: Pose,
+  height: number,
+  nr: number,
+  fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
+  wristband = false,
+): string[] {
   const grid = blank(ACTOR_W, height);
   const sit =
     pose.stance === 'sit' || pose.stance === 'sitCam'
@@ -309,34 +448,35 @@ export function drawPose(pose: Pose, height: number, nr: number): string[] {
   const bob = pose.bob;
   const lean = pose.lean;
   const headLean = lean + (pose.headExtra ?? 0);
-  const headY = 1 + bob + sit;
-  fillRect(grid, 5 + headLean, headY, 6, 5, 's');
-  fillRect(grid, 5 + headLean, headY, 6, 2, 'h');
-  plot(grid, 4 + headLean, headY + 1, 'h');
-  plot(grid, 11 + headLean, headY + 1, 'h');
-  plot(grid, 6 + headLean, headY + 3, 'y');
-  plot(grid, 9 + headLean, headY + 3, 'y');
+  const hy = 1 + bob + sit;
+  fillRect(grid, 5 + headLean, hy, 6, 5, 's');
+  for (let row = hy + 2; row <= hy + 4; row += 1) plot(grid, 10 + headLean, row, 'd');
+  plot(grid, 6 + headLean, hy + 3, 'y');
+  plot(grid, 9 + headLean, hy + 3, 'y');
+  plot(grid, 4 + headLean, hy + 3, 's');
+  plot(grid, 11 + headLean, hy + 3, 'd');
+  plot(grid, 7 + headLean, hy + 5, 'd');
+  plot(grid, 8 + headLean, hy + 5, 'd');
+  drawHair(grid, fryzura, headLean, hy);
 
-  const torsoY = headY + 6;
+  const ty = hy + 6;
   const torsoH =
     pose.stance === 'knees' || pose.stance === 'sit' || pose.stance === 'sitCam' ? 6 : 7;
-  const torsoX = 3 + lean;
-  fillRect(grid, torsoX, torsoY, TORSO_W, torsoH, 'k');
-  const shortsY = torsoY + torsoH;
-  fillRect(grid, 4 + lean, shortsY, 8, 2, 'w');
-  drawLegs(grid, pose.stance, pose.step, shortsY, height, pose.outerLeg ?? 0, lean);
-  drawArms(grid, pose.arms, lean, torsoY);
-  const field = numberFieldRect(nr, torsoX, torsoY, TORSO_W, torsoH);
-  applyStripes(grid, field);
-  // Side lampasy on torso edges — never inside the number field.
-  const edgeInField = (x: number, y: number) =>
-    !!field && x >= field.x && x < field.x + field.w && y >= field.y && y < field.y + field.h;
-  for (let y = torsoY; y < torsoY + torsoH; y += 1) {
-    for (const x of [torsoX, torsoX + TORSO_W - 1]) {
-      if (grid[y]?.[x] === 'k' && !edgeInField(x, y)) plot(grid, x, y, 'p');
-    }
-  }
+  const tx = 3 + lean;
+  fillRect(grid, tx, ty, TORSO_W, torsoH, 'k');
+  const sy = ty + torsoH;
+  drawShorts(grid, lean, sy);
+  drawLegs(grid, pose.stance, pose.step, sy, height, pose.outerLeg ?? 0, lean);
+  drawArms(grid, pose.arms, lean, ty);
+  const field = numberFieldRect(nr, tx, ty, TORSO_W, torsoH);
+  // Number first so a wide field can cover the inner stripe; trim and shade go on after.
   if (field) stampNumber(grid, nr, field);
+  drawJerseyDetails(grid, tx, ty, torsoH, field);
+  if (wristband) {
+    const wrist = throwingWrist(pose.arms, lean, ty);
+    const ch = grid[wrist.y]?.[wrist.x];
+    if (ch === 's' || ch === 'd') plot(grid, wrist.x, wrist.y, 'r');
+  }
   return silhouetteOutline(grid);
 }
 
@@ -357,14 +497,19 @@ export function attackerFrames(
   height: number,
   nr: number,
   hand: HandId = 'prawa',
+  fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
 ): string[][] {
-  const frames = ATK_POSES.map((pose) => drawPose(pose, height, nr));
+  const frames = ATK_POSES.map((pose) => drawPose(pose, height, nr, fryzura, true));
   if (hand === 'lewa') return frames.map(mirrorGrid);
   return frames;
 }
 
-export function defenderFrames(height: number, nr: number): string[][] {
-  return DEF_POSES.map((pose) => drawPose(pose, height, nr));
+export function defenderFrames(
+  height: number,
+  nr: number,
+  fryzura: Hairstyle = DEFAULT_HAIRSTYLE,
+): string[][] {
+  return DEF_POSES.map((pose) => drawPose(pose, height, nr, fryzura, false));
 }
 
 /** Head and shoulders, same pixels as the standing frame. */
@@ -376,9 +521,14 @@ export function heightOf(player: RosterPlayer): 22 | 24 | 26 {
   return HEIGHT_PX[appearanceOf(player).wzrost];
 }
 
-export function lookOf(player: RosterPlayer): { skin: SkinTone; hair: HairColor } {
+export function lookOf(player: RosterPlayer): { skin: SkinTone; hair: HairColor; fryzura: Hairstyle } {
   const look = appearanceOf(player);
-  return { skin: look.skora, hair: look.wlosy };
+  return { skin: look.skora, hair: look.wlosy, fryzura: look.fryzura };
+}
+
+/** Skin and skin-shadow both count as skin for hand / scalp helpers. */
+export function isSkinInk(ch: string | undefined): boolean {
+  return ch === 's' || ch === 'd';
 }
 
 export function attackerKey(id: string): string {
@@ -459,7 +609,7 @@ export function maxSkinRunAboveHead(grid: readonly string[]): number {
     const row = grid[y] ?? '';
     let run = 0;
     for (let x = 0; x < row.length; x += 1) {
-      if (row[x] === 's') {
+      if (isSkinInk(row[x])) {
         run += 1;
         longest = Math.max(longest, run);
       } else {
@@ -473,7 +623,8 @@ export function maxSkinRunAboveHead(grid: readonly string[]): number {
 /** Scalp row in a drawn attacker frame (first hair pixel). */
 export function headTopRow(grid: readonly string[]): number {
   for (let y = 0; y < Math.min(8, grid.length); y += 1) {
-    if ((grid[y] ?? '').includes('h')) return y;
+    const row = grid[y] ?? '';
+    if (row.includes('h') || row.includes('l')) return y;
   }
   return 0;
 }
@@ -489,7 +640,7 @@ export function handColumnsAboveHead(grid: readonly string[]): { minX: number; m
   for (let y = 0; y <= scalp + 1; y += 1) {
     const row = grid[y] ?? '';
     for (let x = 0; x < row.length; x += 1) {
-      if (row[x] !== 's') continue;
+      if (!isSkinInk(row[x])) continue;
       // Ignore face skin in the head band; hands are outboard.
       if (x >= 5 && x <= 10) continue;
       minX = Math.min(minX, x);
