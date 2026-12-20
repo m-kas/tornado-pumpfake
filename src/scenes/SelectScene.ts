@@ -11,14 +11,22 @@ import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSched
 import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
 import { dribbleShownY, selectBallShadowAlpha, type DribbleHand } from '../logic/dribbleMotion';
 import { pixelText, tintFor } from '../gfx/pixelText';
-import { DEFAULT_MODE } from '../logic/modes';
+import { DEFAULT_MODE, modeById, type GameMode } from '../logic/modes';
 import { createRng, seedFromUrl } from '../logic/rng';
 import { buildSpinPath, pickSpinTarget } from '../logic/selectSpin';
-import { selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
-import { getPlayerRecord, loadSelectedPlayerId, saveSelectedPlayerId } from '../storage';
+import { selectCoachRecordLine, selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
+import {
+  getPlayerRecord,
+  loadSelectedPlayerId,
+  playerHasCoachStar,
+  saveSelectedPlayerId,
+} from '../storage';
+import { coachStarTextureKey } from '../gfx/coachStar';
 import { attachMuteButton } from '../ui/muteButton';
 import {
   grajButtonRect,
+  selectPlaqueStarRect,
+  selectTileStarRect,
   losujButtonRect,
   moveTileCursor,
   SELECT_ACTOR_CX,
@@ -67,6 +75,7 @@ type TileView = {
   shine: Phaser.GameObjects.Graphics;
   numberShadow: Phaser.GameObjects.BitmapText;
   number: Phaser.GameObjects.BitmapText;
+  star: Phaser.GameObjects.Image;
   restX: number;
   restY: number;
 };
@@ -75,6 +84,8 @@ type Phase = 'idle' | 'spinning' | 'confirming';
 
 export class SelectScene extends Phaser.Scene {
   private selectedId = '';
+  private mode: GameMode = DEFAULT_MODE;
+  private plaqueStar?: Phaser.GameObjects.Image;
   private cursorIndex = 0;
   private tiles: TileView[] = [];
   private phase: Phase = 'idle';
@@ -103,9 +114,11 @@ export class SelectScene extends Phaser.Scene {
     super('Select');
   }
 
-  create(): void {
+  create(data?: { modeId?: string }): void {
+    this.mode = modeById(data?.modeId);
     this.phase = 'idle';
     this.tiles = [];
+    this.plaqueStar = undefined;
     this.spinTimers = [];
     this.confirmTimers = [];
     this.spinTargetId = null;
@@ -264,6 +277,12 @@ export class SelectScene extends Phaser.Scene {
         tint: tintFor(TEXT_PAIRS.card.fg),
         depth: 5,
       });
+      const starAt = selectTileStarRect(r, player.nr);
+      const star = this.add
+        .image(starAt.x, starAt.y, coachStarTextureKey())
+        .setOrigin(0, 0)
+        .setDepth(5)
+        .setVisible(false);
       const tile: TileView = {
         id: player.id,
         index,
@@ -272,6 +291,7 @@ export class SelectScene extends Phaser.Scene {
         shine,
         numberShadow,
         number,
+        star,
         restX: r.x,
         restY: r.y,
       };
@@ -334,6 +354,26 @@ export class SelectScene extends Phaser.Scene {
     tile.numberShadow.setPosition(nx + 1, ny + 1);
     tile.number.setPosition(nx, ny);
     tile.number.setTint(tintFor(selected ? TEAM.paleta.bialy.swiatlo : TEXT_PAIRS.card.fg));
+    const starAt = selectTileStarRect(
+      { x, y, w: SELECT_TILE_W, h: SELECT_TILE_H },
+      playerById(tile.id)?.nr ?? '',
+      selected,
+    );
+    tile.star.setPosition(starAt.x, starAt.y);
+    tile.star.setVisible(playerHasCoachStar(tile.id, CONFIG.coach.starFromLevel));
+  }
+
+  private paintPlaqueStar(playerId: string): void {
+    this.plaqueStar?.destroy();
+    this.plaqueStar = undefined;
+    if (!playerHasCoachStar(playerId, CONFIG.coach.starFromLevel) || !this.plaque) return;
+    const text = this.plaque.text;
+    const starAt = selectPlaqueStarRect(text);
+    const star = this.add
+      .image(starAt.x, starAt.y, coachStarTextureKey())
+      .setOrigin(0, 0)
+      .setDepth(6);
+    this.plaqueStar = star;
   }
 
   private updateTileShine(): void {
@@ -488,7 +528,12 @@ export class SelectScene extends Phaser.Scene {
     const record = getPlayerRecord(DEFAULT_MODE.id, player.id);
     const label = selectPlayerLabel(player);
     this.setPlaqueText(label);
-    this.meta?.setText(selectRecordLine(record));
+    this.paintPlaqueStar(player.id);
+    if (this.mode.selectCoachRecord) {
+      this.meta?.setText(selectCoachRecordLine(getPlayerRecord(this.mode.id, player.id)));
+    } else {
+      this.meta?.setText(selectRecordLine(record));
+    }
 
     const applyPose = () => {
       if (!this.actor || !this.ball) return;
@@ -714,7 +759,11 @@ export class SelectScene extends Phaser.Scene {
 
     // Etap 8d: skip the pre-match VS screen — go straight into Game on level 1.
     const goGame = () => {
-      this.scene.start('Game', { playerId: this.selectedId, seed: this.runSeed });
+      this.scene.start('Game', {
+        playerId: this.selectedId,
+        seed: this.runSeed,
+        modeId: this.mode.id,
+      });
     };
 
     if (this.reduced || !this.actor) {
@@ -774,7 +823,11 @@ export class SelectScene extends Phaser.Scene {
     this.clearConfirmTimers();
     this.flashRect?.destroy();
     this.flashRect = undefined;
-    this.scene.start('Game', { playerId: this.selectedId, seed: this.runSeed });
+    this.scene.start('Game', {
+      playerId: this.selectedId,
+      seed: this.runSeed,
+      modeId: this.mode.id,
+    });
   }
 
   private clearConfirmTimers(): void {

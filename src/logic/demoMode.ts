@@ -113,6 +113,8 @@ export function createDemoGameMode(level: number): GameMode {
     makesToLevelUp: 9999,
     moneyBallChance: 0,
     lifeOnStreakAt: 0,
+    openingBanner: false,
+    showTutorTip: false,
     levelTuning: () => tuning,
     isGameOver: () => false,
   };

@@ -6,7 +6,17 @@
  */
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { FONT_LINE_HEIGHT, measureTextWidth } from '../gfx/fontGlyphs';
+import { COACH_STAR_GRID, COACH_STAR_PX } from '../gfx/coachStar';
+import {
+  FONT_LINE_HEIGHT,
+  glyphAdvance,
+  glyphBodyBottom,
+  glyphBodyTop,
+  glyphRows,
+  glyphXOffset,
+  measureTextWidth,
+} from '../gfx/fontGlyphs';
+import type { JerseyNr } from '../data/roster';
 
 export const SELECT_MIN_GAP = 2;
 
@@ -193,6 +203,155 @@ export function grajButtonRect(): Rect {
     y: SELECT_BTN_Y - Math.floor(SELECT_BTN_H / 2),
     w: SELECT_BTN_W,
     h: SELECT_BTN_H,
+  };
+}
+
+export const SELECT_STAR_PX = COACH_STAR_PX;
+/** Star stays this far from the tile edge and from the jersey digits. */
+export const SELECT_STAR_GAP = 1;
+/** Capital letters occupy glyph rows 2–8. */
+const CAPITAL_TOP_ROW = 2;
+const CAPITAL_ROWS = 7;
+
+function tileFaceRect(tile: Rect, selected: boolean): Rect {
+  const lift = selected ? 1 : 0;
+  const frame = selected ? 2 : 1;
+  const depth = selected ? 0 : 2;
+  return {
+    x: tile.x + frame,
+    y: tile.y - lift + frame,
+    w: tile.w - frame * 2,
+    h: tile.h - frame * 2 - depth,
+  };
+}
+
+/** Jersey digits on a tile, including the 1 px drop shadow. */
+export function selectTileDigitRect(tile: Rect, nr: JerseyNr, selected = false): Rect {
+  const face = tileFaceRect(tile, selected);
+  const scale = SELECT_TILE_NUMBER_SIZE / SELECT_NATIVE_SIZE;
+  const text = String(nr);
+  const w = measureTextWidth(text) * scale;
+  const nx = face.x + Math.floor(face.w / 2);
+  const ny = face.y + Math.floor(face.h / 2);
+  let top = 11;
+  let bottom = 0;
+  for (const ch of text) {
+    const glyphTop = glyphBodyTop(ch);
+    const glyphBottom = glyphBodyBottom(ch);
+    if (glyphTop >= 0) top = Math.min(top, glyphTop);
+    if (glyphBottom >= 0) bottom = Math.max(bottom, glyphBottom);
+  }
+  const textTop = ny - Math.floor((FONT_LINE_HEIGHT * scale) / 2);
+  const inkTop = textTop + top * scale + (selected ? 1 : 0);
+  const inkH = (bottom - top + 1) * scale;
+  // BitmapText origin 0.5 lands 1 px left of a plain half-width.
+  const x = nx - Math.ceil(w / 2) - 1;
+  return { x, y: inkTop, w, h: inkH };
+}
+
+function starPixelOpaque(star: Rect, x: number, y: number): boolean {
+  const lx = x - star.x;
+  const ly = y - star.y;
+  if (lx < 0 || ly < 0 || ly >= COACH_STAR_GRID.length) return false;
+  const row = COACH_STAR_GRID[ly] ?? '';
+  if (lx >= row.length) return false;
+  return row[lx] !== '.';
+}
+
+function forEachTileDigitPixel(
+  tile: Rect,
+  nr: JerseyNr,
+  selected: boolean,
+  visit: (x: number, y: number, shadow: boolean) => void,
+): void {
+  const face = tileFaceRect(tile, selected);
+  const scale = SELECT_TILE_NUMBER_SIZE / SELECT_NATIVE_SIZE;
+  const text = String(nr);
+  const w = measureTextWidth(text) * scale;
+  const nx = face.x + Math.floor(face.w / 2);
+  const ny = face.y + Math.floor(face.h / 2);
+  // BitmapText origin 0.5 lands 1 px left of a plain half-width.
+  const textLeft = nx - Math.ceil(w / 2) - 1;
+  const textTop = ny - Math.floor((FONT_LINE_HEIGHT * scale) / 2) + (selected ? 1 : 0);
+  let cursor = 0;
+  for (const ch of text) {
+    const rows = glyphRows(ch);
+    const xOff = glyphXOffset(ch);
+    if (rows) {
+      for (let row = 0; row < rows.length; row += 1) {
+        const line = rows[row] ?? '';
+        for (let col = 0; col < line.length; col += 1) {
+          if (line[col] !== '#') continue;
+          const x0 = textLeft + (cursor + col + xOff) * scale;
+          const y0 = textTop + row * scale;
+          for (let dy = 0; dy < scale; dy += 1) {
+            for (let dx = 0; dx < scale; dx += 1) {
+              visit(x0 + dx, y0 + dy, false);
+              visit(x0 + dx + 1, y0 + dy + 1, true);
+            }
+          }
+        }
+      }
+    }
+    cursor += glyphAdvance(ch);
+  }
+}
+
+/** True when an opaque star pixel covers a jersey digit or its drop shadow. */
+export function starOverlapsTileDigits(
+  tile: Rect,
+  nr: JerseyNr,
+  selected: boolean,
+  star: Rect,
+): boolean {
+  let overlap = false;
+  forEachTileDigitPixel(tile, nr, selected, (x, y) => {
+    if (starPixelOpaque(star, x, y)) overlap = true;
+  });
+  return overlap;
+}
+
+/** Smallest Chebyshev gap from digit ink to an opaque star pixel. */
+export function tileStarDigitGap(tile: Rect, nr: JerseyNr, selected: boolean, star: Rect): number {
+  let gap = 99;
+  forEachTileDigitPixel(tile, nr, selected, (x, y, shadow) => {
+    if (shadow) return;
+    for (let ly = 0; ly < COACH_STAR_GRID.length; ly += 1) {
+      const row = COACH_STAR_GRID[ly] ?? '';
+      for (let lx = 0; lx < row.length; lx += 1) {
+        if (row[lx] === '.') continue;
+        const dist = Math.max(Math.abs(x - (star.x + lx)), Math.abs(y - (star.y + ly)));
+        if (dist < gap) gap = dist;
+      }
+    }
+  });
+  return gap;
+}
+
+/** Gold star in the bottom-right corner, 1 px in from the tile edge. */
+export function selectTileStarRect(tile: Rect, nr: JerseyNr, selected = false): Rect {
+  void nr;
+  void selected;
+  return {
+    x: tile.x + tile.w - SELECT_STAR_GAP - SELECT_STAR_PX,
+    y: tile.y + tile.h - SELECT_STAR_GAP - SELECT_STAR_PX,
+    w: SELECT_STAR_PX,
+    h: SELECT_STAR_PX,
+  };
+}
+
+/** Star beside the name, vertically centered on the capital-letter band. */
+export function selectPlaqueStarRect(text: string): Rect {
+  const size = selectPlaqueSize(text);
+  const plateX = SELECT_ACTOR_CX - Math.floor(size.w / 2);
+  const scale = SELECT_PLAQUE_SIZE / SELECT_NATIVE_SIZE;
+  const capTop = SELECT_PLAQUE_TOP + CAPITAL_TOP_ROW * scale;
+  const capH = CAPITAL_ROWS * scale;
+  return {
+    x: plateX + size.w + SELECT_MIN_GAP,
+    y: capTop + Math.floor((capH - SELECT_STAR_PX) / 2),
+    w: SELECT_STAR_PX,
+    h: SELECT_STAR_PX,
   };
 }
 

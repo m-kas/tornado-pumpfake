@@ -74,6 +74,7 @@ export type ReadModifiers = {
   announce: boolean;
   reactionFactor: number;
   bitePenalty: number;
+  biteFactor?: number;
 };
 
 export function readModifiers(
@@ -101,6 +102,7 @@ export function readModifiers(
       announce,
       reactionFactor: config.reactionFactor,
       bitePenalty: config.bitePenalty,
+      biteFactor: config.biteFactor,
     },
     nextState: announce ? { ...state, signalShown: true } : state,
   };

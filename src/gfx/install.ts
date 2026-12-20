@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CONFIG } from '../config';
-import { GENERIC_RIVAL, ROSTER, handOf, type RosterPlayer } from '../data/roster';
+import { COACH, GENERIC_RIVAL, ROSTER, handOf, type RosterPlayer } from '../data/roster';
 import { TEAM } from '../data/team';
 import {
   ATK,
@@ -31,7 +31,9 @@ import {
   glyphRows,
   glyphXOffset,
 } from './fontGlyphs';
-import { actorPalette } from './palette';
+import { actorPalette, coachPalette } from './palette';
+import { coachFrames } from './coach';
+import { COACH_STAR_GRID, COACH_STAR_PALETTE, coachStarTextureKey } from './coachStar';
 import { canvasFromImage, hexRgb, installCanvas, installSheet, paintGrid, scaleNearest } from './pixels';
 import {
   TITLE_CHARS,
@@ -327,6 +329,16 @@ function installPeople(scene: Phaser.Scene): void {
     addAnims(scene, attackerMirrorKey(player.id), 'atk');
     addAnims(scene, defKey, 'def');
   }
+
+  const look = lookOf(COACH);
+  const height = heightOf(COACH);
+  const frames = coachFrames(height, String(COACH.nr), look.fryzura);
+  const defKey = defenderKey(COACH.id);
+  installSheet(scene, defKey, frames, coachPalette(look.skin, look.hair));
+  const portrait = portraitOf(frames[0] ?? []);
+  while (portrait.length < 16) portrait.push('.'.repeat(ACTOR_W));
+  installSheet(scene, portraitKey(COACH.id), [portrait], coachPalette(look.skin, look.hair));
+  addAnims(scene, defKey, 'def');
 }
 
 function installProps(scene: Phaser.Scene): void {
@@ -408,6 +420,15 @@ export function installPixelArt(scene: Phaser.Scene): void {
   installProps(scene);
   installPeople(scene);
   installTitleArt(scene);
+  installCoachStar(scene);
+}
+
+function installCoachStar(scene: Phaser.Scene): void {
+  const key = coachStarTextureKey();
+  if (scene.textures.exists(key)) return;
+  const image = new ImageData(COACH_STAR_GRID[0]?.length ?? 1, COACH_STAR_GRID.length);
+  paintGrid(image, [...COACH_STAR_GRID], 0, 0, COACH_STAR_PALETTE);
+  installCanvas(scene, key, canvasFromImage(image));
 }
 
 function titleGridToRows(grid: TitleInk[][]): string[] {

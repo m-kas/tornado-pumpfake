@@ -6,6 +6,7 @@
 import {
   GENERIC_RIVAL_ID,
   playerById,
+  playerTag,
   ROSTER,
   type RosterPlayer,
 } from '../data/roster';
@@ -37,8 +38,7 @@ export function firstDefenderPlayer(
 export function selectPlayerLabel(
   player: Pick<RosterPlayer, 'id' | 'nr' | 'nazwa'>,
 ): string {
-  if (player.id === GENERIC_RIVAL_ID || player.nr <= 0) return player.nazwa;
-  return `#${player.nr} ${player.nazwa}`;
+  return playerTag(player);
 }
 
 /** Stage meta under the name. */
@@ -49,6 +49,16 @@ export function selectRecordLine(record: {
 }): string {
   if (record.gamesPlayed <= 0) return 'JESZCZE NIE GRAŁ';
   return `REKORD ${record.highScore} · POZ ${record.bestLevel} · MECZE ${record.gamesPlayed}`;
+}
+
+/** Coach-mode record under the name plate. */
+export function selectCoachRecordLine(record: {
+  highScore: number;
+  bestLevel: number;
+  gamesPlayed: number;
+}): string {
+  if (record.gamesPlayed <= 0) return 'TRENER: BRAK GIER';
+  return `TRENER: ${record.highScore} PKT · POZ ${record.bestLevel}`;
 }
 
 /** Optional rivalry caption under the first defender. */

@@ -93,6 +93,12 @@ export const LED_FLASH = {
 
 export type LedFlashKind = keyof typeof LED_FLASH;
 
+/** Append the coach hint when the secret is still locked. */
+export function menuLedWithCoachHint(base: string, hint: boolean, hintText: string): string {
+  if (!hint) return base;
+  return `${base} · ${hintText}`;
+}
+
 /** Convenience from loaded storage records. */
 export function menuLedFromRecords(
   records: RecordsByMode,

@@ -238,6 +238,19 @@ export function vsCardLayout(input: VsCardLayoutInput): VsCardLayoutResult {
   };
 }
 
+/** Sprite bounds at VS scale, feet on VS_CARD_FEET_Y. Height includes headroom. */
+export function vsCardActorRect(cx: number, bodyHeight: number): Rect {
+  const gridH = bodyHeight + 1;
+  const h = gridH * VS_CARD_ACTOR_SCALE;
+  const w = 16 * VS_CARD_ACTOR_SCALE;
+  return {
+    x: cx - w / 2,
+    y: VS_CARD_FEET_Y - h,
+    w,
+    h,
+  };
+}
+
 /** Collect present layout rects (for band / gap tests). */
 export function vsCardLayoutRects(layout: VsCardLayoutResult): Rect[] {
   const rects: Rect[] = [layout.level, layout.player, layout.rival, layout.vs];

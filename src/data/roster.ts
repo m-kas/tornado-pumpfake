@@ -8,9 +8,11 @@ export type Hairstyle = 'krotkie' | 'jez' | 'krecone' | 'opaska';
 /** Shooting hand. Default right; left mirrors attacker frames. */
 export type HandId = 'prawa' | 'lewa';
 
+export type JerseyNr = number | string;
+
 export type RosterPlayer = {
   id: string;
-  nr: number;
+  nr: JerseyNr;
   /** Display name, max 14 characters, uppercase. */
   nazwa: string;
   skora?: SkinTone;
@@ -18,6 +20,22 @@ export type RosterPlayer = {
   wzrost?: HeightId;
   fryzura?: Hairstyle;
   reka?: HandId;
+  /** Pixel body height when it is not one of the three roster bands. */
+  wzrostPx?: number;
+};
+
+export const COACH_ID = 'trener';
+export const COACH_HEIGHT_PX = 30;
+
+/** Coach is not on the player list. Number stays text so "00" keeps both digits. */
+export const COACH: RosterPlayer = {
+  id: COACH_ID,
+  nr: '00',
+  nazwa: 'CEZARY P.',
+  skora: 1,
+  wlosy: 0,
+  fryzura: 'krotkie',
+  wzrostPx: COACH_HEIGHT_PX,
 };
 
 export const DEFAULT_SKIN: SkinTone = 1;
@@ -76,18 +94,25 @@ export function playerById(
   roster: readonly RosterPlayer[] = ROSTER,
 ): RosterPlayer | undefined {
   if (id === GENERIC_RIVAL_ID) return GENERIC_RIVAL;
+  if (id === COACH_ID) return COACH;
   return roster.find((player) => player.id === id);
+}
+
+export function hasJerseyNumber(nr: JerseyNr | null | undefined): boolean {
+  if (nr == null) return false;
+  if (typeof nr === 'string') return nr.length > 0 && nr !== '0';
+  return nr > 0;
 }
 
 /** Number stays next to the name so the two JAKUB K. entries stay distinct. */
 export function playerTag(player: Pick<RosterPlayer, 'id' | 'nr' | 'nazwa'> | null | undefined): string {
   if (!player) return '';
-  if (player.id === GENERIC_RIVAL_ID || player.nr <= 0) return player.nazwa;
+  if (player.id === GENERIC_RIVAL_ID || !hasJerseyNumber(player.nr)) return player.nazwa;
   return `#${player.nr} ${player.nazwa}`;
 }
 
 export function jerseyNumber(player: Pick<RosterPlayer, 'nr'> | null | undefined): string {
-  if (!player || player.nr <= 0) return '';
+  if (!player || !hasJerseyNumber(player.nr)) return '';
   return String(player.nr);
 }
 

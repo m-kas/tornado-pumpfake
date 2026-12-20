@@ -27,6 +27,8 @@ export const MUSIC_KEY = `${STORAGE_PREFIX}muzyka`;
 export const SOUND_SPLIT_MIGRATION_KEY = `${STORAGE_PREFIX}dzwiekSplit8e`;
 /** Tutorial “Jak grać” seen — Etap 8c (`tpf.v1.samouczek`). Default unseen. */
 export const TUTORIAL_KEY = `${STORAGE_PREFIX}samouczek`;
+/** Coach mode unlocked by five logo taps — Etap 9 (`tpf.v1.trener`). */
+export const COACH_UNLOCK_KEY = `${STORAGE_PREFIX}trener`;
 
 function emptyRivalry(): RivalryStat {
   return { points: 0, blocks: 0, turnovers: 0 };
@@ -259,4 +261,21 @@ export function loadTutorialSeen(): boolean {
 /** Persist tutorial completion: `1` = seen. */
 export function saveTutorialSeen(seen: boolean): boolean {
   return writeRaw(TUTORIAL_KEY, seen ? '1' : '0');
+}
+
+/** `true` after five logo taps (or when CONFIG shows the button from the start). */
+export function loadCoachUnlocked(): boolean {
+  const raw = readRaw(COACH_UNLOCK_KEY);
+  if (raw === null) return false;
+  return raw === '1' || raw === 'on' || raw === 'true';
+}
+
+/** Persist coach unlock: `1` = TRENER stays in the menu. */
+export function saveCoachUnlocked(unlocked: boolean): boolean {
+  return writeRaw(COACH_UNLOCK_KEY, unlocked ? '1' : '0');
+}
+
+/** Star TRENER POKONANY: coach-mode best level reached the star gate. */
+export function playerHasCoachStar(playerId: string, starFromLevel: number): boolean {
+  return getPlayerRecord('coach', playerId).bestLevel >= starFromLevel;
 }

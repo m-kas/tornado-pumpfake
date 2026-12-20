@@ -4,6 +4,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { LOGO_BARWY, TEAM } from './team';
 import { listTeamColors } from './contrast';
+import { PAGE_DESCRIPTION } from './webManifest';
 
 type Image = { width: number; height: number; pixels: Uint8Array | null };
 
@@ -167,5 +168,22 @@ describe('team image files', () => {
         true,
       );
     }
+  });
+
+  it('describes the game and previews a screenshot for shared links', () => {
+    const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8');
+    expect(html).toContain('<title>Tornado Pumpfake</title>');
+    expect(html).toContain('name="description"');
+    expect(html).toContain(`property="og:description"`);
+    expect(html.split(PAGE_DESCRIPTION).length - 1).toBe(2);
+    expect(html).toContain('property="og:title" content="Tornado Pumpfake"');
+    expect(html).toContain('property="og:image" content="https://m-kas.github.io/tornado-pumpfake/preview.png"');
+    expect(html).not.toContain('og:image" content="https://m-kas.github.io/tornado-pumpfake/team/logo.png"');
+    expect(html).toContain('data-goatcounter="https://trn-pumpfake.goatcounter.com/count"');
+    expect(html).toContain('src="//gc.zgo.at/count.js"');
+
+    const preview = readPng(join(process.cwd(), 'public/preview.png'), false);
+    expect(preview.width).toBeGreaterThanOrEqual(180);
+    expect(preview.height).toBeGreaterThanOrEqual(320);
   });
 });

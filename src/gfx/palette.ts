@@ -45,6 +45,34 @@ export function actorPalette(kit: KitId, skin: SkinTone, hair: HairColor): Sprit
   };
 }
 
+/** Coach tracksuit tokens. Colors come only from TEAM.stroje.trener and TEAM.paleta. */
+export function coachPalette(skin: SkinTone, hair: HairColor): SpritePalette {
+  const kit = TEAM.stroje.trener;
+  return {
+    '.': null,
+    o: TEAM.paleta.czarny.obrys,
+    h: TEAM.paleta.wlosy[hair],
+    l: TEAM.paleta.wlosyPolysk[hair],
+    s: TEAM.paleta.skora[skin],
+    d: TEAM.paleta.skoraCien[skin],
+    k: kit.dres,
+    p: kit.lampasy,
+    t: kit.lampasy,
+    w: kit.dres,
+    m: kit.lampasy,
+    u: TEAM.paleta.czarny.swiatlo,
+    b: TEAM.paleta.czarny.baza,
+    a: TEAM.paleta.czerwony.baza,
+    e: TEAM.paleta.bialy.baza,
+    c: TEAM.paleta.bialy.baza,
+    r: TEAM.paleta.bialy.baza,
+    f: kit.dres,
+    y: TEAM.paleta.czarny.obrys,
+    n: TEAM.paleta.bialy.swiatlo,
+    g: kit.gwizdek,
+  };
+}
+
 /** Every hex used to paint the court, ball, hoop and crowd. */
 export function worldColors(): readonly string[] {
   const p = TEAM.paleta;
@@ -93,5 +121,8 @@ export function worldColors(): readonly string[] {
     TEAM.stroje.drugi.paski,
     TEAM.stroje.drugi.spodenki,
     TEAM.stroje.drugi.cien,
+    TEAM.stroje.trener.dres,
+    TEAM.stroje.trener.lampasy,
+    TEAM.stroje.trener.gwizdek,
   ];
 }

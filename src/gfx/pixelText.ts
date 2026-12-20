@@ -67,7 +67,7 @@ export class PixelPlate {
     x: number,
     y: number,
     depth: number,
-    options: { tint?: number; maxWidth?: number; size?: number; bg?: string } = {},
+    options: { tint?: number; maxWidth?: number; size?: number; bg?: string; bold?: boolean } = {},
   ) {
     this.bgColor = hexToNumber(options.bg ?? TEAM.kolory.ciemny);
     this.bg = scene.add.rectangle(0, 0, 4, 4, this.bgColor);
@@ -78,6 +78,7 @@ export class PixelPlate {
       tint: options.tint,
       maxWidth: options.maxWidth,
       lineSpacing: FONT_LINE_GAP,
+      bold: options.bold,
     });
     this.root = scene.add.container(x, y, [this.bg, this.label]).setDepth(depth).setVisible(false);
   }

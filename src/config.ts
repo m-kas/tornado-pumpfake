@@ -46,6 +46,11 @@ export type MethodMemoryConfig = {
   reactionFactor: number;
   /** Subtract from bite chance when the read is active (0–1). */
   bitePenalty: number;
+  /**
+   * When set, multiply bite chance instead of subtracting `bitePenalty`.
+   * Coach "rozgryzł cię" uses 0.5 (half the chance). Classic leaves this unset.
+   */
+  biteFactor?: number;
 };
 
 export type LevelTuning = {
@@ -87,6 +92,9 @@ function profile(partial: {
   blockChance: number;
   leanEnabled: boolean;
   methodMemoryEnabled: boolean;
+  fakeRepeatPenalty?: number;
+  crossoverRepeatFactor?: number;
+  methodMemory?: MethodMemoryConfig;
 }): DefenderProfile {
   return {
     reactionMs: partial.reactionMs,
@@ -95,14 +103,16 @@ function profile(partial: {
     blockChance: partial.blockChance,
     airMs: AIR_MS,
     stunnedMs: STUNNED_MS,
-    fakeRepeatPenalty: FAKE_REPEAT,
-    crossoverRepeatFactor: CROSS_REPEAT,
+    fakeRepeatPenalty: partial.fakeRepeatPenalty ?? FAKE_REPEAT,
+    crossoverRepeatFactor: partial.crossoverRepeatFactor ?? CROSS_REPEAT,
     leanEnabled: partial.leanEnabled,
     leanIntervalMinMs: LEAN_INTERVAL_MIN,
     leanIntervalMaxMs: LEAN_INTERVAL_MAX,
     leanChance: LEAN_CHANCE,
     leanMs: LEAN_MS,
-    methodMemory: partial.methodMemoryEnabled ? METHOD_MEMORY_ON : METHOD_MEMORY_OFF,
+    methodMemory:
+      partial.methodMemory ??
+      (partial.methodMemoryEnabled ? METHOD_MEMORY_ON : METHOD_MEMORY_OFF),
   };
 }
 
@@ -310,6 +320,71 @@ export const CONFIG = {
     trailLenMaxPx: 6,
     trailAlpha: 0.6,
   },
+  /**
+   * Coach easter-egg mode (Etap 9). Balance lives here; classic levels stay untouched.
+   * Levels 1–4 are table values. Level 5+ scales from level 4 with the limits below.
+   */
+  coach: {
+    widocznyOdRazu: false,
+    podpowiedzOdPoziomu: 6,
+    unlockTaps: 5,
+    unlockWindowMs: 3000,
+    logoShakeMs: 80,
+    unlockBoardMs: 1500,
+    whistleVolumes: [0.25, 0.5, 0.75, 1] as const,
+    shoutGapMs: 3000,
+    shoutHoldMs: 1500,
+    fingerMs: 600,
+    makesToLevelUp: 2,
+    scoreMultiplier: 2,
+    starFromLevel: 5,
+    fakeRepeatPenalty: 0.35,
+    crossoverRepeatFactor: 0.6,
+    methodMemory: {
+      enabled: true,
+      triggerAfterMakes: 2,
+      reactionFactor: 0.5,
+      bitePenalty: 0,
+      biteFactor: 0.5,
+    } satisfies MethodMemoryConfig,
+    levels: {
+      1: { reactionMs: 450, biteChance: 0.65, blockChance: 0.65, actionClockMs: 6000, greenWidth: 0.16 },
+      2: { reactionMs: 330, biteChance: 0.5, blockChance: 0.75, actionClockMs: 5000, greenWidth: 0.13 },
+      3: { reactionMs: 240, biteChance: 0.4, blockChance: 0.85, actionClockMs: 4000, greenWidth: 0.1 },
+      4: { reactionMs: 180, biteChance: 0.3, blockChance: 0.9, actionClockMs: 4000, greenWidth: 0.08 },
+    },
+    levelScale: {
+      fromLevel: 5,
+      reactionMsDelta: -15,
+      reactionMsMin: 120,
+      biteChanceDelta: -0.03,
+      biteChanceMin: 0.15,
+      blockChanceDelta: 0.01,
+      blockChanceMax: 0.95,
+      actionClockMs: 3500,
+      greenWidthDelta: -0.005,
+      greenWidthMin: 0.06,
+    },
+    okrzyki: {
+      start: ['DO ROBOTY!', 'SKUPIENIE!'],
+      block: ['ZA WOLNO!', 'NIE TĘDY!', 'WYŻEJ!'],
+      fooled: ['DOBRY ZWÓD!', 'MASZ MNIE!'],
+      read: ['ZNAM TO!', 'ZMIEŃ COŚ!'],
+      make: ['NIEŹLE!', 'DOBRZE!', 'ŁADNIE!'],
+      miss: ['NOGI!', 'ŁOKIEĆ!', 'PATRZ NA KOSZ!'],
+      foul: ['NIE PCHAJ!'],
+      clock: ['SZYBCIEJ!'],
+      life: ['GŁOWA DO GÓRY!', 'DO KOŃCA!'],
+    },
+    werdykty: {
+      1: 'JUTRO TRENING O 18:30. BEZ SPÓŹNIEŃ!',
+      2: 'NOGI I ŁOKIEĆ. JUTRO O 18:30 POPRAWIAMY.',
+      3: 'JEST LEPIEJ. JUTRO O 18:30 DOKOŃCZYMY.',
+      4: 'DOBRA ROBOTA! TAK TRZYMAJ.',
+      5: 'BRAWO! TYM RAZEM MNIE POKONAŁEŚ.',
+      7: 'NIE MAM PYTAŃ. WIDZĘ CIĘ W PIERWSZEJ PIĄTCE!',
+    },
+  },
 } as const;
 
 /** Level 2 profile — exported for tests that pin stage-2 matrix numbers. */
@@ -343,4 +418,63 @@ export function levelConfig(level: number): LevelTuning {
 /** Defender profile for a level. Logic must receive this object — never read CONFIG itself. */
 export function defenderProfileForLevel(level: number): DefenderProfile | null {
   return levelConfig(level).defender;
+}
+
+const COACH_FAKE_REPEAT = CONFIG.coach.fakeRepeatPenalty;
+const COACH_CROSS_REPEAT = CONFIG.coach.crossoverRepeatFactor;
+
+function coachDefender(partial: {
+  reactionMs: number;
+  biteChance: number;
+  blockChance: number;
+}): DefenderProfile {
+  return profile({
+    ...partial,
+    leanEnabled: true,
+    methodMemoryEnabled: true,
+    fakeRepeatPenalty: COACH_FAKE_REPEAT,
+    crossoverRepeatFactor: COACH_CROSS_REPEAT,
+    methodMemory: CONFIG.coach.methodMemory,
+  });
+}
+
+/** Coach level table. Level 5+ scales from level 4 with CONFIG.coach.levelScale limits. */
+export function coachLevelConfig(level: number): LevelTuning {
+  const n = Math.max(1, Math.floor(level));
+  const table = CONFIG.coach.levels;
+  if (n <= 4) {
+    const row = table[n as 1 | 2 | 3 | 4];
+    return {
+      greenWidth: row.greenWidth,
+      actionClockMs: row.actionClockMs,
+      hasDefender: true,
+      bannerTip: '',
+      defender: coachDefender(row),
+    };
+  }
+  const base = table[4];
+  const steps = n - 4;
+  const scale = CONFIG.coach.levelScale;
+  return {
+    greenWidth: Math.max(scale.greenWidthMin, base.greenWidth + scale.greenWidthDelta * steps),
+    actionClockMs: scale.actionClockMs,
+    hasDefender: true,
+    bannerTip: '',
+    defender: coachDefender({
+      reactionMs: Math.max(scale.reactionMsMin, base.reactionMs + scale.reactionMsDelta * steps),
+      biteChance: Math.max(scale.biteChanceMin, base.biteChance + scale.biteChanceDelta * steps),
+      blockChance: Math.min(scale.blockChanceMax, base.blockChance + scale.blockChanceDelta * steps),
+    }),
+  };
+}
+
+/** Verdict sentence for the highest coach level reached in this game. */
+export function coachVerdict(level: number): string {
+  const n = Math.max(1, Math.floor(level));
+  if (n >= 7) return CONFIG.coach.werdykty[7];
+  if (n >= 5) return CONFIG.coach.werdykty[5];
+  if (n === 4) return CONFIG.coach.werdykty[4];
+  if (n === 3) return CONFIG.coach.werdykty[3];
+  if (n === 2) return CONFIG.coach.werdykty[2];
+  return CONFIG.coach.werdykty[1];
 }

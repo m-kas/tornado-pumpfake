@@ -122,21 +122,27 @@ const DIGITS = [
   ['###', '#.#', '###', '..#', '###'],
 ];
 
-export function numberBlockWidth(nr: number): number {
-  if (nr <= 0) return 0;
-  const digits = String(nr).length;
-  return digits * DIGIT_W + Math.max(0, digits - 1) * DIGIT_GAP;
+export function numberBlockWidth(nr: number | string): number {
+  const digits = jerseyDigitChars(nr);
+  if (!digits) return 0;
+  return digits.length * DIGIT_W + Math.max(0, digits.length - 1) * DIGIT_GAP;
+}
+
+/** Jersey ink digits. Numeric 0 is blank; text "00" keeps both zeros. */
+export function jerseyDigitChars(nr: number | string): string {
+  if (typeof nr === 'string') return nr === '' || nr === '0' ? '' : nr;
+  return nr > 0 ? String(nr) : '';
 }
 
 /** Digit block + 1 px margin where it fits inside the torso (edges left free for stripes). */
 export function numberFieldRect(
-  nr: number,
+  nr: number | string,
   torsoX: number,
   torsoY: number,
   torsoW: number,
   torsoH: number,
 ): NumberField | null {
-  if (nr <= 0) return null;
+  if (!jerseyDigitChars(nr)) return null;
   const blockW = numberBlockWidth(nr);
   const blockH = DIGIT_H;
   // Keep the outermost torso columns free for side stripes (see #23 example).
@@ -182,10 +188,10 @@ export function applyStripes(grid: string[], exclude: NumberField | null = null)
 }
 
 /** Fill the number field with koszulka ink, then stamp 3×5 digits (holes stay field color). */
-export function stampNumber(grid: string[], nr: number, field: NumberField): void {
+export function stampNumber(grid: string[], nr: number | string, field: NumberField): void {
   fillRect(grid, field.x, field.y, field.w, field.h, 'k');
   let x = field.digitX;
-  for (const ch of String(nr)) {
+  for (const ch of jerseyDigitChars(nr)) {
     const glyph = DIGITS[Number(ch)];
     if (!glyph) continue;
     for (let row = 0; row < glyph.length; row += 1) {

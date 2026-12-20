@@ -235,6 +235,8 @@ export function tryLean(
 export type ActionModifiers = {
   /** Extra bite penalty from method memory (0–1). */
   bitePenalty?: number;
+  /** When set, multiply remaining bite chance (coach halves). */
+  biteFactor?: number;
   /** Extra reaction multiplier from method memory (e.g. 0.7). */
   reactionFactor?: number;
 };
@@ -248,14 +250,16 @@ export function applyFake(
   modifiers: ActionModifiers = {},
 ): FakeResult {
   const prevFakes = consecutiveFakes(log);
-  const biteChance = profile
+  const afterRepeat = profile
     ? Math.max(
         0,
         profile.biteChance -
           prevFakes * profile.fakeRepeatPenalty -
-          (modifiers.bitePenalty ?? 0),
+          (modifiers.biteFactor == null ? (modifiers.bitePenalty ?? 0) : 0),
       )
     : 0;
+  const biteChance =
+    modifiers.biteFactor == null ? afterRepeat : Math.max(0, afterRepeat * modifiers.biteFactor);
 
   let next = {
     ...snapshot,
