@@ -63,7 +63,6 @@ describe('music pattern', () => {
   it('returns 0 bed gain when the document is hidden', () => {
     const audible = {
       unlocked: true,
-      speakerMuted: false,
       musicMuted: false,
       ducked: false,
       boardQuiet: false,

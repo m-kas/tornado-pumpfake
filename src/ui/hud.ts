@@ -3,13 +3,40 @@ import { prefersReducedMotion } from '../audio/engine';
 import { CONFIG, GAME_WIDTH } from '../config';
 import { TEXT_PAIRS } from '../data/contrast';
 import { TEAM, hexToNumber } from '../data/team';
-import { TEX_HEART, TEX_HEART_EMPTY } from '../gfx/install';
+import {
+  TEX_HEART,
+  TEX_HEART_EMPTY,
+  TEX_HEART_HALF_L,
+  TEX_HEART_HALF_R,
+  TEX_HEART_SHADOW,
+} from '../gfx/install';
+import { measureTextWidth } from '../gfx/fontGlyphs';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { MONEY_BADGE_LAYOUT } from '../logic/labelLayout';
+import { streakMultiplier } from '../logic/shot';
 import { shouldPulseStreak } from '../logic/streakPulse';
-import { HUD_HEART, pozX } from './hudLayout';
+import {
+  SCORE_FLASH_MS,
+  lastHeartBeatScale,
+  lifeLostPose,
+  lifeRestoredPose,
+} from './heartAnim';
+import {
+  HUD_BAND_H,
+  HUD_CAPSULE,
+  HUD_HEART,
+  HUD_LABEL_GAP,
+  HUD_LEFT,
+  HUD_LINE_Y,
+  HUD_RIGHT,
+  HUD_ROW1_TEXT_Y,
+  HUD_ROW2_TEXT_Y,
+  heartX,
+} from './hudLayout';
 import { PAUSE_ICON, pauseHitBox, pauseIconCenter } from './pauseHit';
 import { createScoreCountdown, updateScoreCountdown, type ScoreCountdown } from './scoreCountdown';
+
+export { HUD_BAND_H };
 
 export type HudState = {
   score: number;
@@ -19,12 +46,7 @@ export type HudState = {
   streak: number;
   clockLow: boolean;
   moneyBall: boolean;
-  /** "#28 · #7" or just the player when nobody is defending yet. */
-  matchup: string;
 };
-
-/** Height of the dark band covering both HUD rows. */
-export const HUD_BAND_H = 20;
 
 /** MONEY BALL badge: 59×9, pixel rows y 11–19, centre x 90 (Etap 6c §6 / 7d). */
 export const MONEY_BADGE = {
@@ -34,24 +56,36 @@ export const MONEY_BADGE = {
   top: MONEY_BADGE_LAYOUT.top,
 } as const;
 
+type HeartSlot = {
+  shadow: Phaser.GameObjects.Image;
+  body: Phaser.GameObjects.Image;
+  halfL: Phaser.GameObjects.Image;
+  halfR: Phaser.GameObjects.Image;
+};
+
 /** Top HUD strip: score, lives, level, clock, streak, money-ball badge. */
 export class Hud {
   private readonly scene: Phaser.Scene;
-  private readonly scoreText: Phaser.GameObjects.BitmapText;
-  private readonly hearts: Phaser.GameObjects.Image[];
-  private readonly levelText: Phaser.GameObjects.BitmapText;
+  private readonly scoreValue: Phaser.GameObjects.BitmapText;
+  private readonly hearts: HeartSlot[];
+  private readonly levelLabel: Phaser.GameObjects.BitmapText;
+  private readonly levelValue: Phaser.GameObjects.BitmapText;
   private readonly clockText: Phaser.GameObjects.BitmapText;
-  private readonly streakText: Phaser.GameObjects.BitmapText;
-  private readonly matchupText: Phaser.GameObjects.BitmapText;
+  private readonly streakLabel: Phaser.GameObjects.BitmapText;
+  private readonly streakValue: Phaser.GameObjects.BitmapText;
+  private readonly streakMult: Phaser.GameObjects.BitmapText;
   private readonly moneyBadge: Phaser.GameObjects.Container;
   private readonly moneyBg: Phaser.GameObjects.Rectangle;
   private readonly moneyLabel: Phaser.GameObjects.BitmapText;
   private pulsing = false;
-  /** Last streak value seen — used to pulse only when crossing x2 / x3. */
   private lastStreak = 0;
-  /** Heart indices mid life-lost blink / life-restored pop. */
-  private readonly busyHearts = new Set<number>();
-  /** Pure score count-up — only restarts when the target changes. */
+  private lastScore = 0;
+  private scoreFlashUntil = 0;
+  private streakFlashUntil = 0;
+  private lostIndex: number | null = null;
+  private lostAt = 0;
+  private restoredIndex: number | null = null;
+  private restoredAt = 0;
   private scoreCountdown: ScoreCountdown = createScoreCountdown(0);
   private readonly pauseHit: Phaser.GameObjects.Zone;
   private readonly pauseIcon: Phaser.GameObjects.Graphics;
@@ -62,25 +96,58 @@ export class Hud {
       .rectangle(GAME_WIDTH / 2, HUD_BAND_H / 2, GAME_WIDTH, HUD_BAND_H, hexToNumber(TEAM.kolory.ciemny))
       .setDepth(49)
       .setScrollFactor(0);
+    scene.add
+      .rectangle(GAME_WIDTH / 2, HUD_LINE_Y + 0.5, GAME_WIDTH, 1, hexToNumber(TEAM.kolory.akcent))
+      .setDepth(49)
+      .setScrollFactor(0);
 
+    this.drawCapsule(scene);
+
+    const muted = tintFor(TEXT_PAIRS.hudMuted.fg);
     const ink = tintFor(TEXT_PAIRS.hud.fg);
-    this.scoreText = pixelText(scene, 2, 1, '', { tint: ink, depth: 50 });
+    pixelText(scene, HUD_LEFT, HUD_ROW1_TEXT_Y, 'PKT', { tint: muted, depth: 50 });
+    this.scoreValue = pixelText(scene, HUD_LEFT, HUD_ROW1_TEXT_Y, '0', {
+      tint: ink,
+      depth: 50,
+      bold: true,
+    });
     this.hearts = [];
     for (let i = 0; i < CONFIG.lives; i += 1) {
-      this.hearts.push(
-        scene.add
-          .image(HUD_HEART.x0 + i * HUD_HEART.step, HUD_HEART.y, TEX_HEART)
-          .setOrigin(0, 0)
-          .setDepth(50),
-      );
+      const x = heartX(i);
+      const y = HUD_HEART.y;
+      this.hearts.push({
+        shadow: scene.add.image(x + 1, y + 1, TEX_HEART_SHADOW).setOrigin(0, 0).setDepth(50),
+        body: scene.add.image(x, y, TEX_HEART).setOrigin(0, 0).setDepth(51),
+        halfL: scene.add.image(x, y, TEX_HEART_HALF_L).setOrigin(0, 0).setDepth(51).setVisible(false),
+        halfR: scene.add.image(x, y, TEX_HEART_HALF_R).setOrigin(0, 0).setDepth(51).setVisible(false),
+      });
     }
-    this.levelText = pixelText(scene, pozX(), 1, '', { tint: ink, depth: 50 });
-    this.clockText = pixelText(scene, GAME_WIDTH - 2, 1, '', { tint: ink, origin: [1, 0], depth: 50 });
-    this.streakText = pixelText(scene, 2, 10, '', { tint: ink, depth: 50 });
-    this.matchupText = pixelText(scene, GAME_WIDTH - 2, 10, '', {
+    this.clockText = pixelText(scene, HUD_RIGHT, HUD_ROW1_TEXT_Y, '', {
       tint: ink,
       origin: [1, 0],
       depth: 50,
+      bold: true,
+    });
+    this.streakLabel = pixelText(scene, HUD_LEFT, HUD_ROW2_TEXT_Y, 'SERIA', { tint: muted, depth: 50 });
+    this.streakValue = pixelText(scene, HUD_LEFT, HUD_ROW2_TEXT_Y, '', {
+      tint: ink,
+      depth: 50,
+      bold: true,
+    });
+    this.streakMult = pixelText(scene, HUD_LEFT, HUD_ROW2_TEXT_Y, '', {
+      tint: tintFor(TEAM.gra.strefaZolta),
+      depth: 50,
+    });
+    this.levelLabel = pixelText(scene, HUD_RIGHT, HUD_ROW2_TEXT_Y, 'POZ', {
+      tint: muted,
+      origin: [1, 0],
+      depth: 50,
+    });
+    this.levelValue = pixelText(scene, HUD_RIGHT, HUD_ROW2_TEXT_Y, '', {
+      tint: ink,
+      origin: [1, 0],
+      depth: 50,
+      bold: true,
     });
 
     const hit = pauseHitBox();
@@ -117,26 +184,68 @@ export class Hud {
       .setVisible(false);
   }
 
+  private drawCapsule(scene: Phaser.Scene): void {
+    const g = scene.add.graphics().setDepth(50).setScrollFactor(0);
+    g.fillStyle(hexToNumber(TEAM.kolory.glowny), 1);
+    const { x, y, w, h } = HUD_CAPSULE;
+    // Cut corners: skip the four 1 px corners.
+    g.fillRect(x + 1, y, w - 2, h);
+    g.fillRect(x, y + 1, w, h - 2);
+  }
+
   update(state: HudState): void {
     const dt = this.scene.game.loop.delta;
+    const now = this.scene.time.now;
+    const reduced = prefersReducedMotion();
     this.scoreCountdown = updateScoreCountdown(this.scoreCountdown, state.score, dt);
-    this.scoreText.setText(`PKT ${this.scoreCountdown.display}`);
-    this.hearts.forEach((heart, index) => {
-      if (this.busyHearts.has(index)) return;
-      heart.setTexture(index < state.lives ? TEX_HEART : TEX_HEART_EMPTY);
-    });
-    this.levelText.setText(`POZ ${state.level}`);
-    this.streakText.setText(state.streak > 0 ? `SERIA ${state.streak}` : '');
-    this.matchupText.setText(state.matchup);
+    if (state.score > this.lastScore) {
+      this.scoreFlashUntil = now + SCORE_FLASH_MS;
+    }
+    this.lastScore = state.score;
+    this.scoreValue.setText(String(this.scoreCountdown.display));
+    this.scoreValue.x = HUD_LEFT + measureTextWidth('PKT') + HUD_LABEL_GAP;
+    const flashing = !reduced && now < this.scoreFlashUntil;
+    this.scoreValue.setTint(tintFor(flashing ? TEAM.gra.strefaZolta : TEXT_PAIRS.hud.fg));
+
+    this.paintHearts(state.lives, now, reduced);
+
+    const levelStr = String(state.level);
+    this.levelValue.setText(levelStr);
+    this.levelValue.x = HUD_RIGHT;
+    this.levelLabel.x = HUD_RIGHT - measureTextWidth(levelStr, true) - HUD_LABEL_GAP;
+
+    const showStreak = state.streak > 0;
+    this.streakLabel.setVisible(showStreak);
+    this.streakValue.setVisible(showStreak);
+    if (showStreak) {
+      const value = String(state.streak);
+      this.streakValue.setText(value);
+      const streakFlashing = !reduced && now < this.streakFlashUntil;
+      this.streakValue.setTint(
+        tintFor(streakFlashing ? TEAM.gra.strefaZolta : TEXT_PAIRS.hud.fg),
+      );
+      this.streakValue.x = HUD_LEFT + measureTextWidth('SERIA') + HUD_LABEL_GAP;
+      const mult = streakMultiplier(state.streak);
+      if (mult >= 2) {
+        this.streakMult.setVisible(true);
+        this.streakMult.setText(`x${mult}`);
+        this.streakMult.x =
+          this.streakValue.x + measureTextWidth(value, true) + HUD_LABEL_GAP;
+      } else {
+        this.streakMult.setVisible(false);
+      }
+    } else {
+      this.streakMult.setVisible(false);
+    }
+
     this.moneyBadge.setVisible(state.moneyBall);
-    // Keep the label fully inside the 59×9 plate.
     if (this.moneyLabel.width > MONEY_BADGE.w - 2) {
       this.moneyLabel.setScale((MONEY_BADGE.w - 2) / this.moneyLabel.width);
     } else {
       this.moneyLabel.setScale(1);
     }
 
-    if (shouldPulseStreak(this.lastStreak, state.streak) && !prefersReducedMotion()) {
+    if (shouldPulseStreak(this.lastStreak, state.streak) && !reduced) {
       this.pulseStreak();
     }
     this.lastStreak = state.streak;
@@ -145,7 +254,7 @@ export class Hud {
     this.clockText.setText(secs.toFixed(1));
     this.clockText.setTint(tintFor(state.clockLow ? TEAM.kolory.akcent : TEXT_PAIRS.hud.fg));
 
-    if (state.clockLow && !this.pulsing && !prefersReducedMotion()) {
+    if (state.clockLow && !this.pulsing && !reduced) {
       this.pulsing = true;
       this.clockText.scene.tweens.add({
         targets: this.clockText,
@@ -154,72 +263,110 @@ export class Hud {
         yoyo: true,
         repeat: -1,
       });
-    } else if ((!state.clockLow || prefersReducedMotion()) && this.pulsing) {
+    } else if ((!state.clockLow || reduced) && this.pulsing) {
       this.pulsing = false;
       this.clockText.scene.tweens.killTweensOf(this.clockText);
       this.clockText.setAlpha(1);
     }
   }
 
-  /** Brief scale pop when the streak hits an x2 / x3 threshold. */
-  private pulseStreak(): void {
-    this.scene.tweens.killTweensOf(this.streakText);
-    this.streakText.setScale(1);
-    this.scene.tweens.add({
-      targets: this.streakText,
-      scale: 1.35,
-      duration: 90,
-      yoyo: true,
-      ease: 'Quad.easeOut',
+  private paintHearts(lives: number, now: number, reduced: boolean): void {
+    if (this.lostIndex !== null && (reduced || lifeLostPose(now - this.lostAt).done)) {
+      this.lostIndex = null;
+    }
+    if (this.restoredIndex !== null && (reduced || lifeRestoredPose(now - this.restoredAt).done)) {
+      this.restoredIndex = null;
+    }
+
+    this.hearts.forEach((slot, index) => {
+      const x = heartX(index);
+      const y = HUD_HEART.y;
+      slot.body.setScale(1);
+      slot.body.clearTint();
+      slot.body.setAlpha(1);
+      slot.body.setOrigin(0, 0);
+      slot.body.setPosition(x, y);
+      slot.shadow.setScale(1);
+      slot.shadow.setOrigin(0, 0);
+      slot.shadow.setPosition(x + 1, y + 1);
+      slot.shadow.setAlpha(1);
+      slot.shadow.setVisible(true);
+      slot.halfL.setVisible(false);
+      slot.halfR.setVisible(false);
+
+      const placeScaled = (scale: number) => {
+        slot.body.setOrigin(0.5, 0.5);
+        slot.body.setPosition(x + HUD_HEART.w / 2, y + HUD_HEART.h / 2);
+        slot.body.setScale(scale);
+        slot.shadow.setOrigin(0.5, 0.5);
+        slot.shadow.setPosition(x + 1 + HUD_HEART.w / 2, y + 1 + HUD_HEART.h / 2);
+        slot.shadow.setScale(scale);
+      };
+
+      if (!reduced && this.lostIndex === index) {
+        const pose = lifeLostPose(now - this.lostAt);
+        if (pose.splitting) {
+          slot.body.setVisible(false);
+          slot.shadow.setVisible(false);
+          slot.halfL.setVisible(true).setAlpha(pose.alpha).setPosition(x + pose.leftDx, y + pose.leftDy);
+          slot.halfR.setVisible(true).setAlpha(pose.alpha).setPosition(x + pose.rightDx, y + pose.rightDy);
+          return;
+        }
+        slot.body.setVisible(true).setTexture(TEX_HEART).setAlpha(pose.alpha);
+        slot.shadow.setAlpha(pose.alpha);
+        return;
+      }
+
+      if (!reduced && this.restoredIndex === index) {
+        const pose = lifeRestoredPose(now - this.restoredAt);
+        slot.body.setVisible(true).setTexture(TEX_HEART);
+        placeScaled(pose.scale);
+        if (pose.flash) slot.body.setTint(hexToNumber(TEAM.paleta.bialy.swiatlo));
+        return;
+      }
+
+      const filled = index < lives;
+      slot.body.setVisible(true).setTexture(filled ? TEX_HEART : TEX_HEART_EMPTY);
+      slot.shadow.setVisible(filled);
+      if (!reduced && lives === 1 && index === 0) {
+        placeScaled(lastHeartBeatScale(now));
+      }
     });
   }
 
-  /** Lost heart blinks 3× every 100 ms (Etap 6c §9). */
+  private pulseStreak(): void {
+    this.scene.tweens.killTweensOf(this.streakValue);
+    this.streakValue.setScale(1);
+    // Same gold flash as the score, ~150 ms. No scale.
+    this.streakFlashUntil = this.scene.time.now + SCORE_FLASH_MS;
+  }
+
+  /** Lost heart blinks like today, then splits (Etap 6c / 8e). */
   flashLifeLost(livesAfter: number): void {
     const index = livesAfter;
-    const heart = this.hearts[index];
-    if (!heart) return;
-    this.scene.tweens.killTweensOf(heart);
-    this.busyHearts.add(index);
-    heart.setTexture(TEX_HEART);
-    heart.setAlpha(1);
-    this.scene.tweens.add({
-      targets: heart,
-      alpha: 0.15,
-      duration: 100,
-      yoyo: true,
-      repeat: 2,
-      onComplete: () => {
-        heart.setAlpha(1);
-        heart.setTexture(TEX_HEART_EMPTY);
-        this.busyHearts.delete(index);
-      },
-    });
+    if (!this.hearts[index]) return;
+    if (prefersReducedMotion()) {
+      this.lostIndex = null;
+      return;
+    }
+    this.lostIndex = index;
+    this.lostAt = this.scene.time.now;
+    this.restoredIndex = null;
   }
 
-  /** Restored heart pops in with a brief flash (Etap 6c §9). */
+  /** Restored heart jumps into the socket (Etap 8e). */
   flashLifeRestored(livesAfter: number): void {
     const index = livesAfter - 1;
-    const heart = this.hearts[index];
-    if (!heart) return;
-    this.scene.tweens.killTweensOf(heart);
-    this.busyHearts.add(index);
-    heart.setTexture(TEX_HEART);
-    heart.setAlpha(0.2);
-    heart.setScale(1.6);
-    this.scene.tweens.add({
-      targets: heart,
-      alpha: 1,
-      scale: 1,
-      duration: 220,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        this.busyHearts.delete(index);
-      },
-    });
+    if (!this.hearts[index]) return;
+    if (prefersReducedMotion()) {
+      this.restoredIndex = null;
+      return;
+    }
+    this.restoredIndex = index;
+    this.restoredAt = this.scene.time.now;
+    this.lostIndex = null;
   }
 
-  /** Badge bounds for layout tests. */
   moneyBadgeBounds(): { x: number; y: number; w: number; h: number } {
     return {
       x: MONEY_BADGE.x - MONEY_BADGE.w / 2,
