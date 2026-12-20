@@ -33,10 +33,17 @@ describe('action button layout', () => {
       expect(r.x).toBeGreaterThanOrEqual(0);
       expect(r.x + r.w).toBeLessThanOrEqual(180);
     }
-    expect(gapBetween(rects.fake, rects.drive)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
-    expect(gapBetween(rects.fake, rects.crossover)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
+    expect(gapBetween(rects.crossover, rects.drive)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
+    expect(gapBetween(rects.crossover, rects.fake)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
     expect(gapBetween(rects.drive, rects.shoot)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
-    expect(gapBetween(rects.crossover, rects.shoot)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
+    expect(gapBetween(rects.fake, rects.shoot)).toBeGreaterThanOrEqual(BUTTON_MIN_GAP);
     expect(actionButtonRect('shoot').w).toBe(84);
+  });
+
+  it('places CROSS top-left, DRIVE top-right, FAKE bottom-left, SHOOT bottom-right', () => {
+    expect(actionButtonRect('crossover').y).toBeLessThan(actionButtonRect('fake').y);
+    expect(actionButtonRect('drive').y).toBeLessThan(actionButtonRect('shoot').y);
+    expect(actionButtonRect('crossover').x).toBeLessThan(actionButtonRect('drive').x);
+    expect(actionButtonRect('fake').x).toBeLessThan(actionButtonRect('shoot').x);
   });
 });
