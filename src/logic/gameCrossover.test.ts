@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../config';
 import { attackerKey, attackerMirrorKey } from '../gfx/actors';
 import { dribbleMotion, type DribbleHand } from './dribbleMotion';
+import { ATK } from '../gfx/actors';
 import {
   crossoverEndX,
+  driveRunBallOffset,
   gameCrossoverBall,
   gameDribbleSheetKey,
   naturalDribbleHand,
@@ -71,5 +73,29 @@ describe('game crossover hand', () => {
     expect(back).toBe(natural);
     expect(crossoverEndX(left.handAfter)).toBe(-CONFIG.fx.dribbleHandX);
     expect(gameDribbleSheetKey('lewy', natural, back)).toBe(attackerKey('lewy'));
+  });
+
+  it('keeps the drive-run ball on the crossover hand, within 3 px', () => {
+    const afterCross = crossoverThenDribble(1);
+    const runXs = [ATK.dribbleA, ATK.dribbleB, ATK.dribbleA, ATK.dribbleB].map(
+      (frame) => driveRunBallOffset(frame, afterCross.handAfter)!.x,
+    );
+    const xs = [...afterCross.xs, ...runXs];
+    expect(runXs.every((x) => x === afterCross.firstDribbleX)).toBe(true);
+    expect(maxStep(xs)).toBeLessThanOrEqual(3);
+    expect(gameDribbleSheetKey('leon-k7', 1, afterCross.handAfter)).toBe(attackerMirrorKey('leon-k7'));
+  });
+
+  it('mirrors the drive-run hand for a left-hander', () => {
+    const natural = naturalDribbleHand('lewa');
+    const afterCross = crossoverThenDribble(natural);
+    const runXs = [ATK.dribbleA, ATK.dribbleB, ATK.dribbleA, ATK.dribbleB].map(
+      (frame) => driveRunBallOffset(frame, afterCross.handAfter)!.x,
+    );
+    const xs = [...afterCross.xs, ...runXs];
+    expect(afterCross.firstDribbleX).toBe(CONFIG.fx.dribbleHandX);
+    expect(runXs.every((x) => x === CONFIG.fx.dribbleHandX)).toBe(true);
+    expect(maxStep(xs)).toBeLessThanOrEqual(3);
+    expect(gameDribbleSheetKey('lewy', natural, afterCross.handAfter)).toBe(attackerMirrorKey('lewy'));
   });
 });

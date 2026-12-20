@@ -13,6 +13,7 @@ import {
   defenderKey,
 } from '../gfx/actors';
 import {
+  driveRunBallOffset,
   gameCrossoverBall,
   gameDribbleSheetKey,
   naturalDribbleHand,
@@ -342,7 +343,7 @@ export class CourtActors {
       Math.round(this.player.x - (dx / len) * 6),
       Math.round(this.playerGroundY - 1),
     );
-    this.applyNaturalSheet();
+    this.applyDribbleSheet();
     this.playPlayer('dribble', true);
   }
 
@@ -504,7 +505,7 @@ export class CourtActors {
 
   /** Ball stuck to the current attack frame (lay-up hand, gather, etc.). */
   heldBallPoint(): { x: number; y: number } | null {
-    if (this.pose === 'dribble' && this.ball.visible) {
+    if ((this.pose === 'dribble' || this.pose === 'driveRun') && this.ball.visible) {
       return { x: this.ball.x, y: this.ball.y };
     }
     const frame = Number(this.player.frame.name);
@@ -624,8 +625,8 @@ export class CourtActors {
       this.applyNaturalSheet();
       this.setPlayerFrame(ATK.gather);
     } else if (next === 'driveRun') {
-      this.applyNaturalSheet();
-      // Two-frame run: alternate dribble frames. Ball stays in the hand.
+      this.applyDribbleSheet();
+      // Two-frame run on the current dribble hand. Lay-up switches to the natural hand.
       const frame =
         Math.floor(now / 80) % 2 === 0 ? ATK.dribbleA : ATK.dribbleB;
       this.setPlayerFrame(frame);
@@ -1152,6 +1153,9 @@ export class CourtActors {
       const local = Math.max(0, (this.syncNow || this.scene.time.now) - this.crossStartedAt);
       const ball = gameCrossoverBall(local, CONFIG.crossoverAnimMs, this.crossFromHand);
       offset = { x: ball.x, y: ball.y };
+    } else if (this.pose === 'driveRun') {
+      const frame = Number(this.player.frame.name);
+      offset = driveRunBallOffset(Number.isFinite(frame) ? frame : ATK.dribbleA, this.dribbleHand);
     } else {
       const frame = Number(this.player.frame.name);
       offset = ballInHand(Number.isFinite(frame) ? frame : 0, this.hand);

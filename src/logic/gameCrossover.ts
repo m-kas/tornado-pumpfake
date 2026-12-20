@@ -5,7 +5,7 @@
 
 import { CONFIG } from '../config';
 import type { HandId } from '../data/roster';
-import { attackerKey, attackerMirrorKey } from '../gfx/actors';
+import { attackerKey, attackerMirrorKey, ballInHand } from '../gfx/actors';
 import type { DribbleHand } from './dribbleMotion';
 
 function lerp(a: number, b: number, t: number): number {
@@ -57,4 +57,17 @@ export function gameCrossoverBall(
 
 export function crossoverEndX(fromHand: DribbleHand): number {
   return otherDribbleHand(fromHand) * CONFIG.fx.dribbleHandX;
+}
+
+/** Sheet side that matches the hand currently holding the ball. */
+export function handIdForDribble(hand: DribbleHand): HandId {
+  return hand === -1 ? 'lewa' : 'prawa';
+}
+
+/** Drive-run ball stays on the dribbling hand. Lay-up returns to the natural hand. */
+export function driveRunBallOffset(
+  frame: number,
+  dribbleHand: DribbleHand,
+): { x: number; y: number } | null {
+  return ballInHand(frame, handIdForDribble(dribbleHand));
 }
