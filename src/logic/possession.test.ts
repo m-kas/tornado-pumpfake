@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG, levelConfig } from '../config';
 import type { RosterPlayer } from '../data/roster';
+import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
+import { formatReleaseCaption } from './labelLayout';
 import { DEFAULT_MODE, type GameMode } from './modes';
 import { createRun, holdMsForZone, type RunEvent } from './possession';
+import type { ReleaseQuality } from './shot';
 
 function drain(run: ReturnType<typeof createRun>, t0: number, steps = 400): { t: number; events: RunEvent[] } {
   let t = t0;
@@ -544,6 +547,105 @@ describe('possession run', () => {
     const after = drain(run, t + 20, 80);
     const ankles = after.events.filter((e) => e.type === 'ankle_breaker');
     expect(ankles.length).toBe(0);
+  });
+
+  function visibleReleasePlates(events: RunEvent[]): string[] {
+    const plates: string[] = [];
+    for (const ev of events) {
+      if (ev.type === 'quality') plates.push(formatReleaseCaption(ev.quality, ev.open));
+      else if (ev.type === 'signal' && ev.text === 'OPEN!') plates.push(ev.text);
+    }
+    return plates;
+  }
+
+  function startPlay(
+    seed: number,
+    startLevel: number,
+    mode: GameMode = DEFAULT_MODE,
+  ): { run: ReturnType<typeof createRun>; t: number } {
+    const dual = createDualRng(seed);
+    const run = createRun({
+      mode,
+      planRng: dual.planRng,
+      actionRng: dual.actionRng,
+      seed,
+      startLevel,
+    });
+    run.advance(0);
+    let t = 0;
+    if (run.snapshot().phase === 'banner') {
+      t = 500;
+      run.dismissBanner(t);
+    }
+    t = waitIdle(run, t);
+    return { run, t };
+  }
+
+  function releaseAt(
+    run: ReturnType<typeof createRun>,
+    t0: number,
+    holdMs: number,
+  ): { t: number; events: RunEvent[] } {
+    const events: RunEvent[] = [...run.input('shootStart', t0)];
+    let t = t0;
+    while (t < t0 + holdMs) {
+      t += 16;
+      events.push(...run.advance(t));
+    }
+    events.push(...run.input('shootRelease', t0 + holdMs));
+    return { t: t0 + holdMs, events };
+  }
+
+  const QUALITY_HOLD_MS: Record<ReleaseQuality, number> = {
+    early: 180,
+    ideal: 390,
+    late: 540,
+  };
+
+  it('shows one two-line quality plate on an OPEN release for every quality', () => {
+    for (const quality of ['early', 'ideal', 'late'] as const) {
+      const { run, t: idleAt } = startPlay(11, 2);
+      let t = idleAt;
+      run.input('crossover', t);
+      t += CONFIG.crossoverAnimMs + 16;
+      run.advance(t);
+      const snap = run.snapshot();
+      expect(snap.defender.active).toBe(true);
+      expect(isOpen(snap.defender, snap.playerSide)).toBe(true);
+
+      const released = releaseAt(run, t, QUALITY_HOLD_MS[quality]);
+      const qualityEv = released.events.find((e) => e.type === 'quality');
+      expect(qualityEv).toMatchObject({ type: 'quality', quality, open: true });
+      expect(released.events.some((e) => e.type === 'signal' && e.text === 'OPEN!')).toBe(false);
+      const plates = visibleReleasePlates(released.events);
+      expect(plates).toHaveLength(1);
+      expect(plates[0]!.split('\n')).toEqual([formatReleaseCaption(quality, false), 'OPEN!']);
+    }
+  });
+
+  it('shows one one-line quality plate on a release without OPEN', () => {
+    const tutor = startPlay(11, 1);
+    const tutorShot = releaseAt(tutor.run, tutor.t, QUALITY_HOLD_MS.ideal);
+    const tutorQuality = tutorShot.events.find((e) => e.type === 'quality');
+    expect(tutorQuality).toMatchObject({ type: 'quality', quality: 'ideal', open: false });
+    const tutorPlates = visibleReleasePlates(tutorShot.events);
+    expect(tutorPlates).toEqual(['IDEALNIE']);
+
+    const noBlock: GameMode = {
+      ...DEFAULT_MODE,
+      levelTuning: (level) => {
+        const tuning = levelConfig(level);
+        if (!tuning.defender) return tuning;
+        return { ...tuning, defender: { ...tuning.defender, blockChance: 0 } };
+      },
+    };
+    const contested = startPlay(11, 2, noBlock);
+    const snap = contested.run.snapshot();
+    expect(isOpen(snap.defender, snap.playerSide)).toBe(false);
+    const contestedShot = releaseAt(contested.run, contested.t, QUALITY_HOLD_MS.ideal);
+    const contestedQuality = contestedShot.events.find((e) => e.type === 'quality');
+    expect(contestedQuality).toMatchObject({ type: 'quality', quality: 'ideal', open: false });
+    expect(visibleReleasePlates(contestedShot.events)).toEqual(['IDEALNIE']);
   });
 
   it('holdMsForZone lands in the requested band', () => {
