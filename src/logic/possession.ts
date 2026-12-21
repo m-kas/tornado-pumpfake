@@ -93,7 +93,7 @@ export type RunEvent =
   | { type: 'fake_bitten'; biteChance: number; defenderId: string | null }
   | { type: 'crossover'; side: Side; reactionMs: number; ankleCombo: boolean; leanTrap: boolean }
   | { type: 'signal'; text: string }
-  | { type: 'quality'; quality: ReleaseQuality }
+  | { type: 'quality'; quality: ReleaseQuality; open: boolean }
   | { type: 'result'; text: string }
   | { type: 'shot_start' }
   | { type: 'shot_flight'; kind: ShotKind; moneyBall: boolean; durationMs: number }
@@ -509,8 +509,8 @@ export function createRun(opts: CreateRunOptions): Run {
       return;
     }
 
-    push({ type: 'quality', quality: result.quality });
-    if (open && defender.active) push({ type: 'signal', text: 'OPEN!' });
+    // OPEN rides on the quality plate — a separate OPEN! signal would cover it.
+    push({ type: 'quality', quality: result.quality, open: open && defender.active });
 
     // Perfect freeze is visual-only (scene holds the game clock). Flight uses game time.
     const flightMs = CONFIG.ballFlightMs[result.kind];

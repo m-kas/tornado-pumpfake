@@ -6,6 +6,7 @@
 import { COURT_HEIGHT, GAME_WIDTH } from '../config';
 import { ATK, ballInHand } from '../gfx/actors';
 import { GLYPH_W, measureTextWidth } from '../gfx/fontGlyphs';
+import type { ReleaseQuality } from './shot';
 
 export type Rect = { x: number; y: number; w: number; h: number };
 
@@ -295,6 +296,32 @@ export function reflowOrHideResultCenterY(
     return { action: 'hide' };
   }
   return { action: 'move', cy };
+}
+
+/** Quality plate hop: GameScene.showQuality flashes from 140 toward 130. */
+export const QUALITY_PLATE_START_Y = 140;
+export const QUALITY_PLATE_END_Y = 130;
+
+const RELEASE_QUALITY_LABEL: Record<ReleaseQuality, string> = {
+  early: 'ZA WCZEŚNIE',
+  ideal: 'IDEALNIE',
+  late: 'ZA PÓŹNO',
+};
+
+/** One release plate: quality alone, or quality + OPEN! on line 2. */
+export function formatReleaseCaption(quality: ReleaseQuality, open: boolean): string {
+  const line = RELEASE_QUALITY_LABEL[quality];
+  return open ? `${line}\nOPEN!` : line;
+}
+
+/** Union of the quality plate over hop-in, hold and fade (start 140 → end 130). */
+export function qualityPlateMotionRect(
+  plate: { w: number; h: number },
+  centerX = GAME_WIDTH / 2,
+): Rect {
+  const top = QUALITY_PLATE_END_Y - plate.h / 2;
+  const bottom = QUALITY_PLATE_START_Y + LABEL_HOP_START_DY + plate.h / 2;
+  return { x: centerX - plate.w / 2, y: top, w: plate.w, h: bottom - top };
 }
 
 /** Hold times for arcade result / quality plates (Etap 6c §8). */

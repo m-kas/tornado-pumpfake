@@ -21,9 +21,12 @@ import {
   MONEY_BALL_CAPTION,
   MONEY_BALL_CAPTION_MS,
   moneyBadgeObstacleRect,
+  formatReleaseCaption,
   openCenterY,
   pickLabelCenterY,
   plateSize,
+  QUALITY_PLATE_END_Y,
+  QUALITY_PLATE_START_Y,
   rectsOverlap,
   rectsTooClose,
   reflowOrHideResultCenterY,
@@ -103,12 +106,6 @@ const TIP_MAX_WIDTH = 106;
 const TIP_TEXT = 'Przytrzymaj SHOOT\ni puść w zielonym';
 const TIP_Y_MIN = 150;
 const TIP_Y_MAX = 178;
-
-const QUALITY_LABEL = {
-  early: 'ZA WCZEŚNIE',
-  ideal: 'IDEALNIE',
-  late: 'ZA PÓŹNO',
-} as const;
 
 const INPUT_MAP: Partial<Record<InputEventName, PlayerInput>> = {
   fake: 'fake',
@@ -393,7 +390,7 @@ export class GameScene extends Phaser.Scene {
       this.tipText.setVisible(false);
       this.tipSuppressed = false;
 
-      this.qualityText = new PixelPlate(this, GAME_WIDTH / 2, 140, LABEL_DEPTH, {
+      this.qualityText = new PixelPlate(this, GAME_WIDTH / 2, QUALITY_PLATE_START_Y, LABEL_DEPTH, {
         tint: tintFor(TEXT_PAIRS.hud.fg),
         maxWidth: GAME_WIDTH - 12,
       });
@@ -776,7 +773,7 @@ export class GameScene extends Phaser.Scene {
         }
         case 'quality':
           this.actors?.releaseShot();
-          if (this.pres.labels) this.showQuality(QUALITY_LABEL[ev.quality]);
+          if (this.pres.labels) this.showQuality(formatReleaseCaption(ev.quality, ev.open));
           if (ev.quality === 'ideal' && this.pres.meter) {
             this.frozenVisual = true;
             this.meter?.flashIdeal();
@@ -1314,7 +1311,15 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showQuality(message: string): void {
-    this.flashLabel(this.qualityText, message, 140, 130, undefined, undefined, resultHoldMs(message));
+    this.flashLabel(
+      this.qualityText,
+      message,
+      QUALITY_PLATE_START_Y,
+      QUALITY_PLATE_END_Y,
+      undefined,
+      undefined,
+      resultHoldMs(message),
+    );
   }
 
   /** First Money Ball in a game — caption via labelLayout (Etap 7d §1). */
@@ -1366,8 +1371,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * HUD / attacker / defender / ball / OPEN / meter / MONEY BALL badge AABBs
-   * for court-label band picking (Etap 6d §6 / 6e / 7d: ≥2 px).
+   * HUD / attacker / defender / ball / OPEN / meter / MONEY BALL badge /
+   * visible quality plate AABBs for court-label band picking (≥2 px).
    */
   private courtObstacles(opts?: { moneyBadge?: boolean }): Rect[] {
     const out: Rect[] = [hudObstacleRect(GAME_WIDTH, HUD_BAND_H)];
@@ -1404,6 +1409,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.openMarker?.isVisible()) out.push(this.openMarker.getBounds());
     if (this.meter?.isVisible()) out.push(this.meter.getBounds());
+    if (this.qualityText?.isVisible()) out.push(this.qualityText.getBounds());
     return out;
   }
 

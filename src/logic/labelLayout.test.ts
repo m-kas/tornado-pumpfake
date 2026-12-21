@@ -6,6 +6,7 @@ import { measureTextWidth } from '../gfx/fontGlyphs';
 import {
   BALL_SHEET,
   ballRect,
+  formatReleaseCaption,
   formatScoreResult,
   highestBallTop,
   hudObstacleRect,
@@ -28,6 +29,9 @@ import {
   openClearsFakeBalls,
   pickLabelCenterY,
   plateSize,
+  QUALITY_PLATE_END_Y,
+  QUALITY_PLATE_START_Y,
+  qualityPlateMotionRect,
   rectsOverlap,
   rectsTooClose,
   reflowOrHideResultCenterY,
@@ -35,6 +39,7 @@ import {
   resultHoldMs,
   type Rect,
 } from './labelLayout';
+import type { ReleaseQuality } from './shot';
 
 describe('labelLayout', () => {
   const feetY = COURT.playerFeetY;
@@ -81,6 +86,55 @@ describe('labelLayout', () => {
   it('holds multi-line results longer than single-line ones', () => {
     expect(resultHoldMs('BLOCKED!')).toBe(800);
     expect(resultHoldMs('BLOCKED!\nrzut bez OPEN')).toBe(1100);
+  });
+
+  it('puts OPEN on line 2 of the quality plate and holds it as two lines', () => {
+    const qualities: ReleaseQuality[] = ['early', 'ideal', 'late'];
+    for (const quality of qualities) {
+      const open = formatReleaseCaption(quality, true);
+      const closed = formatReleaseCaption(quality, false);
+      expect(open.split('\n')).toHaveLength(2);
+      expect(open.split('\n')[1]).toBe('OPEN!');
+      expect(closed.split('\n')).toHaveLength(1);
+      expect(closed.includes('OPEN')).toBe(false);
+      expect(resultHoldMs(open)).toBe(1100);
+      expect(resultHoldMs(closed)).toBe(800);
+    }
+    expect(formatReleaseCaption('ideal', true)).toBe('IDEALNIE\nOPEN!');
+    expect(formatReleaseCaption('early', true)).toBe('ZA WCZEŚNIE\nOPEN!');
+    expect(formatReleaseCaption('late', true)).toBe('ZA PÓŹNO\nOPEN!');
+  });
+
+  it('keeps the release quality plate on the court ≥2 px from other captions', () => {
+    expect(QUALITY_PLATE_START_Y).toBe(140);
+    expect(QUALITY_PLATE_END_Y).toBe(130);
+    const hud = hudObstacleRect();
+    const captions = [
+      formatReleaseCaption('early', true),
+      formatReleaseCaption('ideal', true),
+      formatReleaseCaption('late', true),
+      formatReleaseCaption('early', false),
+      formatReleaseCaption('ideal', false),
+      formatReleaseCaption('late', false),
+    ];
+    const others = ['NABRAŁ SIĘ!', 'PRZEJRZAŁ CIĘ!', 'SWISH\n+4', 'MONEY BALL · punkty x2'];
+
+    for (const text of captions) {
+      const plate = plateSize(text);
+      const motion = qualityPlateMotionRect(plate);
+      expect(motion.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+      expect(rectsTooClose(motion, hud, LABEL_CLEARANCE_PX)).toBe(false);
+      expect(motion.y + motion.h).toBeLessThanOrEqual(COURT_HEIGHT - LABEL_CLEARANCE_PX);
+
+      for (const other of others) {
+        const size = plateSize(other);
+        const cy = pickLabelCenterY(size, [hud, motion]);
+        const placed = labelMotionRect(cy, size);
+        expect(placed.y).toBeGreaterThanOrEqual(LABEL_MIN_TOP);
+        expect(placed.y + placed.h).toBeLessThanOrEqual(COURT_HEIGHT - LABEL_CLEARANCE_PX);
+        expect(rectsTooClose(placed, motion, LABEL_CLEARANCE_PX)).toBe(false);
+      }
+    }
   });
 
   it('picks the first court-label band that clears actors and the ball', () => {
