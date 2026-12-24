@@ -16,9 +16,16 @@ export type Rect = { x: number; y: number; w: number; h: number };
  */
 export const BALL_SHEET = 6;
 
-/** Shot meter track size (matches ShotMeter). */
-export const METER_W = 56;
-export const METER_H = 6;
+/**
+ * Shot meter outer size including 1 px colour frame and 1 px black outline
+ * (inner track stays 56×6). Matches ShotMeter.getBounds().
+ */
+export const METER_INNER_W = 56;
+export const METER_INNER_H = 6;
+export const METER_FRAME_PX = 1;
+export const METER_OUTLINE_PX = 1;
+export const METER_W = METER_INNER_W + 2 * (METER_FRAME_PX + METER_OUTLINE_PX);
+export const METER_H = METER_INNER_H + 2 * (METER_FRAME_PX + METER_OUTLINE_PX);
 
 /** Max ink width for result line 1 before extras move to line 2 (Etap 6e §4). */
 export const RESULT_LINE1_MAX_PX = 168;
@@ -298,9 +305,12 @@ export function reflowOrHideResultCenterY(
   return { action: 'move', cy };
 }
 
-/** Quality plate hop: GameScene.showQuality flashes from 140 toward 130. */
-export const QUALITY_PLATE_START_Y = 140;
-export const QUALITY_PLATE_END_Y = 130;
+/**
+ * Quality plate hop: sit above the framed shot meter with ≥2 px gap
+ * (meter top is ~138). GameScene.showQuality flashes from start toward end.
+ */
+export const QUALITY_PLATE_START_Y = 116;
+export const QUALITY_PLATE_END_Y = 106;
 
 const RELEASE_QUALITY_LABEL: Record<ReleaseQuality, string> = {
   early: 'ZA WCZEŚNIE',
@@ -308,13 +318,22 @@ const RELEASE_QUALITY_LABEL: Record<ReleaseQuality, string> = {
   late: 'ZA PÓŹNO',
 };
 
-/** One release plate: quality alone, or quality + OPEN! on line 2. */
-export function formatReleaseCaption(quality: ReleaseQuality, open: boolean): string {
+/**
+ * One release plate: quality alone (level 1), quality + OPEN! when free,
+ * or quality + KRYTY when contested and not blocked.
+ */
+export function formatReleaseCaption(
+  quality: ReleaseQuality,
+  open: boolean,
+  contested = false,
+): string {
   const line = RELEASE_QUALITY_LABEL[quality];
-  return open ? `${line}\nOPEN!` : line;
+  if (open) return `${line}\nOPEN!`;
+  if (contested) return `${line}\nKRYTY`;
+  return line;
 }
 
-/** Union of the quality plate over hop-in, hold and fade (start 140 → end 130). */
+/** Union of the quality plate over hop-in, hold and fade (start 116 → end 106). */
 export function qualityPlateMotionRect(
   plate: { w: number; h: number },
   centerX = GAME_WIDTH / 2,

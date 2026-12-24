@@ -76,8 +76,8 @@ describe('labelLayout', () => {
     const sheetTop = highestBallTop(feetY);
     // Old 4×4 body sat 1 px lower (half-extent 2 vs 3).
     const bodyTop = sheetTop + 1;
-    const fromSheet = sheetTop - 1 - 6 / 2;
-    const fromBody = bodyTop - 1 - 6 / 2;
+    const fromSheet = sheetTop - 1 - 10 / 2;
+    const fromBody = bodyTop - 1 - 10 / 2;
     expect(fromSheet).toBe(fromBody - 1);
     // Clearance path must be the one that wins for gather-height sprites.
     expect(meterCenterY(feetY, 26)).toBe(fromSheet);
@@ -85,7 +85,7 @@ describe('labelLayout', () => {
 
   it('holds multi-line results longer than single-line ones', () => {
     expect(resultHoldMs('BLOCKED!')).toBe(800);
-    expect(resultHoldMs('BLOCKED!\nrzut bez OPEN')).toBe(1100);
+    expect(resultHoldMs('BLOCKED!\nobrońca stał przed tobą')).toBe(1100);
   });
 
   it('puts OPEN on line 2 of the quality plate and holds it as two lines', () => {
@@ -93,21 +93,25 @@ describe('labelLayout', () => {
     for (const quality of qualities) {
       const open = formatReleaseCaption(quality, true);
       const closed = formatReleaseCaption(quality, false);
+      const contested = formatReleaseCaption(quality, false, true);
       expect(open.split('\n')).toHaveLength(2);
       expect(open.split('\n')[1]).toBe('OPEN!');
       expect(closed.split('\n')).toHaveLength(1);
       expect(closed.includes('OPEN')).toBe(false);
+      expect(contested.split('\n')).toEqual([closed, 'KRYTY']);
       expect(resultHoldMs(open)).toBe(1100);
       expect(resultHoldMs(closed)).toBe(800);
+      expect(resultHoldMs(contested)).toBe(1100);
     }
     expect(formatReleaseCaption('ideal', true)).toBe('IDEALNIE\nOPEN!');
     expect(formatReleaseCaption('early', true)).toBe('ZA WCZEŚNIE\nOPEN!');
     expect(formatReleaseCaption('late', true)).toBe('ZA PÓŹNO\nOPEN!');
+    expect(formatReleaseCaption('ideal', false, true)).toBe('IDEALNIE\nKRYTY');
   });
 
   it('keeps the release quality plate on the court ≥2 px from other captions', () => {
-    expect(QUALITY_PLATE_START_Y).toBe(140);
-    expect(QUALITY_PLATE_END_Y).toBe(130);
+    expect(QUALITY_PLATE_START_Y).toBe(116);
+    expect(QUALITY_PLATE_END_Y).toBe(106);
     const hud = hudObstacleRect();
     const captions = [
       formatReleaseCaption('early', true),
@@ -116,6 +120,9 @@ describe('labelLayout', () => {
       formatReleaseCaption('early', false),
       formatReleaseCaption('ideal', false),
       formatReleaseCaption('late', false),
+      formatReleaseCaption('early', false, true),
+      formatReleaseCaption('ideal', false, true),
+      formatReleaseCaption('late', false, true),
     ];
     const others = ['NABRAŁ SIĘ!', 'PRZEJRZAŁ CIĘ!', 'SWISH\n+4', 'MONEY BALL · punkty x2'];
 
@@ -347,7 +354,8 @@ describe('labelLayout', () => {
     const hud = hudObstacleRect();
     const labels = [
       plateSize('SWISH\n+3'),
-      plateSize('BLOCKED!\nrzut bez OPEN'),
+      plateSize('BLOCKED!\nobrońca stał przed tobą'),
+      plateSize('BLOCKED!\nobrońca zdążył wrócić'),
       plateSize('FAUL W ATAKU\nobrońca stał przed tobą'),
     ];
     const midBlock: Rect = { x: 40, y: 80, w: 100, h: 40 };

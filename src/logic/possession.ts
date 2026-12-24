@@ -48,6 +48,13 @@ import {
   setLevelReached,
   type RunStats,
 } from './runStats';
+import {
+  blockFailReason,
+  clockFailReason,
+  formatFailResult,
+  shotCountsAsOpen,
+  shotMissReason,
+} from './failReason';
 import { formatScoreResult } from './labelLayout';
 import { computeScore, isBuzzerBeater, shouldRestoreLife } from './scoring';
 import {
@@ -93,7 +100,7 @@ export type RunEvent =
   | { type: 'fake_bitten'; biteChance: number; defenderId: string | null }
   | { type: 'crossover'; side: Side; reactionMs: number; ankleCombo: boolean; leanTrap: boolean }
   | { type: 'signal'; text: string }
-  | { type: 'quality'; quality: ReleaseQuality; open: boolean }
+  | { type: 'quality'; quality: ReleaseQuality; open: boolean; contested: boolean }
   | { type: 'result'; text: string }
   | { type: 'shot_start' }
   | { type: 'shot_flight'; kind: ShotKind; moneyBall: boolean; durationMs: number }
@@ -230,6 +237,14 @@ export function createRun(opts: CreateRunOptions): Run {
   let charging = false;
   let shootStartedAt = 0;
   let fullAt: number | null = null;
+  /** OPEN at the first charging frame — used for BLOCKED! reason copy. */
+  let chargeOpenAtStart = false;
+  /** True if any charging frame was OPEN (grace requires this). */
+  let chargeWasOpen = false;
+  /** Game-clock time when the defender started covering during this charge. */
+  let coveringStartedAt: number | null = null;
+  /** Last sampled OPEN while charging, to detect the covering edge. */
+  let chargePrevOpen = false;
   let busyUntil = 0;
   let buffered: Buffered | null = null;
   let lastAdvance = 0;
@@ -465,17 +480,27 @@ export function createRun(opts: CreateRunOptions): Run {
 
   const finishShotAt = (meter: number, now: number) => {
     if (phase !== 'charging') return;
+
+    advanceDefender(now);
+    // Sample covering on the release clock before clearing charge (grace uses this).
+    noteChargeOpen(now);
     charging = false;
     fullAt = null;
 
-    advanceDefender(now);
     // Do not lean on release — contested/open is frozen at the charge state.
     journal(now, 'shoot', now - shootStartedAt);
-
-    const open = isOpen(defender, playerSide);
+    const openNow = isOpen(defender, playerSide);
+    const open = shotCountsAsOpen({
+      openNow,
+      wasOpenDuringCharge: chargeWasOpen,
+      coveringStartedAt,
+      releaseAt: now,
+      graceMs: CONFIG.openGraceMs,
+    });
     const contested = !open;
     const ankleBreaker = defender.active && defender.state === 'ZACHWIANY';
     const clockAtRelease = clockMs;
+    const openAtChargeStart = chargeOpenAtStart;
 
     const result = resolveShot(
       {
@@ -501,7 +526,10 @@ export function createRun(opts: CreateRunOptions): Run {
         blocked: true,
         defenderId: id,
       });
-      push({ type: 'result', text: 'BLOCKED!\nrzut bez OPEN' });
+      push({
+        type: 'result',
+        text: formatFailResult('BLOCKED!', blockFailReason(openAtChargeStart)),
+      });
       streak = 0;
       recordShot(stats, { made: false, blocked: true, streak: 0 });
       applyLifeLoss('block');
@@ -510,7 +538,12 @@ export function createRun(opts: CreateRunOptions): Run {
     }
 
     // OPEN rides on the quality plate — a separate OPEN! signal would cover it.
-    push({ type: 'quality', quality: result.quality, open: open && defender.active });
+    push({
+      type: 'quality',
+      quality: result.quality,
+      open: open && defender.active,
+      contested: !open && defender.active,
+    });
 
     // Perfect freeze is visual-only (scene holds the game clock). Flight uses game time.
     const flightMs = CONFIG.ballFlightMs[result.kind];
@@ -579,7 +612,13 @@ export function createRun(opts: CreateRunOptions): Run {
       blocked: false,
       defenderId: rivalId(),
     });
-    push({ type: 'result', text: KIND_LABEL[result.kind] });
+    push({
+      type: 'result',
+      text: formatFailResult(
+        KIND_LABEL[result.kind],
+        shotMissReason(result.contested, result.zone, result.quality),
+      ),
+    });
     applyLifeLoss('miss');
     armRestart(now, 'miss');
   };
@@ -667,12 +706,28 @@ export function createRun(opts: CreateRunOptions): Run {
     armRestart(now, 'miss');
   };
 
+  const noteChargeOpen = (now: number) => {
+    if (!charging) return;
+    const open = isOpen(defender, playerSide);
+    if (open) {
+      chargeWasOpen = true;
+      coveringStartedAt = null;
+    } else if (chargePrevOpen && coveringStartedAt === null) {
+      coveringStartedAt = now;
+    }
+    chargePrevOpen = open;
+  };
+
   const beginShoot = (now: number) => {
     phase = 'charging';
     charging = true;
     shootStartedAt = now;
     fullAt = null;
     buffered = null;
+    chargeOpenAtStart = isOpen(defender, playerSide);
+    chargeWasOpen = chargeOpenAtStart;
+    coveringStartedAt = null;
+    chargePrevOpen = chargeOpenAtStart;
     push({ type: 'shot_start' });
   };
 
@@ -894,6 +949,7 @@ export function createRun(opts: CreateRunOptions): Run {
       }
 
       if (phase === 'charging' && charging) {
+        noteChargeOpen(now);
         const fill = meterFillAt(now);
         if (fill >= 1) {
           if (fullAt === null) fullAt = now;
@@ -939,7 +995,7 @@ export function createRun(opts: CreateRunOptions): Run {
           if (phase === 'charging') {
             finishShotAt(meterFillAt(now), now);
           } else if (phase === 'idle' || phase === 'busy') {
-            push({ type: 'result', text: 'CZAS!' });
+            push({ type: 'result', text: formatFailResult('CZAS!', clockFailReason()) });
             streak = 0;
             recordClockExpiry(stats);
             applyLifeLoss('clock');

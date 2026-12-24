@@ -118,6 +118,11 @@ function profile(partial: {
 
 export const CONFIG = {
   shotMeterMs: 600,
+  /**
+   * If the shot was OPEN while charging and the defender started covering at most
+   * this many ms before release, the shot still counts as OPEN (Etap 9b).
+   */
+  openGraceMs: 100,
   /** After the meter hits 100%, wait this long then auto-release as a weak shot. */
   fullMeterHoldMs: 150,
   perfectFreezeMs: 60,
@@ -126,12 +131,19 @@ export const CONFIG = {
   buzzerBeaterMs: 1000,
   lives: 4,
   makesToLevelUp: 3,
-  layupMakeChance: 0.9,
+  /** Uncontested lay-up — a free lane always scores (Etap 9b). */
+  layupMakeChance: 1,
+  /**
+   * Contested sliding lay-up make chance. Kept at 45% so raising the free
+   * lay-up to 1 does not lift this to 50%.
+   */
+  layupContestedMakeChance: 0.45,
   /** Contested make chance multiplier when the block misses. */
   contestMakeFactor: 0.5,
   /**
    * Lay-up make multiplier when driving into a defender who has already started sliding.
    * Drive during the reaction delay (not yet moving) stays uncontested.
+   * Contested chance is `layupContestedMakeChance` (not this factor × layupMakeChance).
    */
   slideDriveContestFactor: 0.5,
   /** Action pressed within this window before an anim ends is queued. */
@@ -204,6 +216,8 @@ export const CONFIG = {
     /** Green band starts at this fill (0–1). */
     greenStart: 0.55,
     greenMake: 0.95,
+    /** OPEN green-zone release always scores. Contested green still uses greenMake. */
+    greenOpenMake: 1,
     yellowMake: 0.7,
     redMake: 0.25,
     /** Yellow width on each side of green (fraction of meter). */

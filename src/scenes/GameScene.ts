@@ -11,6 +11,7 @@ import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
 import { isOpen, type Side } from '../logic/defender';
+import { shotMeterLookOpen } from '../logic/shotMeterLook';
 import {
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
@@ -640,6 +641,7 @@ export class GameScene extends Phaser.Scene {
     const snap = this.run.snapshot();
     if (snap.charging) {
       this.meter?.setFill(snap.meterFill);
+      this.meter?.setOpen(shotMeterLookOpen(snap.defender, snap.playerSide));
     }
 
     this.actors?.sync(snap, now);
@@ -766,6 +768,7 @@ export class GameScene extends Phaser.Scene {
           this.actors?.beginShot();
           this.placeMeter(snap.playerSide);
           this.meter?.start(snap.greenWidth);
+          this.meter?.setOpen(shotMeterLookOpen(snap.defender, snap.playerSide));
           // Meter just appeared — move or hide a lingering result (Etap 6e §2).
           this.reflowOrHideResultLabel();
           this.game.events.emit(GameEvent.ShotStart, {});
@@ -773,7 +776,9 @@ export class GameScene extends Phaser.Scene {
         }
         case 'quality':
           this.actors?.releaseShot();
-          if (this.pres.labels) this.showQuality(formatReleaseCaption(ev.quality, ev.open));
+          if (this.pres.labels) {
+            this.showQuality(formatReleaseCaption(ev.quality, ev.open, ev.contested));
+          }
           if (ev.quality === 'ideal' && this.pres.meter) {
             this.frozenVisual = true;
             this.meter?.flashIdeal();

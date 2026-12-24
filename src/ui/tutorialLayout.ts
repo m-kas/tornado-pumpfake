@@ -91,8 +91,8 @@ export const TUTORIAL_BOARD_BUTTONS: TutorialBoardButtons = {
 export const TUTORIAL_BOARD_WHEN: TutorialBoardWhen = {
   title: 'KIEDY RZUCAĆ',
   lines: [
-    { id: 'open', text: 'Świeci OPEN? Obrońca nie zablokuje.' },
-    { id: 'meter', text: 'Puść SHOOT, gdy pasek jest w zielonym polu.' },
+    { id: 'open', text: 'Świeci OPEN? Rzut w zielonym zawsze wpada.' },
+    { id: 'meter', text: 'Puść w zielonym. Szare pole: obrońca cię kryje.' },
     { id: 'money', text: 'Biało-czerwona piłka to MONEY BALL: punkty x2.' },
     { id: 'slide', text: 'Obrońca biegnie? Rzucaj, nie wchodź.' },
   ],
