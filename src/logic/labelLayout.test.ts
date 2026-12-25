@@ -110,8 +110,8 @@ describe('labelLayout', () => {
   });
 
   it('keeps the release quality plate on the court ≥2 px from other captions', () => {
-    expect(QUALITY_PLATE_START_Y).toBe(116);
-    expect(QUALITY_PLATE_END_Y).toBe(106);
+    expect(QUALITY_PLATE_START_Y).toBe(168);
+    expect(QUALITY_PLATE_END_Y).toBe(164);
     const hud = hudObstacleRect();
     const captions = [
       formatReleaseCaption('early', true),

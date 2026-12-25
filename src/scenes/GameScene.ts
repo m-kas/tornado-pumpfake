@@ -28,6 +28,7 @@ import {
   plateSize,
   QUALITY_PLATE_END_Y,
   QUALITY_PLATE_START_Y,
+  QUALITY_PLATE_X,
   rectsOverlap,
   rectsTooClose,
   reflowOrHideResultCenterY,
@@ -391,7 +392,7 @@ export class GameScene extends Phaser.Scene {
       this.tipText.setVisible(false);
       this.tipSuppressed = false;
 
-      this.qualityText = new PixelPlate(this, GAME_WIDTH / 2, QUALITY_PLATE_START_Y, LABEL_DEPTH, {
+      this.qualityText = new PixelPlate(this, QUALITY_PLATE_X, QUALITY_PLATE_START_Y, LABEL_DEPTH, {
         tint: tintFor(TEXT_PAIRS.hud.fg),
         maxWidth: GAME_WIDTH - 12,
       });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG, GAME_WIDTH, levelConfig } from '../config';
+import { CONFIG, COURT_HEIGHT, GAME_WIDTH, levelConfig } from '../config';
 import { COACH, COACH_HEIGHT_PX, ROSTER } from '../data/roster';
-import { ACTOR_W, actorGridHeight, heightOf } from '../gfx/actors';
+import { ACTOR_W, ATK, actorGridHeight, ballInHand, heightOf } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { measureTextWidth, missingGlyphs } from '../gfx/fontGlyphs';
 import {
@@ -15,13 +15,20 @@ import {
 import { isOpen } from './defender';
 import { createDualRng } from './dualRng';
 import {
+  BALL_SHEET,
   formatReleaseCaption,
   hudObstacleRect,
   LABEL_CLEARANCE_PX,
+  LABEL_HOP_PEAK_DY,
+  LABEL_HOP_START_DY,
   meterRect,
   pickLabelCenterY,
   plateSize,
+  QUALITY_PLATE_END_Y,
+  QUALITY_PLATE_START_Y,
+  QUALITY_PLATE_X,
   qualityPlateMotionRect,
+  rectsOverlap,
   rectsTooClose,
   RESULT_LINE1_MAX_PX,
   resultHoldMs,
@@ -475,6 +482,98 @@ describe('fair shot (Etap 9b)', () => {
       expect(rectsTooClose(qualityPlateMotionRect(contestedPlate), coach, LABEL_CLEARANCE_PX)).toBe(
         false,
       );
+    }
+  });
+
+  it('keeps the release quality plate clear through hop, hold and fade', () => {
+    expect(QUALITY_PLATE_X).toBe(90);
+    expect(QUALITY_PLATE_START_Y).toBe(168);
+    expect(QUALITY_PLATE_END_Y).toBe(164);
+    const captions = [
+      formatReleaseCaption('early', true),
+      formatReleaseCaption('ideal', true),
+      formatReleaseCaption('late', true),
+      formatReleaseCaption('early', false, true),
+      formatReleaseCaption('ideal', false, true),
+      formatReleaseCaption('late', false, true),
+    ];
+    const phaseCenters = [
+      QUALITY_PLATE_START_Y + LABEL_HOP_START_DY,
+      QUALITY_PLATE_START_Y + LABEL_HOP_PEAK_DY,
+      QUALITY_PLATE_END_Y,
+    ];
+    const playerHeights = [22, 24, 26] as const;
+    const defenderHeights = [22, 24, 26, COACH_HEIGHT_PX] as const;
+    const sides = [COURT.sideLeft, COURT.sideRight] as const;
+    const hands = ['prawa', 'lewa'] as const;
+
+    for (const text of captions) {
+      const size = plateSize(text);
+      const poses: Rect[] = [
+        qualityPlateMotionRect(size),
+        ...phaseCenters.map((cy) => ({
+          x: QUALITY_PLATE_X - size.w / 2,
+          y: cy - size.h / 2,
+          w: size.w,
+          h: size.h,
+        })),
+      ];
+
+      for (const plate of poses) {
+        expect(plate.x).toBeGreaterThanOrEqual(0);
+        expect(plate.x + plate.w).toBeLessThanOrEqual(GAME_WIDTH);
+        expect(plate.y).toBeGreaterThanOrEqual(22);
+        expect(plate.y + plate.h).toBeLessThanOrEqual(COURT_HEIGHT);
+        expect(plate.y + plate.h).toBeLessThanOrEqual(COURT.height);
+
+        for (const sideX of sides) {
+          for (const height of playerHeights) {
+            const meterStand = meterRect(sideX, COURT.playerFeetY, height);
+            const meterJump = meterRect(sideX, COURT.playerFeetY - CONFIG.releaseJumpPx, height);
+            expect(rectsTooClose(plate, meterStand, LABEL_CLEARANCE_PX), `${text} meter`).toBe(
+              false,
+            );
+            expect(rectsTooClose(plate, meterJump, LABEL_CLEARANCE_PX), `${text} meter jump`).toBe(
+              false,
+            );
+
+            for (const feet of [COURT.playerFeetY, COURT.playerFeetY - CONFIG.releaseJumpPx]) {
+              const player: Rect = {
+                x: sideX - ACTOR_W / 2,
+                y: feet - actorGridHeight(height),
+                w: ACTOR_W,
+                h: actorGridHeight(height),
+              };
+              expect(rectsOverlap(plate, player), `${text} player ${sideX}`).toBe(false);
+            }
+
+            for (const hand of hands) {
+              const jumpedFeet = COURT.playerFeetY - CONFIG.releaseJumpPx;
+              const offset = ballInHand(ATK.release, hand);
+              expect(offset).not.toBeNull();
+              const ball: Rect = {
+                x: sideX + offset!.x - BALL_SHEET / 2,
+                y: jumpedFeet + offset!.y - BALL_SHEET / 2,
+                w: BALL_SHEET,
+                h: BALL_SHEET,
+              };
+              expect(rectsOverlap(plate, ball), `${text} ball`).toBe(false);
+            }
+          }
+        }
+
+        for (let x = COURT.sideLeft; x <= COURT.sideRight; x += 1) {
+          for (const height of defenderHeights) {
+            const defender: Rect = {
+              x: x - ACTOR_W / 2,
+              y: COURT.defenderFeetY - actorGridHeight(height),
+              w: ACTOR_W,
+              h: actorGridHeight(height),
+            };
+            expect(rectsOverlap(plate, defender), `${text} defender x${x} h${height}`).toBe(false);
+          }
+        }
+      }
     }
   });
 });

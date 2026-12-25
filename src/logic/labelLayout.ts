@@ -306,11 +306,14 @@ export function reflowOrHideResultCenterY(
 }
 
 /**
- * Quality plate hop: sit above the framed shot meter with ≥2 px gap
- * (meter top is ~138). GameScene.showQuality flashes from start toward end.
+ * Quality plate hop: sit below the framed shot meter, centred between the
+ * player wings (x = 90). Meter bottom is ~148; the two-line plate tops out
+ * at 150 on the hop peak, so the gap stays ≥2 px on both sides.
+ * GameScene.showQuality flashes from start (hop) toward end (fade).
  */
-export const QUALITY_PLATE_START_Y = 116;
-export const QUALITY_PLATE_END_Y = 106;
+export const QUALITY_PLATE_X = 90;
+export const QUALITY_PLATE_START_Y = 168;
+export const QUALITY_PLATE_END_Y = 164;
 
 const RELEASE_QUALITY_LABEL: Record<ReleaseQuality, string> = {
   early: 'ZA WCZEŚNIE',
@@ -333,13 +336,18 @@ export function formatReleaseCaption(
   return line;
 }
 
-/** Union of the quality plate over hop-in, hold and fade (start 116 → end 106). */
+/**
+ * Union of the quality plate over hop-in, hold and fade.
+ * Centre starts at START+6, peaks at START−4, then fades to END (164).
+ */
 export function qualityPlateMotionRect(
   plate: { w: number; h: number },
-  centerX = GAME_WIDTH / 2,
+  centerX = QUALITY_PLATE_X,
 ): Rect {
-  const top = QUALITY_PLATE_END_Y - plate.h / 2;
-  const bottom = QUALITY_PLATE_START_Y + LABEL_HOP_START_DY + plate.h / 2;
+  const high = Math.min(QUALITY_PLATE_END_Y, QUALITY_PLATE_START_Y + LABEL_HOP_PEAK_DY);
+  const low = QUALITY_PLATE_START_Y + LABEL_HOP_START_DY;
+  const top = high - plate.h / 2;
+  const bottom = low + plate.h / 2;
   return { x: centerX - plate.w / 2, y: top, w: plate.w, h: bottom - top };
 }
 
