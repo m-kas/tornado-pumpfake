@@ -106,7 +106,11 @@ export function resolveShot(input: ShotInput, rng: Rng): ShotResult {
 
   const zone = meterZone(meter, input.greenWidth, greenStart, yellowBand);
   const quality = releaseQuality(meter, input.greenWidth, greenStart);
-  let makeChance = makeChanceForZone(zone);
+  // OPEN green uses greenOpenMake (1). Contested green still starts at greenMake.
+  let makeChance =
+    zone === 'green' && !contested
+      ? CONFIG.shotZones.greenOpenMake
+      : makeChanceForZone(zone);
 
   let blocked = false;
   if (contested) {
@@ -148,14 +152,14 @@ export function resolveLayup(
   makeChance = CONFIG.layupMakeChance,
   ankleBreaker = false,
   contested = false,
-  contestFactor = CONFIG.slideDriveContestFactor,
+  contestedMakeChance = CONFIG.layupContestedMakeChance,
 ): {
   made: boolean;
   points: number;
   ankleBreaker: boolean;
   contested: boolean;
 } {
-  const chance = contested ? makeChance * contestFactor : makeChance;
+  const chance = contested ? contestedMakeChance : makeChance;
   const made = rng.chance(chance);
   let points = 0;
   if (made) {

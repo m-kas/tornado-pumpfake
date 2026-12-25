@@ -83,14 +83,15 @@ function chanceStub(made: boolean): { rng: ReturnType<typeof createRng>; asked: 
 describe('resolveShot', () => {
   const greenWidth = 0.25;
 
-  it('asks for 95% / 70% / 25% and pays the made or missed points', () => {
+  it('asks for 100% OPEN green / 70% / 25% and pays the made or missed points', () => {
     expect(CONFIG.shotZones.greenMake).toBe(0.95);
+    expect(CONFIG.shotZones.greenOpenMake).toBe(1);
     expect(CONFIG.shotZones.yellowMake).toBe(0.7);
     expect(CONFIG.shotZones.redMake).toBe(0.25);
 
     const green = chanceStub(true);
     const swish = resolveShot({ meter: 0.67, greenWidth }, green.rng);
-    expect(green.asked).toEqual([0.95]);
+    expect(green.asked).toEqual([1]);
     expect(swish.made).toBe(true);
     expect(swish.blocked).toBe(false);
     expect(swish.zone).toBe('green');
@@ -100,7 +101,8 @@ describe('resolveShot', () => {
 
     const greenMiss = chanceStub(false);
     const bounced = resolveShot({ meter: 0.67, greenWidth }, greenMiss.rng);
-    expect(greenMiss.asked).toEqual([0.95]);
+    // Still rolls so the RNG stream length stays the same as before 9b.
+    expect(greenMiss.asked).toEqual([1]);
     expect(bounced.made).toBe(false);
     expect(bounced.kind).toBe('bounce_out');
     expect(bounced.points).toBe(0);
@@ -181,8 +183,9 @@ describe('resolveShot', () => {
 });
 
 describe('resolveLayup / streakMultiplier', () => {
-  it('asks for 90% and awards 2 or 0', () => {
-    expect(CONFIG.layupMakeChance).toBe(0.9);
+  it('asks for 100% on a free lay-up and awards 2 or 0', () => {
+    expect(CONFIG.layupMakeChance).toBe(1);
+    expect(CONFIG.layupContestedMakeChance).toBe(0.45);
 
     const madeRoll = chanceStub(true);
     expect(resolveLayup(madeRoll.rng)).toEqual({
@@ -191,7 +194,7 @@ describe('resolveLayup / streakMultiplier', () => {
       ankleBreaker: false,
       contested: false,
     });
-    expect(madeRoll.asked).toEqual([0.9]);
+    expect(madeRoll.asked).toEqual([1]);
 
     const missedRoll = chanceStub(false);
     expect(resolveLayup(missedRoll.rng)).toEqual({
@@ -200,7 +203,7 @@ describe('resolveLayup / streakMultiplier', () => {
       ankleBreaker: false,
       contested: false,
     });
-    expect(missedRoll.asked).toEqual([0.9]);
+    expect(missedRoll.asked).toEqual([1]);
   });
 
   it('adds ankle breaker bonus on a made layup', () => {
@@ -213,10 +216,10 @@ describe('resolveLayup / streakMultiplier', () => {
     });
   });
 
-  it('halves make chance when contested by a sliding defender', () => {
+  it('keeps contested sliding lay-up chance at 45%', () => {
     const madeRoll = chanceStub(true);
     resolveLayup(madeRoll.rng, CONFIG.layupMakeChance, false, true);
-    expect(madeRoll.asked).toEqual([CONFIG.layupMakeChance * CONFIG.slideDriveContestFactor]);
+    expect(madeRoll.asked).toEqual([CONFIG.layupContestedMakeChance]);
   });
 
   it('scales streak multipliers', () => {

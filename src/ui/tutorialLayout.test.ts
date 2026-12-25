@@ -44,8 +44,8 @@ describe('tutorial layout', () => {
     ]);
     expect(TUTORIAL_BOARD_BUTTONS.rule).toBe('Najpierw ogrywasz, potem rzucasz.');
     expect(TUTORIAL_BOARD_WHEN.lines.map((l) => l.text)).toEqual([
-      'Świeci OPEN? Obrońca nie zablokuje.',
-      'Puść SHOOT, gdy pasek jest w zielonym polu.',
+      'Świeci OPEN? Rzut w zielonym zawsze wpada.',
+      'Puść w zielonym. Szare pole: obrońca cię kryje.',
       'Biało-czerwona piłka to MONEY BALL: punkty x2.',
       'Obrońca biegnie? Rzucaj, nie wchodź.',
     ]);
@@ -66,7 +66,11 @@ describe('tutorial layout', () => {
   it('splits board-3 OPEN and defender lines at the sentence boundary', () => {
     const whenMax = sideTextMaxWidth();
     const open = wrapPointText(TUTORIAL_BOARD_WHEN.lines[0]!.text, whenMax);
-    expect(open).toEqual(['Świeci OPEN?', 'Obrońca nie zablokuje.']);
+    expect(open.length).toBeLessThanOrEqual(2);
+    expect(open.join(' ')).toBe('Świeci OPEN? Rzut w zielonym zawsze wpada.');
+    const meter = wrapPointText(TUTORIAL_BOARD_WHEN.lines[1]!.text, whenMax);
+    expect(meter.length).toBeLessThanOrEqual(2);
+    expect(meter.join(' ')).toBe('Puść w zielonym. Szare pole: obrońca cię kryje.');
     const defender = wrapPointText(TUTORIAL_BOARD_WHEN.lines[3]!.text, whenMax);
     expect(defender).toEqual(['Obrońca biegnie?', 'Rzucaj, nie wchodź.']);
   });

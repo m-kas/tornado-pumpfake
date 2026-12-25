@@ -552,7 +552,7 @@ describe('possession run', () => {
   function visibleReleasePlates(events: RunEvent[]): string[] {
     const plates: string[] = [];
     for (const ev of events) {
-      if (ev.type === 'quality') plates.push(formatReleaseCaption(ev.quality, ev.open));
+      if (ev.type === 'quality') plates.push(formatReleaseCaption(ev.quality, ev.open, ev.contested));
       else if (ev.type === 'signal' && ev.text === 'OPEN!') plates.push(ev.text);
     }
     return plates;
@@ -623,11 +623,11 @@ describe('possession run', () => {
     }
   });
 
-  it('shows one one-line quality plate on a release without OPEN', () => {
+  it('shows one one-line quality plate on level 1 and KRYTY when contested', () => {
     const tutor = startPlay(11, 1);
     const tutorShot = releaseAt(tutor.run, tutor.t, QUALITY_HOLD_MS.ideal);
     const tutorQuality = tutorShot.events.find((e) => e.type === 'quality');
-    expect(tutorQuality).toMatchObject({ type: 'quality', quality: 'ideal', open: false });
+    expect(tutorQuality).toMatchObject({ type: 'quality', quality: 'ideal', open: false, contested: false });
     const tutorPlates = visibleReleasePlates(tutorShot.events);
     expect(tutorPlates).toEqual(['IDEALNIE']);
 
@@ -644,8 +644,13 @@ describe('possession run', () => {
     expect(isOpen(snap.defender, snap.playerSide)).toBe(false);
     const contestedShot = releaseAt(contested.run, contested.t, QUALITY_HOLD_MS.ideal);
     const contestedQuality = contestedShot.events.find((e) => e.type === 'quality');
-    expect(contestedQuality).toMatchObject({ type: 'quality', quality: 'ideal', open: false });
-    expect(visibleReleasePlates(contestedShot.events)).toEqual(['IDEALNIE']);
+    expect(contestedQuality).toMatchObject({
+      type: 'quality',
+      quality: 'ideal',
+      open: false,
+      contested: true,
+    });
+    expect(visibleReleasePlates(contestedShot.events)).toEqual(['IDEALNIE\nKRYTY']);
   });
 
   it('holdMsForZone lands in the requested band', () => {
