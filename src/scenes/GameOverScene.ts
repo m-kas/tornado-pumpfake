@@ -7,6 +7,7 @@ import { portraitKey } from '../gfx/actors';
 import { PixelPlate, pixelText, tintFor } from '../gfx/pixelText';
 import { TEX_LOGO } from './BootScene';
 import { formatSeedCode } from '../logic/rng';
+import { rulesVersion } from '../logic/rulesVersion';
 import { buildDebugReport, shotAccuracy, type RunStats } from '../logic/runStats';
 import { playSfx } from '../audio/engine';
 import { SfxId } from '../audio/sfx';
@@ -60,6 +61,8 @@ export type GameOverPayload = {
   modeId: string;
   version: string;
   defenders: string[];
+  playLog: string;
+  endAt: number;
 };
 
 const REGISTRY_TITLE_DROPPED = 'menuTitleDropped';
@@ -104,6 +107,8 @@ export class GameOverScene extends Phaser.Scene {
       modeId: data.modeId ?? 'classic',
       version: data.version ?? appVersion(),
       defenders: data.defenders ?? [],
+      playLog: data.playLog ?? '',
+      endAt: data.endAt ?? 0,
     };
 
     addOverlayCard(this, 1);
@@ -244,6 +249,9 @@ export class GameOverScene extends Phaser.Scene {
           modeId: payload.modeId,
           version: payload.version,
           defenders: payload.defenders,
+          endAt: payload.endAt,
+          log: payload.playLog,
+          rulesVersion: rulesVersion(),
         });
         const done = () => copyBtn.setText('Skopiowano');
         const fallback = () => {

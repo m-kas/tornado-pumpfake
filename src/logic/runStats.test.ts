@@ -101,6 +101,9 @@ describe('runStats', () => {
         modeId: 'classic',
         version: 'abc1234',
         defenders: ['leon-k7', 'jakub-b28'],
+        endAt: 1800,
+        log: '3cC.2aS.bR',
+        rulesVersion: 'dev',
       }),
     ) as {
       kod: string;
@@ -109,6 +112,9 @@ describe('runStats', () => {
       modeId: string;
       version: string;
       defenders: string[];
+      endAt: number;
+      log: string;
+      rulesVersion: string;
       journal?: unknown;
       stats: { seed?: number; actions: Array<{ at: number; action: string; holdMs?: number }> };
     };
@@ -116,6 +122,9 @@ describe('runStats', () => {
     expect(report.modeId).toBe('classic');
     expect(report.version).toBe('abc1234');
     expect(report.defenders).toEqual(['leon-k7', 'jakub-b28']);
+    expect(report.endAt).toBe(1800);
+    expect(report.log).toBe('3cC.2aS.bR');
+    expect(report.rulesVersion).toBe('dev');
     expect(report.kod).toBe('10');
     expect(report.seed).toBe(36);
     expect(report.journal).toBeUndefined();

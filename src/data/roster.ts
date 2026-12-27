@@ -120,7 +120,7 @@ export function jerseyNumber(player: Pick<RosterPlayer, 'nr'> | null | undefined
 export function pickOtherPlayer(
   roster: readonly RosterPlayer[],
   currentId: string,
-  random: () => number = Math.random,
+  random: () => number,
 ): RosterPlayer | null {
   if (roster.length === 0) return null;
   const others = roster.filter((player) => player.id !== currentId);

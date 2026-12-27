@@ -4,7 +4,8 @@ import { createDualRng } from './dualRng';
 import { buildDefenderOrder } from './defenderOrder';
 import { createRun } from './possession';
 import { DEFAULT_MODE } from './modes';
-import { parseSeedDecimal, seedFromUrl } from './rng';
+import { parseSeedDecimal } from './rng';
+import { seedFromUrl } from './seedFromUrl';
 import {
   firstDefenderId,
   selectPlayerLabel,

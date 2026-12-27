@@ -14,7 +14,8 @@ import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
 import { dribbleShownY, selectBallShadowAlpha, type DribbleHand } from '../logic/dribbleMotion';
 import { pixelText, tintFor } from '../gfx/pixelText';
 import { DEFAULT_MODE, modeById, type GameMode } from '../logic/modes';
-import { createRng, seedFromUrl } from '../logic/rng';
+import { createRng } from '../logic/rng';
+import { seedFromUrl } from '../logic/seedFromUrl';
 import { buildSpinPath, pickSpinTarget } from '../logic/selectSpin';
 import { selectCoachRecordLine, selectPlayerLabel, selectRecordLine } from '../logic/vsRival';
 import {
