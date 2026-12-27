@@ -937,7 +937,9 @@ export class CourtActors {
     const pixels = makeDustCloud(kind, Math.round(x), Math.round(y), () => this.fxRng.next());
     const rects = pixels.map((pixel) => {
       const color = hexToNumber(
-        pixel.tone === 'floor' ? TEAM.paleta.parkiet.swiatlo : TEAM.paleta.bialy.cien,
+        pixel.tone === 'floor'
+          ? TEAM.paleta.parkietJasny[TEAM.paleta.parkietJasny.length - 1]!
+          : TEAM.paleta.bialy.cien,
       );
       return this.addFx(
         this.scene.add

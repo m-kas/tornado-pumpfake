@@ -1,8 +1,10 @@
 /**
  * Half-court in three-quarter view.
- * Floor is one wood tone from the baseline down. The wall starts above that line.
+ * Floor planks run from the baseline down. The wall starts above that line.
  * Pure data: the scene paints these pixels, it does not decide the rules.
  */
+
+import { TEAM } from '../data/team';
 
 export const COURT = {
   width: 180,
@@ -60,7 +62,6 @@ export type CourtInk =
   | 'adLight'
   | 'wood'
   | 'gap'
-  | 'edge'
   | 'paint'
   | 'line';
 
@@ -258,6 +259,11 @@ function onBoardStroke(x: number, y: number): boolean {
   return local >= 3 && local <= 6;
 }
 
+/** Plank width in pixels. Column 0 of each plank is the gap. */
+export const PLANK_W = 6;
+export const FLOOR_TOP = COURT.baselineY + 1;
+export const FLOOR_BOTTOM = COURT.height - 1;
+
 export function courtPixel(x: number, y: number): CourtInk {
   if (y === COURT.baselineY) return 'line';
   if (y < COURT.baselineY) {
@@ -272,12 +278,243 @@ export function courtPixel(x: number, y: number): CourtInk {
   if (isCourtLine(x, y)) return 'line';
   if (inPaint(x, y)) return 'paint';
 
-  const localX = x % 8;
-  if (localX === 0) return 'gap';
-  if (localX === 1) return 'edge';
-  const plank = Math.floor(x / 8);
-  const jointY = COURT.baselineY + 1 + ((plank * 5) % 7) * 8 + 6;
-  if (y === jointY && localX >= 2 && localX <= 6) return 'gap';
-
+  if (x % PLANK_W === 0) return 'gap';
   return 'wood';
+}
+
+const PLANK_COUNT = COURT.width / PLANK_W;
+const SEG_MIN = 34;
+const SEG_MAX = 59;
+const LIGHT_BASE = 3;
+const PAINT_BASE = 2;
+
+type PlankPlan = {
+  joints: number[];
+  /** Segment index for each y in 0..COURT.height-1. */
+  segmentAt: number[];
+};
+
+function mixHash(plank: number, segment: number, salt: number): number {
+  let n =
+    Math.imul(plank + 1, 0x9e3779b1) ^
+    Math.imul(segment + 1, 0x85ebca6b) ^
+    Math.imul(salt + 1, 0xc2b2ae35);
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d);
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b);
+  return (n ^ (n >>> 16)) >>> 0;
+}
+
+function clampIndex(index: number, last: number): number {
+  if (index < 0) return 0;
+  if (index > last) return last;
+  return index;
+}
+
+function shadeDelta(plank: number, segment: number): -1 | 0 | 1 {
+  const pick = mixHash(plank, segment, 3) % 4;
+  if (pick === 0) return -1;
+  if (pick === 3) return 1;
+  return 0;
+}
+
+function rawJoints(plank: number, startOffset: number): number[] {
+  const joints: number[] = [];
+  let y = 0 - startOffset;
+  let segment = 0;
+  while (y < FLOOR_BOTTOM) {
+    y += SEG_MIN + (mixHash(plank, segment, 1) % (SEG_MAX - SEG_MIN + 1));
+    segment += 1;
+    if (y > 0 && y <= FLOOR_BOTTOM) joints.push(y);
+  }
+  return joints;
+}
+
+function jointsCollide(a: readonly number[], b: readonly number[]): boolean {
+  const other = new Set(b);
+  return a.some((y) => other.has(y));
+}
+
+function jointsOnCourt(joints: readonly number[]): number[] {
+  return joints.filter((y) => y >= FLOOR_TOP && y <= FLOOR_BOTTOM);
+}
+
+function shiftJoint(joints: number[], index: number, neighbor: ReadonlySet<number>): number[] {
+  const next = joints.slice();
+  const y = next[index]!;
+  const options = [y + 3, y - 3, y + 6, y - 6];
+  for (const candidate of options) {
+    if (candidate <= FLOOR_TOP || candidate > FLOOR_BOTTOM) continue;
+    if (neighbor.has(candidate)) continue;
+    if (next.some((other, i) => i !== index && other === candidate)) continue;
+    next[index] = candidate;
+    next.sort((a, b) => a - b);
+    return next;
+  }
+  return next;
+}
+
+function buildPlankPlans(): PlankPlan[] {
+  const plans: PlankPlan[] = [];
+  for (let plank = 0; plank < PLANK_COUNT; plank += 1) {
+    let offset = mixHash(plank, 0, 2) % 16;
+    let joints = rawJoints(plank, offset);
+    const left = plank > 0 ? plans[plank - 1]!.joints : [];
+    const neighbor = new Set(left);
+    let guard = 0;
+    while (jointsCollide(jointsOnCourt(joints), jointsOnCourt(left)) && guard < 48) {
+      offset += 3;
+      joints = rawJoints(plank, offset);
+      guard += 1;
+    }
+    // Direct 3 px nudge if a start-offset walk still leaves a shared row.
+    guard = 0;
+    while (guard < 24) {
+      const hit = joints.findIndex((y) => y >= FLOOR_TOP && y <= FLOOR_BOTTOM && neighbor.has(y));
+      if (hit < 0) break;
+      joints = shiftJoint(joints, hit, neighbor);
+      guard += 1;
+    }
+    const segmentAt: number[] = [];
+    let segment = 0;
+    let jointI = 0;
+    for (let y = 0; y < COURT.height; y += 1) {
+      while (jointI < joints.length && y >= joints[jointI]!) {
+        segment += 1;
+        jointI += 1;
+      }
+      segmentAt[y] = segment;
+    }
+    plans.push({ joints, segmentAt });
+  }
+  return plans;
+}
+
+const PLANK_PLANS = buildPlankPlans();
+
+export function plankJoints(plank: number): readonly number[] {
+  return PLANK_PLANS[plank]?.joints ?? [];
+}
+
+export function plankCount(): number {
+  return PLANK_COUNT;
+}
+
+function isJoint(plank: number, y: number): boolean {
+  return PLANK_PLANS[plank]!.joints.includes(y);
+}
+
+function segmentBounds(plank: number, y: number): { start: number; end: number; segment: number } {
+  const plan = PLANK_PLANS[plank]!;
+  const segment = plan.segmentAt[y] ?? 0;
+  let start = 0;
+  let end: number = COURT.height;
+  for (const joint of plan.joints) {
+    if (joint <= y) start = joint;
+    if (joint > y) {
+      end = joint;
+      break;
+    }
+  }
+  return { start, end, segment };
+}
+
+function grainDarker(plank: number, x: number, y: number): boolean {
+  const { start, end, segment } = segmentBounds(plank, y);
+  if (y === start && start > 0) return false;
+  const count = mixHash(plank, segment, 10) % 3;
+  const bodyStart = start > 0 ? start + 1 : start;
+  const bodyEnd = end; // exclusive; joint row of the next piece is `end` when end is a joint
+  for (let i = 0; i < count; i += 1) {
+    const len = 4 + (mixHash(plank, segment, 11 + i) % 7);
+    const woodX = plank * PLANK_W + 1 + (mixHash(plank, segment, 21 + i) % (PLANK_W - 1));
+    if (x !== woodX) continue;
+    const span = bodyEnd - bodyStart - len;
+    if (span < 0) continue;
+    const y0 = bodyStart + (span === 0 ? 0 : mixHash(plank, segment, 31 + i) % (span + 1));
+    if (y >= y0 && y < y0 + len && y < bodyEnd) return true;
+  }
+  return false;
+}
+
+function boardShadow(y: number): number {
+  if (y === FLOOR_TOP) return 2;
+  if (y === FLOOR_TOP + 1 || y === FLOOR_TOP + 2) return 1;
+  return 0;
+}
+
+function floorTone(
+  x: number,
+  y: number,
+  ramp: readonly string[],
+  base: number,
+  gapDrop: 'wood' | 'paint',
+  lighten: number,
+): string {
+  const plank = Math.floor(x / PLANK_W);
+  const localX = x % PLANK_W;
+  const plan = PLANK_PLANS[plank]!;
+  const segment = plan.segmentAt[y] ?? 0;
+  const delta = shadeDelta(plank, segment);
+  const last = ramp.length - 1;
+  let index = base + delta;
+  if (localX === 0) {
+    if (gapDrop === 'paint') index = base + delta - 1;
+    else index = base + Math.min(delta, 0) - 2;
+  } else if (isJoint(plank, y) && y > 0) {
+    index = base + delta - 2;
+  } else if (grainDarker(plank, x, y)) {
+    index = base + delta - 1;
+  }
+  index += lighten;
+  index -= boardShadow(y);
+  return ramp[clampIndex(index, last)]!;
+}
+
+function selectTone(x: number, y: number, lighten: number): string {
+  const plank = Math.floor(x / PLANK_W);
+  const localX = x % PLANK_W;
+  const plan = PLANK_PLANS[plank]!;
+  const segment = plan.segmentAt[y] ?? 0;
+  const delta = shadeDelta(plank, segment);
+  const ramp = TEAM.paleta.parkietJasny;
+  const last = ramp.length - 1;
+  let index = LIGHT_BASE + delta;
+  if (localX === 0) index = LIGHT_BASE + Math.min(delta, 0) - 2;
+  else if (isJoint(plank, y) && y > 0) index = LIGHT_BASE + delta - 2;
+  else if (grainDarker(plank, x, y)) index = LIGHT_BASE + delta - 1;
+  index += lighten;
+  return ramp[clampIndex(index, last)]!;
+}
+
+/** Hex colour of one court pixel. Drawn once into the court texture. */
+export function courtColor(x: number, y: number): string {
+  const ink = courtPixel(x, y);
+  const p = TEAM.paleta;
+  if (ink === 'stands') return p.czarny.baza;
+  if (ink === 'ad') return p.czerwony.cien;
+  if (ink === 'adLight') return p.bialy.baza;
+  if (ink === 'line') {
+    if (y > COURT.baselineY && x % PLANK_W === 0) return p.liniaSzczelina;
+    return p.bialy.baza;
+  }
+  if (ink === 'paint') {
+    return floorTone(x, y, p.poleDeski, PAINT_BASE, 'paint', 0);
+  }
+  const ramp = insideThree(x, y) ? p.parkietJasny : p.parkietCiemny;
+  return floorTone(x, y, ramp, LIGHT_BASE, 'wood', 0);
+}
+
+/** Select-stage floor: same planks in the light ramp. `lighten` lifts the lamp oval. */
+export function selectFloorColor(x: number, y: number, lighten = 0): string {
+  return selectTone(x, y, lighten);
+}
+
+export function courtImage(): string[] {
+  const pixels: string[] = [];
+  for (let y = 0; y < COURT.height; y += 1) {
+    for (let x = 0; x < COURT.width; x += 1) {
+      pixels.push(courtColor(x, y));
+    }
+  }
+  return pixels;
 }

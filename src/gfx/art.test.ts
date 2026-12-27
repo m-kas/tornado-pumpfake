@@ -911,14 +911,13 @@ describe('court', () => {
 
   it('does not paint a lighter or darker wood band across the floor', () => {
     for (let y = COURT.baselineY + 1; y < COURT.height; y += 1) {
-      let light = 0;
+      let gaps = 0;
       for (let x = 0; x < COURT.width; x += 1) {
-        const ink = courtPixel(x, y);
-        if (ink === 'edge') light += 1;
+        if (courtPixel(x, y) === 'gap') gaps += 1;
       }
-      expect(light).toBeLessThan(COURT.width / 2);
+      expect(gaps).toBeLessThan(COURT.width / 2);
     }
-    expect(courtPixel(8, 120)).toBe('gap');
+    expect(courtPixel(6, 120)).toBe('gap');
     expect(courtPixel(10, 120)).toBe('wood');
     expect(courtPixel(COURT.hoopX, COURT.baselineY)).toBe('line');
   });
