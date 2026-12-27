@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listTeamColors } from '../data/contrast';
+import { listTeamColors, relativeLuminance } from '../data/contrast';
 import { TEAM } from '../data/team';
 import {
   COURT,
@@ -13,8 +13,25 @@ import {
   paintSpan,
   plankCount,
   plankJoints,
+  inSelectLamp,
   selectFloorColor,
+  selectLampColor,
+  selectStageColor,
+  SELECT_FLOOR_BOTTOM,
+  SELECT_FLOOR_TOP,
+  SELECT_LAMP_CX,
+  SELECT_LAMP_CY,
+  SELECT_LAMP_RX,
+  SELECT_LAMP_RY,
+  SELECT_WALL_TOP,
 } from './court';
+import {
+  SELECT_ACTOR_CX,
+  SELECT_ACTOR_FEET_Y,
+  SELECT_STAGE_BOTTOM,
+  SELECT_STAGE_TOP,
+  selectActorFitsStage,
+} from '../ui/selectLayout';
 
 function lineMaskHash(): { count: number; hash: string } {
   const keys: string[] = [];
@@ -60,10 +77,11 @@ describe('court floor planks', () => {
     for (const hex of courtImage()) {
       expect(allowed.has(hex.toLowerCase()), hex).toBe(true);
     }
-    for (let y = 20; y < 104; y += 1) {
+    for (let y = SELECT_WALL_TOP; y <= SELECT_FLOOR_BOTTOM; y += 1) {
       for (let x = 0; x < COURT.width; x += 1) {
+        expect(allowed.has(selectStageColor(x, y).toLowerCase()), `${x},${y}`).toBe(true);
         expect(allowed.has(selectFloorColor(x, y).toLowerCase())).toBe(true);
-        expect(allowed.has(selectFloorColor(x, y, 1).toLowerCase())).toBe(true);
+        expect(allowed.has(selectLampColor(x, y).toLowerCase())).toBe(true);
       }
     }
     for (const hex of [
@@ -111,5 +129,42 @@ describe('court floor planks', () => {
       }
     }
     expect(crossed).toBeGreaterThan(0);
+  });
+});
+
+describe('select stage lamp', () => {
+  it('keeps the lamp circle entirely inside the stage', () => {
+    expect(SELECT_LAMP_CX - SELECT_LAMP_RX).toBeGreaterThanOrEqual(0);
+    expect(SELECT_LAMP_CX + SELECT_LAMP_RX).toBeLessThanOrEqual(COURT.width);
+    expect(SELECT_LAMP_CY - SELECT_LAMP_RY).toBeGreaterThanOrEqual(SELECT_STAGE_TOP);
+    expect(SELECT_LAMP_CY + SELECT_LAMP_RY).toBeLessThanOrEqual(SELECT_STAGE_BOTTOM);
+    for (let y = SELECT_STAGE_TOP; y < SELECT_STAGE_BOTTOM; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (!inSelectLamp(x, y)) continue;
+        expect(y).toBeGreaterThanOrEqual(SELECT_FLOOR_TOP);
+        expect(y).toBeLessThanOrEqual(SELECT_FLOOR_BOTTOM);
+      }
+    }
+  });
+
+  it('makes every lamp pixel lighter than the same floor pixel without the lamp', () => {
+    let lit = 0;
+    for (let y = SELECT_FLOOR_TOP; y <= SELECT_FLOOR_BOTTOM; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (!inSelectLamp(x, y)) continue;
+        lit += 1;
+        const withLamp = relativeLuminance(selectStageColor(x, y));
+        const without = relativeLuminance(selectFloorColor(x, y));
+        expect(withLamp, `${x},${y}`).toBeGreaterThan(without);
+      }
+    }
+    expect(lit).toBeGreaterThan(0);
+  });
+
+  it('puts the actor feet inside the lamp and fits the tallest outlined player', () => {
+    expect(SELECT_ACTOR_FEET_Y).toBe(100);
+    expect(inSelectLamp(SELECT_ACTOR_CX, SELECT_ACTOR_FEET_Y)).toBe(true);
+    expect(inSelectLamp(SELECT_ACTOR_CX, SELECT_ACTOR_FEET_Y - 1)).toBe(true);
+    expect(selectActorFitsStage(26)).toBe(true);
   });
 });

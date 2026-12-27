@@ -129,7 +129,7 @@ describe('select arcade layout', () => {
     expect(SELECT_STAGE_TOP).toBe(20);
     expect(SELECT_STAGE_BOTTOM).toBe(104);
     expect(SELECT_STAGE_H).toBe(84);
-    expect(SELECT_ACTOR_FEET_Y).toBe(102);
+    expect(SELECT_ACTOR_FEET_Y).toBe(100);
     expect(SELECT_ACTOR_SCALE).toBe(3);
     expect(SELECT_PLAQUE_TOP).toBe(108);
     expect(SELECT_META_Y).toBe(134);

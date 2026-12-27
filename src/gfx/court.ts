@@ -470,20 +470,75 @@ function floorTone(
   return ramp[clampIndex(index, last)]!;
 }
 
-function selectTone(x: number, y: number, lighten: number): string {
+/** Select-stage bands, screen y. Floor starts under the baseline stripe. */
+export const SELECT_WALL_TOP = 20;
+export const SELECT_WALL_BOTTOM = 59;
+export const SELECT_WALL_LINE_Y = 60;
+export const SELECT_BOARD_TOP = 61;
+export const SELECT_BOARD_BOTTOM = 70;
+export const SELECT_BASELINE_Y = 71;
+export const SELECT_FLOOR_TOP = 72;
+export const SELECT_FLOOR_BOTTOM = 103;
+
+export const SELECT_LAMP_CX = 90;
+export const SELECT_LAMP_CY = 95;
+export const SELECT_LAMP_RX = 50;
+export const SELECT_LAMP_RY = 8;
+
+export function inSelectLamp(x: number, y: number): boolean {
+  const dx = (x + 0.5 - SELECT_LAMP_CX) / SELECT_LAMP_RX;
+  const dy = (y + 0.5 - SELECT_LAMP_CY) / SELECT_LAMP_RY;
+  return dx * dx + dy * dy <= 1;
+}
+
+function selectPlankColor(
+  x: number,
+  y: number,
+  ramp: readonly string[],
+  lighten: number,
+  shadow: number,
+): string {
   const plank = Math.floor(x / PLANK_W);
   const localX = x % PLANK_W;
   const plan = PLANK_PLANS[plank]!;
   const segment = plan.segmentAt[y] ?? 0;
   const delta = shadeDelta(plank, segment);
-  const ramp = TEAM.paleta.parkietJasny;
   const last = ramp.length - 1;
   let index = LIGHT_BASE + delta;
   if (localX === 0) index = LIGHT_BASE + Math.min(delta, 0) - 2;
   else if (isJoint(plank, y) && y > 0) index = LIGHT_BASE + delta - 2;
   else if (grainDarker(plank, x, y)) index = LIGHT_BASE + delta - 1;
   index += lighten;
+  index -= shadow;
   return ramp[clampIndex(index, last)]!;
+}
+
+function selectBoardShadow(y: number): number {
+  if (y === SELECT_FLOOR_TOP || y === SELECT_FLOOR_TOP + 1) return 2;
+  return 0;
+}
+
+/** Select floor without the lamp: dark planks, board shadow on the first two rows. */
+export function selectFloorColor(x: number, y: number, lighten = 0): string {
+  return selectPlankColor(x, y, TEAM.paleta.parkietCiemny, lighten, selectBoardShadow(y));
+}
+
+/** Lamp circle: same planks in the light ramp, one shade brighter. */
+export function selectLampColor(x: number, y: number): string {
+  return selectPlankColor(x, y, TEAM.paleta.parkietJasny, 1, selectBoardShadow(y));
+}
+
+/** Full select-stage pixel, including wall, boards, floor and lamp. */
+export function selectStageColor(x: number, y: number): string {
+  const p = TEAM.paleta;
+  if (y >= SELECT_WALL_TOP && y <= SELECT_WALL_BOTTOM) return p.czarny.swiatlo;
+  if (y === SELECT_WALL_LINE_Y) return p.czerwony.baza;
+  if (y >= SELECT_BOARD_TOP && y <= SELECT_BOARD_BOTTOM) return p.czerwony.cien;
+  if (y === SELECT_BASELINE_Y) return p.bialy.baza;
+  if (y >= SELECT_FLOOR_TOP && y <= SELECT_FLOOR_BOTTOM) {
+    return inSelectLamp(x, y) ? selectLampColor(x, y) : selectFloorColor(x, y);
+  }
+  return p.czarny.swiatlo;
 }
 
 /** Hex colour of one court pixel. Drawn once into the court texture. */
@@ -502,11 +557,6 @@ export function courtColor(x: number, y: number): string {
   }
   const ramp = insideThree(x, y) ? p.parkietJasny : p.parkietCiemny;
   return floorTone(x, y, ramp, LIGHT_BASE, 'wood', 0);
-}
-
-/** Select-stage floor: same planks in the light ramp. `lighten` lifts the lamp oval. */
-export function selectFloorColor(x: number, y: number, lighten = 0): string {
-  return selectTone(x, y, lighten);
 }
 
 export function courtImage(): string[] {

@@ -7,7 +7,7 @@ import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import { ATK, attackerBlinkFrame, attackerKey, ballInHand } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
-import { selectFloorColor } from '../gfx/court';
+import { selectStageColor } from '../gfx/court';
 import { canvasFromImage, hexRgb } from '../gfx/pixels';
 import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
 import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
@@ -200,13 +200,6 @@ export class SelectScene extends Phaser.Scene {
     });
   }
 
-  /** Same lamp oval as before, now as planks one step lighter. */
-  private inSelectLamp(x: number, y: number): boolean {
-    const dx = (x + 0.5 - SELECT_ACTOR_CX) / 35;
-    const dy = (y + 0.5 - (SELECT_ACTOR_FEET_Y - 2)) / 9;
-    return dx * dx + dy * dy <= 1;
-  }
-
   private selectFloorTexture(): string {
     const key = 'px-select-court';
     if (this.textures.exists(key)) return key;
@@ -214,7 +207,7 @@ export class SelectScene extends Phaser.Scene {
     for (let row = 0; row < SELECT_STAGE_H; row += 1) {
       const y = SELECT_STAGE_TOP + row;
       for (let x = 0; x < GAME_WIDTH; x += 1) {
-        const hex = selectFloorColor(x, y, this.inSelectLamp(x, y) ? 1 : 0);
+        const hex = selectStageColor(x, y);
         const [r, g, b] = hexRgb(hex);
         const i = (row * GAME_WIDTH + x) * 4;
         image.data[i] = r;
@@ -228,6 +221,13 @@ export class SelectScene extends Phaser.Scene {
     return key;
   }
 
+  private stageMask(): Phaser.Display.Masks.GeometryMask {
+    const g = this.make.graphics({ x: 0, y: 0 });
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(0, SELECT_STAGE_TOP, GAME_WIDTH, SELECT_STAGE_H);
+    return g.createGeometryMask();
+  }
+
   private buildStage(): void {
     const floorY = SELECT_ACTOR_FEET_Y;
     this.add
@@ -236,10 +236,12 @@ export class SelectScene extends Phaser.Scene {
       .setDepth(1);
 
     this.stageRoot = this.add.container(0, 0).setDepth(2);
+    const clip = this.stageMask();
     const actorShadow = this.add
       .image(SELECT_ACTOR_CX, floorY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
-      .setScale(SELECT_ACTOR_SCALE * 0.9, SELECT_ACTOR_SCALE * 0.55);
+      .setScale(SELECT_ACTOR_SCALE * 0.9, SELECT_ACTOR_SCALE * 0.55)
+      .setMask(clip);
     this.actor = this.add
       .sprite(SELECT_ACTOR_CX, floorY, attackerKey(ROSTER[0]!.id), ATK.dribbleA)
       .setOrigin(0.5, 1)
@@ -248,7 +250,8 @@ export class SelectScene extends Phaser.Scene {
       .image(SELECT_ACTOR_CX + 10, floorY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
       .setScale(SELECT_ACTOR_SCALE)
-      .setAlpha(0.35);
+      .setAlpha(0.35)
+      .setMask(clip);
     this.ball = this.add
       .image(SELECT_ACTOR_CX + 10, floorY - 10, TEX_BALL)
       .setOrigin(0.5, 0.5)
