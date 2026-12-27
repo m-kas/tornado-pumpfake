@@ -891,6 +891,24 @@ export function createRun(opts: CreateRunOptions): Run {
 
     dismissBanner(at: number): RunEvent[] {
       if (gameOver || phase !== 'banner') return [];
+      // Banner frames do not call advance(), so lastAdvance and lean stay frozen.
+      // Shift those clocks to `at` without rolling lean or actionRng.
+      const delta = Math.max(0, at - lastAdvance);
+      if (delta > 0) {
+        lastAdvance = at;
+        defender = {
+          ...defender,
+          nextLeanAt: Number.isFinite(defender.nextLeanAt)
+            ? defender.nextLeanAt + delta
+            : defender.nextLeanAt,
+          stateEndsAt: Number.isFinite(defender.stateEndsAt)
+            ? defender.stateEndsAt + delta
+            : defender.stateEndsAt,
+          slideStartsAt: Number.isFinite(defender.slideStartsAt)
+            ? defender.slideStartsAt + delta
+            : defender.slideStartsAt,
+        };
+      }
       closeLevelBanner(at);
       return take();
     },
