@@ -31,15 +31,19 @@ export const COURT = {
   sideRight: 140,
   hoopX: 90,
   paintTop: 42,
-  paintBottom: 96,
+  paintBottom: 114,
   /** Straight lane sides (equal width top/bottom). */
   paintTopW: 56,
   paintBottomW: 56,
   /** Lane width steps every ~9 px when top/bottom widths differ. */
   paintStep: 9,
   /** Free-throw semicircle under the FT line (half-ellipse). */
-  ftRx: 30,
-  ftRy: 11,
+  ftRx: 22,
+  ftRy: 22,
+  /** Restricted-area arc under the hoop: lower half-ellipse, no closing chord. */
+  restrictedCy: 62,
+  restrictedRx: 15,
+  restrictedRy: 14,
   /**
    * Three-point: uprights at arcLeft/arcRight from baseline to arcCy,
    * then lower half-ellipse (cx, cy, rx, ry). Bottom ≈ arcCy + arcRy = 146.
@@ -52,8 +56,8 @@ export const COURT = {
   arcRy: 66,
   markW: 24,
   markH: 14,
-  /** Centre of the lane, clear of the rim shadow. */
-  markY: 82,
+  /** Centre of the lane, clear of the restricted arc and the FT line. */
+  markY: 97,
 } as const;
 
 export type CourtInk =
@@ -166,10 +170,11 @@ function strokeHalfEllipse(
   ry: number,
   add: (x: number, y: number) => void,
   clampX?: (x: number) => number,
+  includeEquator = false,
 ): void {
   const raw = new Set<string>();
   const key = (x: number, y: number) => `${x},${y}`;
-  midpointEllipse(cx, cy, rx, ry, (_x, y) => y > cy, (x, y) => {
+  midpointEllipse(cx, cy, rx, ry, (_x, y) => (includeEquator ? y >= cy : y > cy), (x, y) => {
     const xx = clampX ? clampX(x) : x;
     if (xx < 0 || xx >= COURT.width || y < 0 || y >= COURT.height) return;
     raw.add(key(xx, y));
@@ -216,11 +221,33 @@ function buildLineMask(): Set<string> {
     (x) => Math.max(COURT.arcLeft + 1, Math.min(COURT.arcRight - 1, x)),
   );
 
-  // Free-throw semicircle: lower half under the FT line.
-  strokeHalfEllipse(COURT.hoopX, COURT.paintBottom, COURT.ftRx, COURT.ftRy, add);
+  // Free-throw semicircle: lower half, endpoints on the FT line, no closing chord.
+  strokeHalfEllipse(COURT.hoopX, COURT.paintBottom, COURT.ftRx, COURT.ftRy, add, undefined, true);
+
+  // Restricted-area arc under the hoop: lower half only.
+  strokeHalfEllipse(
+    COURT.hoopX,
+    COURT.restrictedCy,
+    COURT.restrictedRx,
+    COURT.restrictedRy,
+    add,
+    undefined,
+    true,
+  );
+
+  // Lane hash marks: 2 px outside each paint side.
+  for (const y of LANE_MARK_YS) {
+    add(COURT.hoopX - COURT.paintBottomW / 2 - 2, y);
+    add(COURT.hoopX - COURT.paintBottomW / 2 - 1, y);
+    add(COURT.hoopX + COURT.paintBottomW / 2 + 1, y);
+    add(COURT.hoopX + COURT.paintBottomW / 2 + 2, y);
+  }
 
   return keys;
 }
+
+/** Horizontal lane ticks, screen y. */
+export const LANE_MARK_YS = [64, 76, 88, 100] as const;
 
 const LINE_MASK = buildLineMask();
 
@@ -442,13 +469,15 @@ function boardShadow(y: number): number {
   return 0;
 }
 
-function floorTone(
+/** Shared plank colour: gap, joint, grain, then the caller's board shadow. */
+function plankColor(
   x: number,
   y: number,
   ramp: readonly string[],
   base: number,
   gapDrop: 'wood' | 'paint',
   lighten: number,
+  shadow: number,
 ): string {
   const plank = Math.floor(x / PLANK_W);
   const localX = x % PLANK_W;
@@ -466,8 +495,19 @@ function floorTone(
     index = base + delta - 1;
   }
   index += lighten;
-  index -= boardShadow(y);
+  index -= shadow;
   return ramp[clampIndex(index, last)]!;
+}
+
+function floorTone(
+  x: number,
+  y: number,
+  ramp: readonly string[],
+  base: number,
+  gapDrop: 'wood' | 'paint',
+  lighten: number,
+): string {
+  return plankColor(x, y, ramp, base, gapDrop, lighten, boardShadow(y));
 }
 
 /** Select-stage bands, screen y. Floor starts under the baseline stripe. */
@@ -491,28 +531,6 @@ export function inSelectLamp(x: number, y: number): boolean {
   return dx * dx + dy * dy <= 1;
 }
 
-function selectPlankColor(
-  x: number,
-  y: number,
-  ramp: readonly string[],
-  lighten: number,
-  shadow: number,
-): string {
-  const plank = Math.floor(x / PLANK_W);
-  const localX = x % PLANK_W;
-  const plan = PLANK_PLANS[plank]!;
-  const segment = plan.segmentAt[y] ?? 0;
-  const delta = shadeDelta(plank, segment);
-  const last = ramp.length - 1;
-  let index = LIGHT_BASE + delta;
-  if (localX === 0) index = LIGHT_BASE + Math.min(delta, 0) - 2;
-  else if (isJoint(plank, y) && y > 0) index = LIGHT_BASE + delta - 2;
-  else if (grainDarker(plank, x, y)) index = LIGHT_BASE + delta - 1;
-  index += lighten;
-  index -= shadow;
-  return ramp[clampIndex(index, last)]!;
-}
-
 function selectBoardShadow(y: number): number {
   if (y === SELECT_FLOOR_TOP || y === SELECT_FLOOR_TOP + 1) return 2;
   return 0;
@@ -520,12 +538,20 @@ function selectBoardShadow(y: number): number {
 
 /** Select floor without the lamp: dark planks, board shadow on the first two rows. */
 export function selectFloorColor(x: number, y: number, lighten = 0): string {
-  return selectPlankColor(x, y, TEAM.paleta.parkietCiemny, lighten, selectBoardShadow(y));
+  return plankColor(
+    x,
+    y,
+    TEAM.paleta.parkietCiemny,
+    LIGHT_BASE,
+    'wood',
+    lighten,
+    selectBoardShadow(y),
+  );
 }
 
 /** Lamp circle: same planks in the light ramp, one shade brighter. */
 export function selectLampColor(x: number, y: number): string {
-  return selectPlankColor(x, y, TEAM.paleta.parkietJasny, 1, selectBoardShadow(y));
+  return plankColor(x, y, TEAM.paleta.parkietJasny, LIGHT_BASE, 'wood', 1, selectBoardShadow(y));
 }
 
 /** Full select-stage pixel, including wall, boards, floor and lamp. */

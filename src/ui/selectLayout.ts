@@ -7,6 +7,7 @@
 
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { COACH_STAR_GRID, COACH_STAR_PX } from '../gfx/coachStar';
+import { SHADOW } from '../gfx/props';
 import {
   FONT_LINE_HEIGHT,
   glyphAdvance,
@@ -61,6 +62,33 @@ export const SELECT_ACTOR_SCALE = 3;
 export const SELECT_ACTOR_CX = Math.floor(GAME_WIDTH / 2);
 /** Feet on the court floor, inside the lamp circle. */
 export const SELECT_ACTOR_FEET_Y = 100;
+
+/** Floor shadow sprite is 10×3 before select scale. */
+export const SELECT_SHADOW_H = SHADOW.length;
+export const SELECT_ACTOR_SHADOW_SCALE_Y = SELECT_ACTOR_SCALE * 0.55;
+export const SELECT_BALL_SHADOW_SCALE = SELECT_ACTOR_SCALE;
+
+function shadowBottom(centerY: number, scaleY: number): number {
+  return centerY + (SELECT_SHADOW_H * scaleY) / 2;
+}
+
+/** Actor shadow stays centred on the feet. */
+export function selectActorShadowBottom(): number {
+  return shadowBottom(SELECT_ACTOR_FEET_Y, SELECT_ACTOR_SHADOW_SCALE_Y);
+}
+
+/**
+ * Ball shadow centre. Scale ×3 is 9 px tall, so a centre on the feet would
+ * pass y 104; lift it just enough that the bottom edge stops at the stage.
+ */
+export function selectBallShadowY(): number {
+  const half = (SELECT_SHADOW_H * SELECT_BALL_SHADOW_SCALE) / 2;
+  return Math.min(SELECT_ACTOR_FEET_Y, SELECT_STAGE_BOTTOM - half);
+}
+
+export function selectBallShadowBottom(): number {
+  return shadowBottom(selectBallShadowY(), SELECT_BALL_SHADOW_SCALE);
+}
 
 /** Extra empty row above the head so the outline is not clipped. */
 export const SELECT_ACTOR_HEADROOM = 1;

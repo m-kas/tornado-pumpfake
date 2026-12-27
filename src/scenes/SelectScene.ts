@@ -34,6 +34,7 @@ import {
   SELECT_ACTOR_CX,
   SELECT_ACTOR_FEET_Y,
   SELECT_ACTOR_SCALE,
+  selectBallShadowY,
   SELECT_BTN_H,
   SELECT_BTN_W,
   SELECT_BTN_Y,
@@ -221,13 +222,6 @@ export class SelectScene extends Phaser.Scene {
     return key;
   }
 
-  private stageMask(): Phaser.Display.Masks.GeometryMask {
-    const g = this.make.graphics({ x: 0, y: 0 });
-    g.fillStyle(0xffffff, 1);
-    g.fillRect(0, SELECT_STAGE_TOP, GAME_WIDTH, SELECT_STAGE_H);
-    return g.createGeometryMask();
-  }
-
   private buildStage(): void {
     const floorY = SELECT_ACTOR_FEET_Y;
     this.add
@@ -236,22 +230,19 @@ export class SelectScene extends Phaser.Scene {
       .setDepth(1);
 
     this.stageRoot = this.add.container(0, 0).setDepth(2);
-    const clip = this.stageMask();
     const actorShadow = this.add
       .image(SELECT_ACTOR_CX, floorY, TEX_SHADOW)
       .setOrigin(0.5, 0.5)
-      .setScale(SELECT_ACTOR_SCALE * 0.9, SELECT_ACTOR_SCALE * 0.55)
-      .setMask(clip);
+      .setScale(SELECT_ACTOR_SCALE * 0.9, SELECT_ACTOR_SCALE * 0.55);
     this.actor = this.add
       .sprite(SELECT_ACTOR_CX, floorY, attackerKey(ROSTER[0]!.id), ATK.dribbleA)
       .setOrigin(0.5, 1)
       .setScale(SELECT_ACTOR_SCALE);
     this.ballShadow = this.add
-      .image(SELECT_ACTOR_CX + 10, floorY, TEX_SHADOW)
+      .image(SELECT_ACTOR_CX + 10, selectBallShadowY(), TEX_SHADOW)
       .setOrigin(0.5, 0.5)
       .setScale(SELECT_ACTOR_SCALE)
-      .setAlpha(0.35)
-      .setMask(clip);
+      .setAlpha(0.35);
     this.ball = this.add
       .image(SELECT_ACTOR_CX + 10, floorY - 10, TEX_BALL)
       .setOrigin(0.5, 0.5)
@@ -656,8 +647,7 @@ export class SelectScene extends Phaser.Scene {
       Math.round(this.actor.y + ballY * scale),
     );
     if (this.ballShadow) {
-      const floorY = SELECT_ACTOR_FEET_Y;
-      this.ballShadow.setPosition(this.ball.x, floorY);
+      this.ballShadow.setPosition(this.ball.x, selectBallShadowY());
       this.ballShadow.setAlpha(selectBallShadowAlpha(ballY));
       this.ballShadow.setVisible(true);
     }

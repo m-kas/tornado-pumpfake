@@ -882,7 +882,7 @@ describe('court', () => {
     expect(COURT.markY).toBeGreaterThan(COURT.rimShadowY + COURT.rimShadowH / 2);
     expect(COURT.markY).toBeLessThan(COURT.paintBottom);
     expect(courtPixel(COURT.hoopX, 54)).toBe('paint');
-    expect(courtPixel(COURT.hoopX, 112)).not.toBe('paint');
+    expect(courtPixel(COURT.hoopX, COURT.paintBottom + 2)).not.toBe('paint');
   });
 
   it('draws a hollow rim with a 2 px dark handle and a converging net', () => {

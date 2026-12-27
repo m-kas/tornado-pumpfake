@@ -10,6 +10,7 @@ import {
   courtImage,
   courtPixel,
   isCourtLine,
+  LANE_MARK_YS,
   paintSpan,
   plankCount,
   plankJoints,
@@ -33,23 +34,6 @@ import {
   selectActorFitsStage,
 } from '../ui/selectLayout';
 
-function lineMaskHash(): { count: number; hash: string } {
-  const keys: string[] = [];
-  for (let y = 0; y < COURT.height; y += 1) {
-    for (let x = 0; x < COURT.width; x += 1) {
-      if (courtPixel(x, y) === 'line') keys.push(`${x},${y}`);
-    }
-  }
-  let h = 2166136261;
-  for (const key of keys) {
-    for (let i = 0; i < key.length; i += 1) {
-      h ^= key.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-  }
-  return { count: keys.length, hash: (h >>> 0).toString(16) };
-}
-
 function onPaintEdge(x: number, y: number): boolean {
   const span = paintSpan(y);
   if (!span) return false;
@@ -62,13 +46,101 @@ describe('court floor planks', () => {
     expect(courtImage()).toEqual(courtImage());
   });
 
-  it('keeps the court line mask unchanged', () => {
-    expect(lineMaskHash()).toEqual({ count: 693, hash: '3e3b3cc0' });
+  it('keeps the court line mask in step with the drawn lines', () => {
     for (let y = 0; y < COURT.height; y += 1) {
       for (let x = 0; x < COURT.width; x += 1) {
         const line = y === COURT.baselineY || onPaintEdge(x, y) || isCourtLine(x, y);
         expect(courtPixel(x, y) === 'line', `${x},${y}`).toBe(line);
       }
+    }
+  });
+
+  it('keeps the three-point line on the same pixels', () => {
+    const keys: string[] = [];
+    for (let y = 0; y < COURT.height; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (!isCourtLine(x, y)) continue;
+        const onUpright =
+          (x === COURT.arcLeft || x === COURT.arcRight) && y <= COURT.arcCy && y > COURT.baselineY;
+        const nx = (x - COURT.arcCx) / COURT.arcRx;
+        const ny = (y - COURT.arcCy) / COURT.arcRy;
+        const onArc =
+          y >= COURT.arcCy &&
+          y <= COURT.arcCy + COURT.arcRy &&
+          Math.abs(nx * nx + ny * ny - 1) < 0.12;
+        if (onUpright || onArc) keys.push(`${x},${y}`);
+      }
+    }
+    let h = 2166136261;
+    for (const key of keys) {
+      for (let i = 0; i < key.length; i += 1) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+    }
+    expect({ count: keys.length, hash: (h >>> 0).toString(16) }).toEqual({
+      count: 285,
+      hash: '9154f00a',
+    });
+  });
+
+  it('draws every court line symmetric about x 90', () => {
+    for (let y = 0; y < COURT.height; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (courtPixel(x, y) !== 'line') continue;
+        const mirror = COURT.hoopX * 2 - x;
+        if (mirror < 0 || mirror >= COURT.width) continue;
+        expect(courtPixel(mirror, y), `${x},${y}`).toBe('line');
+      }
+    }
+  });
+
+  it('fits the free-throw semicircle inside the paint and above the three-point line', () => {
+    const paint = paintSpan(COURT.paintBottom);
+    expect(paint).not.toBeNull();
+    let maxY = -1;
+    let arcPixels = 0;
+    for (let y = COURT.paintBottom; y < COURT.height; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (!isCourtLine(x, y)) continue;
+        const nx = (x - COURT.hoopX) / COURT.ftRx;
+        const ny = (y - COURT.paintBottom) / COURT.ftRy;
+        if (Math.abs(nx * nx + ny * ny - 1) >= 0.2) continue;
+        arcPixels += 1;
+        expect(x, `ft ${x},${y}`).toBeGreaterThanOrEqual(paint!.x0);
+        expect(x, `ft ${x},${y}`).toBeLessThanOrEqual(paint!.x1);
+        if (y > maxY) maxY = y;
+      }
+    }
+    expect(arcPixels).toBeGreaterThan(10);
+    expect(COURT.ftRx).toBeLessThan(COURT.paintBottomW / 2);
+    expect(maxY).toBeLessThanOrEqual(COURT.arcCy + COURT.arcRy - 6);
+  });
+
+  it('keeps the team mark at least 2 px from the restricted arc and the FT line', () => {
+    const markTop = COURT.markY - COURT.markH / 2;
+    const markBottom = COURT.markY + COURT.markH / 2;
+    let arcBottom = -1;
+    for (let y = COURT.restrictedCy; y <= COURT.restrictedCy + COURT.restrictedRy; y += 1) {
+      for (let x = 0; x < COURT.width; x += 1) {
+        if (!isCourtLine(x, y)) continue;
+        const nx = (x - COURT.hoopX) / COURT.restrictedRx;
+        const ny = (y - COURT.restrictedCy) / COURT.restrictedRy;
+        if (Math.abs(nx * nx + ny * ny - 1) < 0.25) arcBottom = Math.max(arcBottom, y);
+      }
+    }
+    expect(arcBottom).toBeGreaterThan(COURT.restrictedCy);
+    expect(markTop - arcBottom).toBeGreaterThanOrEqual(2);
+    expect(COURT.paintBottom - markBottom).toBeGreaterThanOrEqual(2);
+  });
+
+  it('draws lane ticks 2 px outside the paint', () => {
+    const paint = paintSpan(COURT.paintTop)!;
+    for (const y of LANE_MARK_YS) {
+      expect(courtPixel(paint.x0 - 2, y)).toBe('line');
+      expect(courtPixel(paint.x0 - 1, y)).toBe('line');
+      expect(courtPixel(paint.x1 + 1, y)).toBe('line');
+      expect(courtPixel(paint.x1 + 2, y)).toBe('line');
     }
   });
 
