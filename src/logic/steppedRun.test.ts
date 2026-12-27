@@ -26,9 +26,10 @@ type Outcome = {
 };
 
 const MATCH_CAP_MS = 90_000;
-const BANNER_WAIT_MS = 400;
+/** Longer than the 2–3 s lean interval so overdue leans would fire if the wait leaked. */
+const BANNER_WAIT_MS = 2503;
 
-function makeInner(seed: number, mode: GameMode): Run {
+function makeInner(seed: number, mode: GameMode, startLevel?: number): Run {
   const dual = createDualRng(seed);
   return createRun({
     mode,
@@ -37,6 +38,7 @@ function makeInner(seed: number, mode: GameMode): Run {
     seed,
     playerId: ROSTER[0]!.id,
     roster: ROSTER,
+    startLevel,
     wouldBeatHighScore: () => false,
   });
 }
@@ -61,8 +63,47 @@ function outcomeOf(snap: RunSnapshot): Outcome {
   return { score: snap.score, level: snap.level, lives: snap.lives, phase: snap.phase };
 }
 
-function recordCues(seed: number, mode: GameMode): { cues: Cue[]; endAt: number } {
-  const stepped = createSteppedRun(makeInner(seed, mode));
+function waitBanner(stepped: ReturnType<typeof createSteppedRun>, waitMs: number): void {
+  for (let t = 16; t <= waitMs; t += 16) stepped.advance(t);
+  stepped.advance(waitMs);
+}
+
+function playAfterBanner(
+  seed: number,
+  mode: GameMode,
+  waitMs: number,
+  startLevel?: number,
+): Outcome {
+  const stepped = createSteppedRun(makeInner(seed, mode, startLevel));
+  stepped.advance(0);
+  expect(stepped.snapshot().phase).toBe('banner');
+  waitBanner(stepped, waitMs);
+  stepped.dismissBanner(waitMs);
+
+  let t = waitMs;
+  while (stepped.snapshot().phase !== 'idle' && t < waitMs + 3000) {
+    t += CONFIG.logicStepMs;
+    stepped.advance(t);
+  }
+  const t0 = t;
+  const tap = (at: number, event: PlayerInput) => {
+    stepped.input(event, at);
+    stepped.advance(at);
+  };
+  tap(t0 + 203, 'fake');
+  tap(t0 + 451, 'crossover');
+  tap(t0 + 708, 'shootStart');
+  stepped.input('shootRelease', t0 + 1124);
+  for (let u = t0 + 710; u <= t0 + 2800; u += CONFIG.logicStepMs) stepped.advance(u);
+  return outcomeOf(stepped.snapshot());
+}
+
+function recordCues(
+  seed: number,
+  mode: GameMode,
+  startLevel?: number,
+): { cues: Cue[]; endAt: number } {
+  const stepped = createSteppedRun(makeInner(seed, mode, startLevel));
   stepped.advance(0);
   const rng = createRng((seed ^ 0x9e3779b9) >>> 0);
   const cues: Cue[] = [];
@@ -70,6 +111,8 @@ function recordCues(seed: number, mode: GameMode): { cues: Cue[]; endAt: number 
   let releaseAt: number | null = null;
   let dismissAt: number | null =
     stepped.snapshot().phase === 'banner' ? BANNER_WAIT_MS : null;
+
+  const offGrid = (base: number) => base + 1 + (seed % 8);
 
   while (t < MATCH_CAP_MS && !stepped.snapshot().gameOver) {
     t += CONFIG.logicStepMs;
@@ -79,16 +122,18 @@ function recordCues(seed: number, mode: GameMode): { cues: Cue[]; endAt: number 
     if (snap.phase === 'banner') {
       if (dismissAt === null) dismissAt = t + BANNER_WAIT_MS;
       if (t >= dismissAt) {
-        cues.push({ t, kind: 'dismiss' });
-        stepped.dismissBanner(t);
+        const at = offGrid(t);
+        cues.push({ t: at, kind: 'dismiss' });
+        stepped.dismissBanner(at);
         dismissAt = null;
       }
       continue;
     }
 
     if (snap.phase === 'charging' && releaseAt !== null && t >= releaseAt) {
-      cues.push({ t, kind: 'input', event: 'shootRelease' });
-      stepped.input('shootRelease', t);
+      const at = offGrid(t);
+      cues.push({ t: at, kind: 'input', event: 'shootRelease' });
+      stepped.input('shootRelease', at);
       releaseAt = null;
       continue;
     }
@@ -96,24 +141,25 @@ function recordCues(seed: number, mode: GameMode): { cues: Cue[]; endAt: number 
     if (snap.phase !== 'idle') continue;
     if (!rng.chance(0.12)) continue;
 
+    const at = offGrid(t);
     const roll = rng.int(0, 3);
     if (roll === 0) {
-      cues.push({ t, kind: 'input', event: 'fake' });
-      stepped.input('fake', t);
+      cues.push({ t: at, kind: 'input', event: 'fake' });
+      stepped.input('fake', at);
     } else if (roll === 1) {
-      cues.push({ t, kind: 'input', event: 'crossover' });
-      stepped.input('crossover', t);
+      cues.push({ t: at, kind: 'input', event: 'crossover' });
+      stepped.input('crossover', at);
     } else if (roll === 2) {
-      cues.push({ t, kind: 'input', event: 'drive' });
-      stepped.input('drive', t);
+      cues.push({ t: at, kind: 'input', event: 'drive' });
+      stepped.input('drive', at);
     } else {
-      cues.push({ t, kind: 'input', event: 'shootStart' });
-      stepped.input('shootStart', t);
-      releaseAt = t + 180 + rng.int(0, 420);
+      cues.push({ t: at, kind: 'input', event: 'shootStart' });
+      stepped.input('shootStart', at);
+      releaseAt = at + 180 + rng.int(0, 420);
     }
   }
 
-  return { cues, endAt: t };
+  return { cues, endAt: t + 9 };
 }
 
 function replay(
@@ -123,8 +169,9 @@ function replay(
   endAt: number,
   fps: number,
   jitterSeed: number,
+  startLevel?: number,
 ): Outcome {
-  const stepped = createSteppedRun(makeInner(seed, mode));
+  const stepped = createSteppedRun(makeInner(seed, mode, startLevel));
   stepped.advance(0);
   const jitter = createRng(jitterSeed);
   const base = 1000 / fps;
@@ -151,14 +198,15 @@ function replay(
   return outcomeOf(stepped.snapshot());
 }
 
-function assertFpsLock(count: number, mode: GameMode, seed0: number): void {
+function assertFpsLock(count: number, mode: GameMode, seed0: number, startLevel?: number): void {
   let progressed = 0;
   for (let i = 0; i < count; i += 1) {
     const seed = (seed0 + i * 17) >>> 0;
-    const { cues, endAt } = recordCues(seed, mode);
-    const a = replay(seed, mode, cues, endAt, 30, seed ^ 30);
-    const b = replay(seed, mode, cues, endAt, 60, seed ^ 60);
-    const c = replay(seed, mode, cues, endAt, 120, seed ^ 120);
+    const { cues, endAt } = recordCues(seed, mode, startLevel);
+    expect(cues.some((c) => c.t % CONFIG.logicStepMs !== 0)).toBe(true);
+    const a = replay(seed, mode, cues, endAt, 30, seed ^ 30, startLevel);
+    const b = replay(seed, mode, cues, endAt, 60, seed ^ 60, startLevel);
+    const c = replay(seed, mode, cues, endAt, 120, seed ^ 120, startLevel);
     expect(b, `seed ${seed} 60fps`).toEqual(a);
     expect(c, `seed ${seed} 120fps`).toEqual(a);
     if (a.score > 0 || a.lives < mode.startingLives || a.phase === 'game_over' || a.level > 1) {
@@ -215,10 +263,7 @@ describe('createSteppedRun', () => {
     const callsAfterStart = advances.length;
 
     const waitMs = 10 * 60 * 1000;
-    for (let t = 16; t <= waitMs; t += 16) {
-      stepped.advance(t);
-    }
-    stepped.advance(waitMs);
+    waitBanner(stepped, waitMs);
 
     expect(advances.length).toBe(callsAfterStart);
     const after = stepped.snapshot();
@@ -228,8 +273,21 @@ describe('createSteppedRun', () => {
     expect(after.lives).toBe(before.lives);
     expect(after.clockMs).toBe(before.clockMs);
 
-    stepped.dismissBanner(waitMs);
-    expect(stepped.snapshot().phase).toBe('restart');
+    const longWait = playAfterBanner(5, COACH_MODE, waitMs);
+    const shortWait = playAfterBanner(5, COACH_MODE, 400);
+    expect(longWait).toEqual(shortWait);
+  });
+
+  it('keeps coach and classic lean matches identical after different VS waits', () => {
+    for (const seed of [5, 11, 21, 42, 123]) {
+      const coachShort = playAfterBanner(seed, COACH_MODE, 400);
+      const coachLong = playAfterBanner(seed, COACH_MODE, 2500);
+      expect(coachLong, `coach seed ${seed}`).toEqual(coachShort);
+
+      const classicShort = playAfterBanner(seed, CLASSIC_MODE, 400, 5);
+      const classicLong = playAfterBanner(seed, CLASSIC_MODE, 2500, 5);
+      expect(classicLong, `classic L5 seed ${seed}`).toEqual(classicShort);
+    }
   });
 
   it(
@@ -246,5 +304,13 @@ describe('createSteppedRun', () => {
       assertFpsLock(100, COACH_MODE, 5000);
     },
     120_000,
+  );
+
+  it(
+    'keeps classic level-5 matches identical at 30, 60 and 120 fps with lean on',
+    () => {
+      assertFpsLock(20, CLASSIC_MODE, 8000, 5);
+    },
+    60_000,
   );
 });

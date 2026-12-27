@@ -89,6 +89,7 @@ export function createSteppedRun(run: Run): SteppedRun {
       const at = clampTime(now);
       const events = takeStartEvents();
       events.push(...catchUp(at));
+      // Inner dismissBanner shifts lastAdvance / lean by the frozen wait.
       events.push(...run.dismissBanner(at));
       lastTime = at;
       lastStep = Math.floor(at / step) * step;
