@@ -306,11 +306,13 @@ export function applyCrossover(
 ): CrossoverResult {
   const prevCross = consecutiveCrossovers(log);
   const memoryFactor = modifiers.reactionFactor ?? 1;
+  let repeatFactor = 1;
+  for (let i = 0; i < prevCross; i += 1) {
+    repeatFactor *= profile?.crossoverRepeatFactor ?? 1;
+  }
   const reactionMs =
     profile && snapshot.active
-      ? Math.round(
-          profile.reactionMs * profile.crossoverRepeatFactor ** prevCross * memoryFactor,
-        )
+      ? Math.round(profile.reactionMs * repeatFactor * memoryFactor)
       : 0;
 
   let next: DefenderSnapshot = {

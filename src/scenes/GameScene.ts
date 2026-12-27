@@ -39,11 +39,12 @@ import { DEFAULT_MODE, modeById, type GameMode } from '../logic/modes';
 import {
   createRun,
   type PlayerInput,
-  type Run,
   type RunEvent,
   type RunSnapshot,
 } from '../logic/possession';
 import { createRng, seedFromUrl, type Rng } from '../logic/rng';
+import { meterFromTimestamps } from '../logic/shot';
+import { createSteppedRun, type SteppedRun } from '../logic/steppedRun';
 import {
   coachShoutDue,
   createCoachShoutGate,
@@ -124,7 +125,7 @@ export class GameScene extends Phaser.Scene {
   private hud?: Hud;
   private meter?: ShotMeter;
   private gameClock!: GameClock;
-  private run!: Run;
+  private run!: SteppedRun;
   private mode: GameMode = DEFAULT_MODE;
   private cosmeticRng: Rng = createRng(1);
   private shoutGate: CoachShoutGate = createCoachShoutGate();
@@ -284,16 +285,18 @@ export class GameScene extends Phaser.Scene {
       const player = ROSTER[playerIndex]!;
       this.playerId = player.id;
       this.skipRecords = true;
-      this.run = createRun({
-        mode: createDemoGameMode(level),
-        planRng: dual.planRng,
-        actionRng: dual.actionRng,
-        seed,
-        playerId: this.playerId,
-        roster: ROSTER,
-        startLevel: level,
-        wouldBeatHighScore: () => false,
-      });
+      this.run = createSteppedRun(
+        createRun({
+          mode: createDemoGameMode(level),
+          planRng: dual.planRng,
+          actionRng: dual.actionRng,
+          seed,
+          playerId: this.playerId,
+          roster: ROSTER,
+          startLevel: level,
+          wouldBeatHighScore: () => false,
+        }),
+      );
     } else {
       const requested = data?.playerId;
       this.playerId =
@@ -304,17 +307,19 @@ export class GameScene extends Phaser.Scene {
         : false;
       const startLevel = debugStartLevel(window.location.search);
       this.skipRecords = startLevel !== null || !this.pres.records;
-      this.run = createRun({
-        mode: this.mode,
-        planRng: dual.planRng,
-        actionRng: dual.actionRng,
-        seed,
-        playerId: this.playerId,
-        roster: ROSTER,
-        startLevel: startLevel ?? undefined,
-        wouldBeatHighScore: (score) =>
-          this.skipRecords ? false : wouldBeatHighScore(this.mode.id, this.playerId, score),
-      });
+      this.run = createSteppedRun(
+        createRun({
+          mode: this.mode,
+          planRng: dual.planRng,
+          actionRng: dual.actionRng,
+          seed,
+          playerId: this.playerId,
+          roster: ROSTER,
+          startLevel: startLevel ?? undefined,
+          wouldBeatHighScore: (score) =>
+            this.skipRecords ? false : wouldBeatHighScore(this.mode.id, this.playerId, score),
+        }),
+      );
     }
 
     this.arena = drawArena(this);
@@ -567,7 +572,7 @@ export class GameScene extends Phaser.Scene {
     this.applyEvents(this.run.advance(0));
     // Demo starts at level 4–6 — skip VS cards so the attract loop runs.
     if (this.pres.demo && this.run.snapshot().phase === 'banner') {
-      this.applyEvents(this.run.dismissBanner(0));
+      this.applyEvents(this.run.dismissBanner(0).events);
     }
     // First-run tutorial: level 1 has no banner, so do not require banner phase.
     if (this.pres.interactive && !loadTutorialSeen()) {
@@ -641,7 +646,7 @@ export class GameScene extends Phaser.Scene {
 
     const snap = this.run.snapshot();
     if (snap.charging) {
-      this.meter?.setFill(snap.meterFill);
+      this.meter?.setFill(meterFromTimestamps(snap.shootStartedAt, now, CONFIG.shotMeterMs));
       this.meter?.setOpen(shotMeterLookOpen(snap.defender, snap.playerSide));
     }
 
@@ -724,11 +729,12 @@ export class GameScene extends Phaser.Scene {
     if (!mapped) return;
     const realNow = eventRealMs ?? this.time.now;
     const now = this.gameClock.now(realNow);
-    this.applyEvents(this.run.input(mapped, now));
+    const played = this.run.input(mapped, now);
+    this.applyEvents(played.events);
     const snap = this.run.snapshot();
     const last = snap.log.at(-1);
-    if (event === 'fake' && last?.kind === 'action' && last.action === 'fake' && last.at === now) {
-      this.actors?.noteFake(now);
+    if (event === 'fake' && last?.kind === 'action' && last.action === 'fake' && last.at === played.at) {
+      this.actors?.noteFake(played.at);
     }
     this.syncFromSnapshot(snap);
   }
@@ -1113,7 +1119,7 @@ export class GameScene extends Phaser.Scene {
     if (this.ended || this.run.snapshot().phase !== 'banner') return;
     playSfx(SfxId.BannerClick);
     const now = this.gameClock.now(this.time.now);
-    this.applyEvents(this.run.dismissBanner(now));
+    this.applyEvents(this.run.dismissBanner(now).events);
     this.clearLevelBanner();
     this.syncFromSnapshot(this.run.snapshot());
   }

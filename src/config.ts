@@ -117,6 +117,8 @@ function profile(partial: {
 }
 
 export const CONFIG = {
+  /** Fixed logic step. `run.advance()` is called only on multiples of this. */
+  logicStepMs: 10,
   shotMeterMs: 600,
   /**
    * If the shot was OPEN while charging and the defender started covering at most
