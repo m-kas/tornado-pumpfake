@@ -67,7 +67,7 @@ export default {
         }
         const parsed = await readJsonObject(request);
         if (!parsed.ok) return jsonError('bad_request', 400, cors);
-        return handleTicket(env, parsed.value, now, cors);
+        return await handleTicket(env, parsed.value, now, cors);
       }
 
       if (request.method === 'POST' && url.pathname === '/v1/nick') {
@@ -76,7 +76,7 @@ export default {
         }
         const parsed = await readJsonObject(request);
         if (!parsed.ok) return jsonError('bad_request', 400, cors);
-        return handleNick(env, parsed.value, cors);
+        return await handleNick(env, parsed.value, cors);
       }
 
       if (request.method === 'POST' && url.pathname === '/v1/runs') {
@@ -85,7 +85,7 @@ export default {
         }
         const parsed = await readJsonObject(request);
         if (!parsed.ok) return jsonError('bad_request', 400, cors);
-        return handleSubmit(env, parsed.value, now, cors);
+        return await handleSubmit(env, parsed.value, now, cors);
       }
 
       if (request.method === 'GET' && url.pathname === '/v1/ranking') {
@@ -101,7 +101,7 @@ export default {
 
       return jsonError('bad_request', 404, cors);
     } catch {
-      return jsonError('bad_request', 500, cors);
+      return jsonError('server_error', 503, cors);
     }
   },
 };

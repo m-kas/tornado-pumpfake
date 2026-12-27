@@ -205,7 +205,7 @@ export async function handleSubmit(
   } catch {
     const raced = await savedResponse(env, ticket.id, now, cors);
     if (raced) return raced;
-    return jsonError('bad_request', 400, cors);
+    return jsonError('server_error', 503, cors);
   }
 
   const ranks = await ranksForNick(env.DB, mode, nick.nick, now);

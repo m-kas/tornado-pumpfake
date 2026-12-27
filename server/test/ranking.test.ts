@@ -557,6 +557,61 @@ describe('ranking worker', () => {
     expect(rows.results?.[0]?.player_nr).toBe(Number(ROSTER[1]!.nr));
   });
 
+  it('a prepare failure returns server_error with the CORS header', async () => {
+    const broken = {
+      ...env,
+      DB: {
+        prepare() {
+          throw new Error('prepare failed');
+        },
+        batch: env.DB.batch.bind(env.DB),
+      },
+    } as unknown as typeof env;
+    const response = await call('/v1/nick', {
+      method: 'POST',
+      ip: nextIp(),
+      origin: 'https://m-kas.github.io',
+      env: broken,
+      body: JSON.stringify({ nick: 'KUBA' }),
+    });
+    expect(response.status).toBe(503);
+    expect(await errorCode(response)).toBe('server_error');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://m-kas.github.io');
+  });
+
+  it('a batch failure returns server_error with the CORS header', async () => {
+    const played = playScoringMatch(191, 'classic', PLAYER);
+    const iat = 1_700_001_500_000;
+    vi.spyOn(Date, 'now').mockReturnValue(iat + played.endAt);
+    const ticket = await issueSignedTicket(played.seed, iat);
+    const broken = {
+      ...env,
+      DB: {
+        prepare: env.DB.prepare.bind(env.DB),
+        batch: async () => {
+          throw new Error('batch failed');
+        },
+      },
+    } as unknown as typeof env;
+    const response = await call('/v1/runs', {
+      method: 'POST',
+      ip: nextIp(),
+      origin: 'https://m-kas.github.io',
+      env: broken,
+      body: JSON.stringify({
+        ticket,
+        mode: played.modeId,
+        playerId: played.playerId,
+        nick: 'KUBA',
+        endAt: played.endAt,
+        log: played.log,
+      }),
+    });
+    expect(response.status).toBe(503);
+    expect(await errorCode(response)).toBe('server_error');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://m-kas.github.io');
+  });
+
   it('a foreign origin gets no CORS header', async () => {
     const allowed = await call('/v1/health', { origin: 'https://m-kas.github.io' });
     expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe('https://m-kas.github.io');
@@ -635,5 +690,33 @@ describe('nick checks', () => {
       }
     }
     expect(nickVariants('KUBA').length).toBeGreaterThan(0);
+  });
+
+  it('rejects folded inflections that are not stored as exact list entries', async () => {
+    const samples = ['CHÓJ', 'KURVA', 'JEBŁO', 'CIPKI', 'DUPEK', 'GÓWNO', 'SRAĆ'];
+    for (const nick of samples) {
+      expect((await checkNick(env.DB, nick)).ok, nick).toBe(false);
+    }
+  });
+
+  it('accepts innocent short nicks and ordinary words', async () => {
+    const samples = ['AS', 'KS', 'CIOTKA', 'DUPLO', 'SUKCES', 'TORPEDO', 'SPICY', 'KOSZYK', 'TORNADO'];
+    for (const nick of samples) {
+      expect((await checkNick(env.DB, nick)).ok, nick).toBe(true);
+    }
+  });
+
+  it('keeps only exceptions that contain a stem, and those nicks still pass', async () => {
+    expect(NICK_EXCEPTIONS.length).toBeGreaterThan(0);
+    for (const exception of NICK_EXCEPTIONS) {
+      const nick = exception.normalize('NFC').toUpperCase();
+      const forms = nickVariants(nick);
+      const hit = NICK_ROOTS.some((root) => {
+        const stems = nickVariants(root.normalize('NFC').toUpperCase());
+        return forms.some((form) => stems.some((stem) => stem.length >= ROOT_MIN_LEN && form.includes(stem)));
+      });
+      expect(hit, nick).toBe(true);
+      expect((await checkNick(env.DB, nick)).ok, nick).toBe(true);
+    }
   });
 });

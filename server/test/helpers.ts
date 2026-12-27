@@ -1,4 +1,5 @@
 import worker from '../src/index';
+import type { Env } from '../src/env';
 import { signTicket, type Ticket } from '../src/ticket';
 import { env } from './setup';
 
@@ -11,7 +12,7 @@ export function nextIp(): string {
 
 export async function call(
   path: string,
-  init: RequestInit & { ip?: string; origin?: string } = {},
+  init: RequestInit & { ip?: string; origin?: string; env?: Env } = {},
 ): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.ip) headers.set('CF-Connecting-IP', init.ip);
@@ -20,7 +21,7 @@ export async function call(
     headers.set('Content-Type', 'application/json');
   }
   const request = new Request(`https://ranking.test${path}`, { ...init, headers });
-  return worker.fetch(request, env);
+  return worker.fetch(request, init.env ?? env);
 }
 
 export async function issueSignedTicket(seed: number, iat: number, rules = 'dev'): Promise<Ticket> {
