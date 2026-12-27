@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import { THEME_COLOR, webManifest } from './src/data/webManifest';
+import { rulesHash } from './tools/rules-hash.mjs';
 
 function teamChrome(): Plugin {
   const manifest = JSON.stringify(webManifest());
@@ -47,10 +48,12 @@ function gitShortSha(): string {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [teamChrome()],
   define: {
     __APP_VERSION__: JSON.stringify(gitShortSha()),
+    // Production build gets the content hash; local `vite` stays `dev`.
+    __RULES_VERSION__: JSON.stringify(command === 'build' ? rulesHash() : 'dev'),
   },
   base: '/tornado-pumpfake/',
   build: {
@@ -60,4 +63,4 @@ export default defineConfig({
     // With a non-root base, open the repo path so assets resolve locally.
     open: '/tornado-pumpfake/',
   },
-});
+}));

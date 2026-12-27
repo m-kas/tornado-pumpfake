@@ -209,6 +209,9 @@ export function buildDebugReport(input: {
   modeId: string;
   version: string;
   defenders: readonly string[];
+  endAt: number;
+  log: string;
+  rulesVersion: string;
 }): string {
   const stats: Omit<RunStats, 'seed'> & { seed?: number } = { ...input.stats };
   delete stats.seed;
@@ -221,6 +224,9 @@ export function buildDebugReport(input: {
     level: input.level,
     score: input.score,
     defenders: [...input.defenders],
+    endAt: input.endAt,
+    log: input.log,
+    rulesVersion: input.rulesVersion,
     stats,
   });
 }

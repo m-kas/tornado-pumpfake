@@ -7,6 +7,7 @@ import { COACH_FRAME } from '../gfx/actors';
 import { COURT } from '../gfx/court';
 import { TEX_BALL, TEX_BALL_MONEY, TEX_SPARK } from '../gfx/install';
 import { PixelPlate, tintFor } from '../gfx/pixelText';
+import { createMatchRun } from '../logic/createMatch';
 import { createDualRng } from '../logic/dualRng';
 import { GameEvent } from '../logic/events';
 import { createGameClock, type GameClock } from '../logic/gameClock';
@@ -42,7 +43,8 @@ import {
   type RunEvent,
   type RunSnapshot,
 } from '../logic/possession';
-import { createRng, seedFromUrl, type Rng } from '../logic/rng';
+import { createRng, type Rng } from '../logic/rng';
+import { seedFromUrl } from '../logic/seedFromUrl';
 import { meterFromTimestamps } from '../logic/shot';
 import { createSteppedRun, type SteppedRun } from '../logic/steppedRun';
 import {
@@ -296,6 +298,7 @@ export class GameScene extends Phaser.Scene {
           startLevel: level,
           wouldBeatHighScore: () => false,
         }),
+        { log: false },
       );
     } else {
       const requested = data?.playerId;
@@ -308,13 +311,10 @@ export class GameScene extends Phaser.Scene {
       const startLevel = debugStartLevel(window.location.search);
       this.skipRecords = startLevel !== null || !this.pres.records;
       this.run = createSteppedRun(
-        createRun({
-          mode: this.mode,
-          planRng: dual.planRng,
-          actionRng: dual.actionRng,
+        createMatchRun({
           seed,
+          modeId: this.mode.id,
           playerId: this.playerId,
-          roster: ROSTER,
           startLevel: startLevel ?? undefined,
           wouldBeatHighScore: (score) =>
             this.skipRecords ? false : wouldBeatHighScore(this.mode.id, this.playerId, score),
@@ -1225,6 +1225,8 @@ export class GameScene extends Phaser.Scene {
       modeId: this.mode.id,
       version: appVersion(),
       defenders: snap.defenders,
+      playLog: this.run.log(),
+      endAt: this.run.lastTime(),
     });
   }
 

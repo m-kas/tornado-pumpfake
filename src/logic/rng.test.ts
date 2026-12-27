@@ -4,9 +4,9 @@ import {
   formatSeedCode,
   parseSeedCode,
   parseSeedDecimal,
-  seedFromUrl,
   shareSeedQuery,
 } from './rng';
+import { seedFromUrl } from './seedFromUrl';
 
 describe('createRng', () => {
   it('is deterministic for the same seed', () => {
