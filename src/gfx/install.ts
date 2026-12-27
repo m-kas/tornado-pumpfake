@@ -17,7 +17,7 @@ import {
   portraitKey,
   portraitOf,
 } from './actors';
-import { COURT, type CourtInk, courtPixel } from './court';
+import { COURT, courtColor } from './court';
 import {
   FONT_BASE_SIZE,
   FONT_CELL_W,
@@ -167,32 +167,21 @@ function installFont(scene: Phaser.Scene, key: string, color: string, bold = fal
   scene.cache.bitmapFont.add(key, parsed);
 }
 
-function courtColors(): Record<CourtInk, string> {
-  const p = TEAM.paleta;
-  return {
-    stands: p.czarny.baza,
-    ad: p.czerwony.cien,
-    adLight: p.bialy.baza,
-    wood: p.parkiet.baza,
-    gap: p.parkiet.cien,
-    edge: p.parkiet.swiatlo,
-    paint: p.pole,
-    line: p.bialy.baza,
-  };
+function paintHex(image: ImageData, x: number, y: number, hex: string): void {
+  const [r, g, b] = hexRgb(hex);
+  const i = (y * image.width + x) * 4;
+  image.data[i] = r;
+  image.data[i + 1] = g;
+  image.data[i + 2] = b;
+  image.data[i + 3] = 255;
 }
 
 function installCourt(scene: Phaser.Scene): void {
   if (scene.textures.exists(TEX_COURT)) return;
   const image = new ImageData(COURT.width, COURT.height);
-  const colors = courtColors();
   for (let y = 0; y < COURT.height; y += 1) {
     for (let x = 0; x < COURT.width; x += 1) {
-      const [r, g, b] = hexRgb(colors[courtPixel(x, y)]);
-      const i = (y * COURT.width + x) * 4;
-      image.data[i] = r;
-      image.data[i + 1] = g;
-      image.data[i + 2] = b;
-      image.data[i + 3] = 255;
+      paintHex(image, x, y, courtColor(x, y));
     }
   }
   installCanvas(scene, TEX_COURT, canvasFromImage(image));

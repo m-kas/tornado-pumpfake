@@ -24,6 +24,8 @@ import {
   SELECT_ACTOR_FEET_Y,
   SELECT_ACTOR_SCALE,
   selectActorFitsStage,
+  selectActorShadowBottom,
+  selectBallShadowBottom,
   SELECT_FOOTER_TOP,
   SELECT_GRID_BOTTOM,
   SELECT_GRID_TOP,
@@ -129,8 +131,10 @@ describe('select arcade layout', () => {
     expect(SELECT_STAGE_TOP).toBe(20);
     expect(SELECT_STAGE_BOTTOM).toBe(104);
     expect(SELECT_STAGE_H).toBe(84);
-    expect(SELECT_ACTOR_FEET_Y).toBe(102);
+    expect(SELECT_ACTOR_FEET_Y).toBe(100);
     expect(SELECT_ACTOR_SCALE).toBe(3);
+    expect(selectActorShadowBottom()).toBeLessThanOrEqual(104);
+    expect(selectBallShadowBottom()).toBeLessThanOrEqual(104);
     expect(SELECT_PLAQUE_TOP).toBe(108);
     expect(SELECT_META_Y).toBe(134);
     expect(SELECT_GRID_TOP).toBe(150);

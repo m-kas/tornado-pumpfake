@@ -7,6 +7,8 @@ import { handOf, playerById, ROSTER } from '../data/roster';
 import { TEAM, hexToNumber } from '../data/team';
 import { ATK, attackerBlinkFrame, attackerKey, ballInHand } from '../gfx/actors';
 import { FONT_DARK, TEX_BALL, TEX_SHADOW } from '../gfx/install';
+import { selectStageColor } from '../gfx/court';
+import { canvasFromImage, hexRgb } from '../gfx/pixels';
 import { startBlinkClock, stepBlink, type BlinkClock } from '../logic/blinkSchedule';
 import { selectDribbleAt, selectDribbleLocalMs } from '../logic/selectDribble';
 import { dribbleShownY, selectBallShadowAlpha, type DribbleHand } from '../logic/dribbleMotion';
@@ -32,6 +34,7 @@ import {
   SELECT_ACTOR_CX,
   SELECT_ACTOR_FEET_Y,
   SELECT_ACTOR_SCALE,
+  selectBallShadowY,
   SELECT_BTN_H,
   SELECT_BTN_W,
   SELECT_BTN_Y,
@@ -45,6 +48,7 @@ import {
   SELECT_PLAQUE_SIZE,
   SELECT_PLAQUE_TOP,
   SELECT_STAGE_BOTTOM,
+  SELECT_STAGE_H,
   SELECT_STAGE_TOP,
   SELECT_TILE_H,
   SELECT_TILE_NUMBER_SIZE,
@@ -197,14 +201,33 @@ export class SelectScene extends Phaser.Scene {
     });
   }
 
+  private selectFloorTexture(): string {
+    const key = 'px-select-court';
+    if (this.textures.exists(key)) return key;
+    const image = new ImageData(GAME_WIDTH, SELECT_STAGE_H);
+    for (let row = 0; row < SELECT_STAGE_H; row += 1) {
+      const y = SELECT_STAGE_TOP + row;
+      for (let x = 0; x < GAME_WIDTH; x += 1) {
+        const hex = selectStageColor(x, y);
+        const [r, g, b] = hexRgb(hex);
+        const i = (row * GAME_WIDTH + x) * 4;
+        image.data[i] = r;
+        image.data[i + 1] = g;
+        image.data[i + 2] = b;
+        image.data[i + 3] = 255;
+      }
+    }
+    const texture = this.textures.addCanvas(key, canvasFromImage(image));
+    texture?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    return key;
+  }
+
   private buildStage(): void {
     const floorY = SELECT_ACTOR_FEET_Y;
-    const courtH = SELECT_STAGE_BOTTOM - SELECT_STAGE_TOP;
-    const g = this.add.graphics().setDepth(1);
-    g.fillStyle(hexToNumber(TEAM.paleta.parkiet.baza), 1);
-    g.fillRect(0, SELECT_STAGE_TOP, GAME_WIDTH, courtH);
-    g.fillStyle(hexToNumber(TEAM.paleta.parkiet.swiatlo), 0.85);
-    g.fillEllipse(SELECT_ACTOR_CX, floorY - 2, 70, 18);
+    this.add
+      .image(0, SELECT_STAGE_TOP, this.selectFloorTexture())
+      .setOrigin(0, 0)
+      .setDepth(1);
 
     this.stageRoot = this.add.container(0, 0).setDepth(2);
     const actorShadow = this.add
@@ -216,7 +239,7 @@ export class SelectScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setScale(SELECT_ACTOR_SCALE);
     this.ballShadow = this.add
-      .image(SELECT_ACTOR_CX + 10, floorY, TEX_SHADOW)
+      .image(SELECT_ACTOR_CX + 10, selectBallShadowY(), TEX_SHADOW)
       .setOrigin(0.5, 0.5)
       .setScale(SELECT_ACTOR_SCALE)
       .setAlpha(0.35);
@@ -624,8 +647,7 @@ export class SelectScene extends Phaser.Scene {
       Math.round(this.actor.y + ballY * scale),
     );
     if (this.ballShadow) {
-      const floorY = SELECT_ACTOR_FEET_Y;
-      this.ballShadow.setPosition(this.ball.x, floorY);
+      this.ballShadow.setPosition(this.ball.x, selectBallShadowY());
       this.ballShadow.setAlpha(selectBallShadowAlpha(ballY));
       this.ballShadow.setVisible(true);
     }
