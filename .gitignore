@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Local ranking Worker secret and Wrangler state. Never commit these.
+server/.dev.vars
+server/.wrangler
+.wrangler
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
